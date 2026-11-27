@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sayra-pwa-8b41dd32';
+const CACHE_NAME = 'sayra-pwa-f5537c7e';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
@@ -26,6 +26,7 @@ const ASSETS_TO_CACHE = [
   "./lib/qrcode.js",
   "./lib/xlsx.full.min.js",
   "./libs.js",
+  "./skin/fonts/Vazirmatn.woff2",
   "./skin/local-theme.css"
 ];
 
@@ -68,23 +69,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // استراتژی PWA: اول شبکه (نسخهٔ تازه همیشه برسد)، اگر 4 ثانیه جواب نداد یا آفلاین بود ← کش (برای آفلاین)
+  // نقشه/تایل و هر آدرس دیگر (cross-origin) را سرویس‌ورکر دست نمی‌زند
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+  // استراتژی PWA: اول شبکه (نسخهٔ تازه برسد). اگر نسخهٔ کش داریم و شبکه تا 4 ثانیه جواب نداد ← کش.
+  // اگر کش نداریم، تا رسیدن فایل صبر می‌کنیم (روی شبکهٔ کند قطع نکن).
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const sameOrigin = new URL(event.request.url).origin === self.location.origin;
-    const fromCache = async () => (await cache.match(event.request, { ignoreSearch: true })) ||
+    const cached = (await cache.match(event.request, { ignoreSearch: true })) ||
       (event.request.mode === 'navigate' ? (await cache.match('./index.html')) || (await cache.match('./')) : undefined);
-    try {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), sameOrigin ? 4000 : 6000);
-      const net = await fetch(event.request, { signal: ctl.signal, cache: 'no-cache' });
-      clearTimeout(timer);
-      if (net && net.status === 200 && net.type === 'basic') cache.put(event.request, net.clone());
-      return net;
-    } catch (e) {
-      const c = await fromCache();
-      return c || Response.error();
-    }
+    const net = fetch(event.request, { cache: 'no-cache' }).then((r) => {
+      if (r && r.status === 200 && r.type === 'basic') cache.put(event.request, r.clone()).catch(() => {});
+      return r;
+    });
+    if (!cached) return net.catch(() => Response.error());
+    const timeout = new Promise((res) => setTimeout(() => res(cached), 4000));
+    return Promise.race([net.catch(() => cached), timeout]);
   })());
 });
 

@@ -398,6 +398,19 @@ window.RAYKA_CFG = Object.assign({
               esp: '<b>دون اتصال · قرب العوامة:</b> اتصال مباشر بواي فاي العوامة؛ البيانات لحظية.',
               btn: 'دون اتصال', desc: 'متصل: البيانات من الخادم. دون اتصال: قرب العوامة (واي فاي مباشر) أو بعيداً عنها (رسائل العوامة).' }
     };
+
+    // لیفلت با مختصات تهی (بویه‌ای که هنوز موقعیت ندارد) خطای unhandled نمی‌دهد
+    try {
+        if (window.L && L.Map) {
+            ['flyTo', 'setView', 'panTo'].forEach(function (m) {
+                var o = L.Map.prototype[m]; if (!o) return;
+                L.Map.prototype[m] = function (ll) {
+                    var ok = ll && (Array.isArray(ll) ? (ll[0] != null && ll[1] != null) : (ll.lat != null && ll.lng != null));
+                    return ok ? o.apply(this, arguments) : this;
+                };
+            });
+        }
+    } catch (e) {}
     if (window.__RAYKA_WEB) {   // نسخهٔ وب (آیفون/ویندوز/مک): پیامک روی این دستگاه نیست؛ داده‌های ذخیره‌شده نمایش داده می‌شود
         BN.fa.sms = '<b>حالت آفلاین:</b> آخرین داده‌های ذخیره‌شده روی این دستگاه نمایش داده می‌شود. (دریافت پیامک در مرورگر ممکن نیست.)';
         BN.en.sms = '<b>Offline mode:</b> showing the last data saved on this device. (Browsers cannot receive SMS.)';
