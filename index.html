@@ -2,7 +2,7 @@
 
 <html data-bs-theme="dark" dir="rtl" lang="fa">
 <head>
-<script>// نمایش خطاهای جاوااسکریپت روی صفحه (برای عیب‌یابی روی آیفون که کنسول ندارد). با لمس، متن کپی می‌شود.
+<script data-cfasync="false">// نمایش خطاهای جاوااسکریپت روی صفحه (برای عیب‌یابی روی آیفون که کنسول ندارد). با لمس، متن کپی می‌شود.
 (function () {
     var box, list = [];
     function show() {
@@ -53,13 +53,13 @@ body{margin:0;font-family:'Vazirmatn','Segoe UI',Tahoma,sans-serif;background:#0
 <!-- Leaflet CSS for Map -->
 <link href="lib/leaflet/leaflet.css" rel="stylesheet">
 <!-- Chart.js -->
-<script src="lib/chart.umd.min.js"></script>
+<script data-cfasync="false" src="libs.js"></script>
 <!-- Leaflet JS -->
-<script src="lib/leaflet/leaflet.js"></script>
+
 <!-- Supabase JS client (auth + database + realtime) -->
-<script src="lib/supabase.js"></script>
-<script async src="lib/qrcode.js"></script>
-<script async src="lib/jsQR.js"></script>
+
+<script data-cfasync="false" async src="lib/qrcode.js"></script>
+<script data-cfasync="false" async src="lib/jsQR.js"></script>
 <style>
         :root {
             --bg-main: #0f172a;
@@ -1828,8 +1828,8 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </div>
 </div>
 <!-- Bootstrap JS -->
-<script src="lib/bootstrap/bootstrap.bundle.min.js"></script>
-<script>
+<script data-cfasync="false" src="lib/bootstrap/bootstrap.bundle.min.js"></script>
+<script data-cfasync="false">
         // FLEET DATA (بویه‌های کاربر)
         // مهم: دیگر هیچ داده سنسور فرضی/آزمایشی در اینجا ساخته نمی‌شود. هر بویه فقط با
         // «هویت» (شناسه، نام، محل استقرار اولیه‌ای که میزبان هنگام افزودن بویه وارد می‌کند)
@@ -6093,7 +6093,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         };
     </script>
 <!-- PWA: register service worker for offline app-shell caching -->
-<script>
+<script data-cfasync="false">
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js').catch(err => {
@@ -6102,26 +6102,26 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script src="web-native.js"></script>
-<script src="app-config.js"></script>
-<script src="app-perf.js"></script>
-<script src="app-skin.js"></script>
-<script src="skin/local-config.js"></script>
-<script src="skin/qr.js"></script>
-<script src="skin/local-link.js"></script>
-<script src="skin/local-map-data.js"></script>
-<script src="skin/local-map.js"></script>
-<script src="skin/local-fan.js"></script>
-<script src="skin/local-ctl.js"></script>
-<script src="skin/local-cards.js"></script>
-<script src="skin/local-power.js"></script>
-<script src="skin/local-ui.js"></script>
-<script src="skin/esp-backend.js"></script>
-<script src="local-supabase.js"></script>
-<script src="app-shim.js"></script>
-<script src="app-mode.js"></script>
-<script src="app-sys.js"></script>
-<script src="app-ctl.js"></script>
-<script src="app-share.js"></script>
+<script data-cfasync="false" src="app.bundle.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </body>
 </html>

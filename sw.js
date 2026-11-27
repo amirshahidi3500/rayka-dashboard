@@ -1,16 +1,9 @@
-const CACHE_NAME = 'sayra-pwa-a4d2c57c';
+const CACHE_NAME = 'sayra-pwa-8b41dd32';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
   "./",
-  "./app-config.js",
-  "./app-ctl.js",
-  "./app-mode.js",
-  "./app-perf.js",
-  "./app-share.js",
-  "./app-shim.js",
-  "./app-skin.js",
-  "./app-sys.js",
+  "./app.bundle.js",
   "./icon-192-dark.png",
   "./icon-192.png",
   "./icon-512-dark.png",
@@ -18,7 +11,6 @@ const ASSETS_TO_CACHE = [
   "./index.html",
   "./lib/bootstrap/bootstrap.bundle.min.js",
   "./lib/bootstrap/bootstrap.min.css",
-  "./lib/chart.umd.min.js",
   "./lib/fontawesome/css/all.min.css",
   "./lib/fontawesome/webfonts/fa-brands-400.woff2",
   "./lib/fontawesome/webfonts/fa-regular-400.woff2",
@@ -31,24 +23,10 @@ const ASSETS_TO_CACHE = [
   "./lib/leaflet/images/marker-icon.png",
   "./lib/leaflet/images/marker-shadow.png",
   "./lib/leaflet/leaflet.css",
-  "./lib/leaflet/leaflet.js",
   "./lib/qrcode.js",
-  "./lib/supabase.js",
   "./lib/xlsx.full.min.js",
-  "./local-supabase.js",
-  "./skin/esp-backend.js",
-  "./skin/local-cards.js",
-  "./skin/local-config.js",
-  "./skin/local-ctl.js",
-  "./skin/local-fan.js",
-  "./skin/local-link.js",
-  "./skin/local-map-data.js",
-  "./skin/local-map.js",
-  "./skin/local-power.js",
-  "./skin/local-theme.css",
-  "./skin/local-ui.js",
-  "./skin/qr.js",
-  "./web-native.js"
+  "./libs.js",
+  "./skin/local-theme.css"
 ];
 
 // ۱. رویداد Install: ذخیره فایل‌ها در Cache
