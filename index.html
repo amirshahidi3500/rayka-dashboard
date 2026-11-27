@@ -2,6 +2,27 @@
 
 <html data-bs-theme="dark" dir="rtl" lang="fa">
 <head>
+<script>// نمایش خطاهای جاوااسکریپت روی صفحه (برای عیب‌یابی روی آیفون که کنسول ندارد). با لمس، متن کپی می‌شود.
+(function () {
+    var box, list = [];
+    function show() {
+        if (!document.body) return setTimeout(show, 200);
+        if (!box) {
+            box = document.createElement('div');
+            box.style.cssText = 'position:fixed;left:6px;right:6px;bottom:6px;z-index:2147483647;background:#7f1d1d;color:#fff;font:11px/1.5 monospace;padding:8px;border-radius:8px;max-height:40vh;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap';
+            box.onclick = function () { try { navigator.clipboard.writeText(box.innerText); } catch (e) {} };
+            document.body.appendChild(box);
+        }
+        box.textContent = 'PWA error (tap to copy)\n' + list.slice(-4).join('\n');
+    }
+    function add(m) { if (/ResizeObserver|Script error\.?$|supabase|Failed to fetch|NetworkError|Load failed|AbortError/i.test(m)) return; list.push(m); show(); }
+    window.addEventListener('error', function (e) {
+        if (e.target && e.target !== window && (e.target.src || e.target.href)) { add('LOAD FAIL: ' + (e.target.src || e.target.href)); return; }
+        add((e.message || 'error') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno);
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) { add('promise: ' + (e.reason && (e.reason.message || e.reason)) ); });
+})();
+</script>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>SAYRA Fleet &amp; Marine Buoy Control System</title>

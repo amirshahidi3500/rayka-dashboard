@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sayra-pwa-25f577ff';
+const CACHE_NAME = 'sayra-pwa-a4d2c57c';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
@@ -90,37 +90,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // ۳. استراتژی: اول بررسی کش (سریع‌تر و بدون خطا در آفلاین)، در صورت عدم وجود -> دریافت از شبکه
-  event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-      if (cachedResponse) {
-        // اگر فایل در کش بود، همان را برمی‌گرداند و در پس‌زمینه اپدیت می‌کند
-        fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, networkResponse);
-            });
-          }
-        }).catch(() => {/* آنلاین نیست، نادیده بگیر */});
-
-        return cachedResponse;
-      }
-
-      // اگر در کش نبود، از شبکه دریافت کن (ناوبری آفلاین ← index.html)
-      return fetch(event.request).catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()).then((networkResponse) => {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-          return networkResponse;
-        }
-
-        const responseToCache = networkResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseToCache);
-        });
-
-        return networkResponse;
-      });
-    })
-  );
+  // استراتژی PWA: اول شبکه (نسخهٔ تازه همیشه برسد)، اگر 4 ثانیه جواب نداد یا آفلاین بود ← کش (برای آفلاین)
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const sameOrigin = new URL(event.request.url).origin === self.location.origin;
+    const fromCache = async () => (await cache.match(event.request, { ignoreSearch: true })) ||
+      (event.request.mode === 'navigate' ? (await cache.match('./index.html')) || (await cache.match('./')) : undefined);
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), sameOrigin ? 4000 : 6000);
+      const net = await fetch(event.request, { signal: ctl.signal, cache: 'no-cache' });
+      clearTimeout(timer);
+      if (net && net.status === 200 && net.type === 'basic') cache.put(event.request, net.clone());
+      return net;
+    } catch (e) {
+      const c = await fromCache();
+      return c || Response.error();
+    }
+  })());
 });
 
 // ۴. رویداد Push: اعلان هشدار (نشتی / باتری کم) حتی وقتی برنامه کاملاً بسته است
