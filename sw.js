@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sayra-pwa-f5537c7e';
+const CACHE_NAME = 'sayra-pwa-3cfad252';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
@@ -71,14 +71,27 @@ self.addEventListener('fetch', (event) => {
 
   // نقشه/تایل و هر آدرس دیگر (cross-origin) را سرویس‌ورکر دست نمی‌زند
   if (new URL(event.request.url).origin !== self.location.origin) return;
-  // استراتژی PWA: اول شبکه (نسخهٔ تازه برسد). اگر نسخهٔ کش داریم و شبکه تا 4 ثانیه جواب نداد ← کش.
-  // اگر کش نداریم، تا رسیدن فایل صبر می‌کنیم (روی شبکهٔ کند قطع نکن).
+  // هر فایل کامل دریافت می‌شود (روی شبکه‌ای که وسط انتقال قطع می‌شود تا 4 بار تلاش دوباره)؛ هرگز فایل نصفه به صفحه نمی‌رسد.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function fetchFull(req) {
+    let last;
+    for (let i = 0; i < 4; i++) {
+      try {
+        const r = await fetch(req, { cache: 'no-cache' });
+        if (r.status !== 200) return r;
+        const buf = await r.arrayBuffer();
+        const h = new Headers(); const ct = r.headers.get('content-type'); if (ct) h.set('content-type', ct);
+        return new Response(buf, { status: 200, headers: h });
+      } catch (e) { last = e; await sleep(600 * (i + 1)); }
+    }
+    throw last;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = (await cache.match(event.request, { ignoreSearch: true })) ||
       (event.request.mode === 'navigate' ? (await cache.match('./index.html')) || (await cache.match('./')) : undefined);
-    const net = fetch(event.request, { cache: 'no-cache' }).then((r) => {
-      if (r && r.status === 200 && r.type === 'basic') cache.put(event.request, r.clone()).catch(() => {});
+    const net = fetchFull(event.request).then((r) => {
+      if (r && r.status === 200) cache.put(event.request, r.clone()).catch(() => {});
       return r;
     });
     if (!cached) return net.catch(() => Response.error());

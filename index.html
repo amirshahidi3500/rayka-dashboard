@@ -23,6 +23,25 @@
     }, true);
     window.addEventListener('unhandledrejection', function (e) { add('promise: ' + (e.reason && (e.reason.message || e.reason)) ); });
 })();
+
+// ---- محافظ بارگذاری ناقص: روی شبکه‌ای که وسط انتقال قطع می‌شود، صفحه نصفه می‌رسد (اسکریپت اصلی اجرا نمی‌شود) ← خودکار دوباره بار کن
+(function () {
+    function ok() { return typeof window.selectRole === 'function' && typeof window.showSection === 'function'; }
+    function n() { try { return +(sessionStorage.getItem('sx_retry') || 0); } catch (e) { return 9; } }
+    function check() {
+        if (ok()) { try { sessionStorage.removeItem('sx_retry'); } catch (e) {} return; }
+        var k = n(); if (k >= 4) return;
+        try { sessionStorage.setItem('sx_retry', String(k + 1)); } catch (e) { return; }
+        try {
+            var d = document.createElement('div');
+            d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#0369a1;color:#fff;font:13px sans-serif;padding:8px;text-align:center';
+            d.textContent = 'بارگذاری ناقص بود؛ در حال تلاش دوباره... (' + (k + 1) + '/4)'; document.body && document.body.appendChild(d);
+        } catch (e) {}
+        setTimeout(function () { location.reload(); }, 1200);
+    }
+    window.addEventListener('load', function () { setTimeout(check, 800); });
+    setTimeout(function () { if (!ok()) check(); }, 20000);
+})();
 </script>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
