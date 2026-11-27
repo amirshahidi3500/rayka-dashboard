@@ -1,0 +1,1 @@
+window.SAYRA_LOCAL={"ssid": "SAYRA-Buoy", "pass": "SAYRA-1405", "host": "sayra.local", "ip": "192.168.4.1", "code": "", "warnBatt": 6.6, "warnTemp": 45, "pins": {"tx": 4, "rx": 5, "ri": 14, "leak": -1, "vbat": 1, "solar": 2, "sda": 8, "scl": 9, "ow": 10, "fan": -1, "disp": -1, "skt": 6, "robot": 7}};

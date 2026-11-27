@@ -1,21 +1,54 @@
-const CACHE_NAME = 'rayka-buoy-v5';
+const CACHE_NAME = 'sayra-pwa-25f577ff';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-192-dark.png',
-  './icon-512-dark.png',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://cdn.jsdelivr.net/npm/chart.js',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'
+  "./",
+  "./app-config.js",
+  "./app-ctl.js",
+  "./app-mode.js",
+  "./app-perf.js",
+  "./app-share.js",
+  "./app-shim.js",
+  "./app-skin.js",
+  "./app-sys.js",
+  "./icon-192-dark.png",
+  "./icon-192.png",
+  "./icon-512-dark.png",
+  "./icon-512.png",
+  "./index.html",
+  "./lib/bootstrap/bootstrap.bundle.min.js",
+  "./lib/bootstrap/bootstrap.min.css",
+  "./lib/chart.umd.min.js",
+  "./lib/fontawesome/css/all.min.css",
+  "./lib/fontawesome/webfonts/fa-brands-400.woff2",
+  "./lib/fontawesome/webfonts/fa-regular-400.woff2",
+  "./lib/fontawesome/webfonts/fa-solid-900.woff2",
+  "./lib/fontawesome/webfonts/fa-v4compatibility.woff2",
+  "./lib/jsQR.js",
+  "./lib/leaflet/images/layers-2x.png",
+  "./lib/leaflet/images/layers.png",
+  "./lib/leaflet/images/marker-icon-2x.png",
+  "./lib/leaflet/images/marker-icon.png",
+  "./lib/leaflet/images/marker-shadow.png",
+  "./lib/leaflet/leaflet.css",
+  "./lib/leaflet/leaflet.js",
+  "./lib/qrcode.js",
+  "./lib/supabase.js",
+  "./lib/xlsx.full.min.js",
+  "./local-supabase.js",
+  "./skin/esp-backend.js",
+  "./skin/local-cards.js",
+  "./skin/local-config.js",
+  "./skin/local-ctl.js",
+  "./skin/local-fan.js",
+  "./skin/local-link.js",
+  "./skin/local-map-data.js",
+  "./skin/local-map.js",
+  "./skin/local-power.js",
+  "./skin/local-theme.css",
+  "./skin/local-ui.js",
+  "./skin/qr.js",
+  "./web-native.js"
 ];
 
 // ۱. رویداد Install: ذخیره فایل‌ها در Cache
@@ -59,7 +92,7 @@ self.addEventListener('fetch', (event) => {
 
   // ۳. استراتژی: اول بررسی کش (سریع‌تر و بدون خطا در آفلاین)، در صورت عدم وجود -> دریافت از شبکه
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       if (cachedResponse) {
         // اگر فایل در کش بود، همان را برمی‌گرداند و در پس‌زمینه اپدیت می‌کند
         fetch(event.request).then((networkResponse) => {
@@ -73,8 +106,8 @@ self.addEventListener('fetch', (event) => {
         return cachedResponse;
       }
 
-      // اگر در کش نبود، از شبکه دریافت کن
-      return fetch(event.request).then((networkResponse) => {
+      // اگر در کش نبود، از شبکه دریافت کن (ناوبری آفلاین ← index.html)
+      return fetch(event.request).catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()).then((networkResponse) => {
         if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
           return networkResponse;
         }

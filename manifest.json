@@ -15,8 +15,8 @@
       "purpose": "any"
     }
   ],
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "display": "standalone",
@@ -40,5 +40,8 @@
         }
       ]
     }
-  }
+  },
+  "id": "./",
+  "lang": "fa",
+  "dir": "rtl"
 }
