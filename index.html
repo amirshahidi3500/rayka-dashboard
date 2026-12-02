@@ -4533,6 +4533,10 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 
         function requestRobotPowerToggle() {
             if (!currentUser || currentUser.role !== 'host') return;
+            if (window.__RAYKA_WEB && window.__connMode === 'sms') {
+                applySwitchWithConfirm('robot', !appState.robotPower);
+                return;
+            }
             pendingRobotPowerChoice = !appState.robotPower;
             const stateEl = document.getElementById('txt-power-confirm-state');
             if (stateEl) stateEl.innerText = pendingRobotPowerChoice ? 'وضعیت انتخاب‌شده: روشن' : 'وضعیت انتخاب‌شده: خاموش';
@@ -5077,6 +5081,8 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                     sxToast(r.state === 'not_connected' ? t.cmdNotConnected : t.cmdFailed, 'err');
                     return r.state === 'not_connected' ? 'not_connected' : 'error';
                 }
+                if (r.state === 'cancelled') { try { syncSwitchesFromBuoy(b); } catch (e) {} return 'cancelled'; }
+                if (r.state === 'batched') { try { syncSwitchesFromBuoy(b); } catch (e) {} return 'batched'; }
                 if (r.state === 'saved_no_sms') { onAck(true); return 'saved'; }   // buoy not connected yet: stored on the server only
                 const res = await waitCommand(r.commandId, () => { onAck(false); sxToast(t.cmdAckedLate, 'ok'); });
                 if (res === 'acked') { onAck(false); sxToast(t.cmdAcked, 'ok'); sxFeedback('success'); }
@@ -6097,6 +6103,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             }
         }
         document.addEventListener('click', e => {
+            if (e.target && e.target.closest && e.target.closest('[data-sx-haptic]')) return;
             const el = e.target.closest && e.target.closest('button, a, input.form-check-input, .nav-link-custom, .nav-link-sub, .sx-acc-head, label.sx-ctl-row, label.sx-set-switchrow, .sx-cal-day, .sx-qr-thumb');
             if (!el || el.disabled) return;
             const oc = el.getAttribute('onclick') || '';
@@ -6287,6 +6294,6 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=3.4"></script>
+<script data-cfasync="false" src="app.bundle.js?v=3.6"></script>
 </body>
 </html>

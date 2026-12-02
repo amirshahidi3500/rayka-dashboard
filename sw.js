@@ -1,9 +1,9 @@
-const CACHE_NAME = 'sayra-pwa-v34-b8bd1547';
+const CACHE_NAME = 'sayra-pwa-v36-1a5a1f93';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
   "./",
-  "./app.bundle.js?v=3.4",
+  "./app.bundle.js?v=3.6",
   "./icon-192-dark.png",
   "./icon-192.png",
   "./icon-512-dark.png",
@@ -27,7 +27,16 @@ const ASSETS_TO_CACHE = [
   "./lib/xlsx.full.min.js",
   "./libs.js",
   "./skin/fonts/Vazirmatn.woff2",
-  "./skin/local-theme.css"
+  "./skin/local-theme.css",
+  "./guide/ios-auto-1.webp",
+  "./guide/ios-auto-2.webp",
+  "./guide/ios-auto-3.webp",
+  "./guide/ios-auto-4.webp",
+  "./guide/ios-auto-5.webp",
+  "./guide/ios-auto-6.webp",
+  "./guide/ios-auto-7.webp",
+  "./guide/ios-auto-8.webp",
+  "./guide/ios-auto-9.webp"
 ];
 
 // ۱. رویداد Install: ذخیره فایل‌ها در Cache

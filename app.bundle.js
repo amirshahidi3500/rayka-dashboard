@@ -498,104 +498,389 @@
         return clean;
     }
 
-    function createLocalCommand(body) {
+    // ------------------------------------------------------------------ ساخت، تأیید ۳ دکمه‌ای و صف ارسال گروهی فرمان‌های آفلاین
+    var CMDT = {
+        fa: {
+            askT: 'تأیید فرمان آفلاین',
+            askD: 'می‌خواهید همین الان پیامک این فرمان باز شود یا به صف ارسال گروهی اضافه شود تا چند فرمان را یکجا بفرستید؟',
+            btnSendNow: 'تأیید فرمان',
+            btnAdd: 'افزودن فرمان',
+            btnCancel: 'لغو',
+            inQueueHint: 'هم‌اکنون {n} فرمان در صف ارسال این بویه است.',
+            addedToast: 'به صف فرمان‌های آفلاین اضافه شد ({n} فرمان)',
+            batchTitle: 'صف فرمان‌های آفلاین ({n})',
+            batchSub: 'می‌توانید کلیدهای دیگر را هم بزنید؛ در پایان «ارسال» را لمس کنید تا همه با یک پیامک آماده شوند.',
+            batchSend: 'ارسال',
+            batchCancel: 'لغو',
+            batchCancelled: 'صف فرمان‌های آفلاین لغو شد.',
+            batchSplit: 'بستهٔ ۱ از {tot} در Messages باز شد؛ بعد از ارسال، دکمهٔ بستهٔ بعدی را بزنید.',
+            nextChunk: 'ارسال بستهٔ بعدی ({i}/{tot})',
+            on: 'روشن', off: 'خاموش',
+            robot: 'برق ربات', display: 'نمایشگر', rs485: 'سوکت RS485', wifi: 'وای‌فای',
+            fan: 'فن', fanAuto: 'خودکار', fanMan: 'دستی',
+            telem: 'تله‌متری آنی', interval: 'بازه ارسال', mission: 'مأموریت', relays: 'شماره‌های پیامک',
+            sec: 'ثانیه', min: 'دقیقه', hr: 'ساعت'
+        },
+        en: {
+            askT: 'Confirm Offline Command',
+            askD: 'Send this command via SMS right now, or add it to the batch queue to send multiple commands in one SMS?',
+            btnSendNow: 'Confirm & Send',
+            btnAdd: 'Add Command',
+            btnCancel: 'Cancel',
+            inQueueHint: 'Currently {n} command(s) queued for this buoy.',
+            addedToast: 'Added to offline command queue ({n})',
+            batchTitle: 'Offline Command Queue ({n})',
+            batchSub: 'You can tap more controls; tap Send when ready to open one combined SMS.',
+            batchSend: 'Send',
+            batchCancel: 'Cancel',
+            batchCancelled: 'Offline command queue cancelled.',
+            batchSplit: 'SMS part 1 of {tot} opened in Messages; tap next part after sending.',
+            nextChunk: 'Send next SMS part ({i}/{tot})',
+            on: 'ON', off: 'OFF',
+            robot: 'Robot Power', display: 'Display', rs485: 'RS485 Socket', wifi: 'Wi-Fi',
+            fan: 'Fan', fanAuto: 'Auto', fanMan: 'Manual',
+            telem: 'Instant Telemetry', interval: 'Interval', mission: 'Mission', relays: 'SMS Numbers',
+            sec: 's', min: 'min', hr: 'h'
+        },
+        ar: {
+            askT: 'تأكيد الأمر دون اتصال',
+            askD: 'هل تريد إرسال هذا الأمر الآن أم إضافته إلى قائمة الأوامر لإرسال عدة أوامر معاً في رسالة واحدة؟',
+            btnSendNow: 'تأكيد الأمر',
+            btnAdd: 'إضافة أمر',
+            btnCancel: 'إلغاء',
+            inQueueHint: 'يوجد حالياً {n} أمر في القائمة لهذه العوامة.',
+            addedToast: 'تمت الإضافة إلى قائمة الأوامر ({n})',
+            batchTitle: 'قائمة الأوامر دون اتصال ({n})',
+            batchSub: 'يمكنك اختيار أزرار أخرى، وعند الانتهاء اضغط «إرسال» لفتح رسالة واحدة مجمّعة.',
+            batchSend: 'إرسال',
+            batchCancel: 'إلغاء',
+            batchCancelled: 'تم إلغاء قائمة الأوامر.',
+            batchSplit: 'تم فتح الرسالة 1 من {tot}؛ اضغط لإرسال الجزء التالي بعد الإرسال.',
+            nextChunk: 'إرسال الجزء التالي ({i}/{tot})',
+            on: 'تشغيل', off: 'إيقاف',
+            robot: 'طاقة الروبوت', display: 'الشاشة', rs485: 'منفذ RS485', wifi: 'واي فاي',
+            fan: 'المروحة', fanAuto: 'تلقائي', fanMan: 'يدوي',
+            telem: 'تلمتري فوري', interval: 'فترة الإرسال', mission: 'المهمة', relays: 'أرقام الرسائل',
+            sec: 'ث', min: 'د', hr: 'س'
+        }
+    };
+    function cmdt(k) { return (CMDT[lang()] || CMDT.fa)[k]; }
+
+    function fmtIntSec(sec) {
+        if (sec >= 3600 && sec % 3600 === 0) return (sec / 3600) + ' ' + cmdt('hr');
+        if (sec >= 60 && sec % 60 === 0) return (sec / 60) + ' ' + cmdt('min');
+        return sec + ' ' + cmdt('sec');
+    }
+
+    function parseCommandSpec(body) {
         var buoyId = String((body && body.buoy_id) || fallbackBuoyId() || '').trim();
         var kind = String((body && body.kind) || '');
-        if (!buoyId) return [400, { error: 'buoy_id is required' }];
+        if (!buoyId) return { err: [400, { error: 'buoy_id is required' }] };
         var buoy = findBuoy(buoyId);
         if (!buoy) {
             snapshotLiveFleetToCache();
             buoy = findBuoy(buoyId) || allKnownBuoys()[0] || null;
         }
-        if (!buoy) return [404, { error: 'Buoy not found' }];
+        if (!buoy) return { err: [404, { error: 'Buoy not found' }] };
 
-        var parts = [], key = kind, patch = {};
+        var items = []; // [{ dedupKey, parts: [...], patch: {...}, label: '...' }]
         var b01 = function (v) { return v ? '1' : '0'; };
 
         if (kind === 'switch') {
-            var ks = [];
-            if (typeof body.display === 'boolean') { parts.push('DISP=' + b01(body.display)); ks.push('disp'); patch.display = body.display; }
-            if (typeof body.rs485 === 'boolean') { parts.push('SKT=' + b01(body.rs485)); ks.push('skt'); patch.rs485 = body.rs485; }
-            if (typeof body.robot === 'boolean') { parts.push('ROBOT=' + b01(body.robot)); ks.push('robot'); patch.robot = body.robot; }
-            if (!parts.length) return [200, { ok: false, state: 'bad_params' }];
-            ks.sort(); key = 'switch:' + ks.join('+');
+            if (typeof body.display === 'boolean') {
+                items.push({ dedupKey: 'disp', parts: ['DISP=' + b01(body.display)], patch: { display: body.display }, label: cmdt('display') + ': ' + cmdt(body.display ? 'on' : 'off') });
+            }
+            if (typeof body.rs485 === 'boolean') {
+                items.push({ dedupKey: 'skt', parts: ['SKT=' + b01(body.rs485)], patch: { rs485: body.rs485 }, label: cmdt('rs485') + ': ' + cmdt(body.rs485 ? 'on' : 'off') });
+            }
+            if (typeof body.robot === 'boolean') {
+                items.push({ dedupKey: 'robot', parts: ['ROBOT=' + b01(body.robot)], patch: { robot: body.robot }, label: cmdt('robot') + ': ' + cmdt(body.robot ? 'on' : 'off') });
+            }
+            if (!items.length) return { err: [200, { ok: false, state: 'bad_params' }] };
         } else if (kind === 'interval') {
             var sec = Math.round(Number(body.seconds));
-            if (!isFinite(sec) || sec < 30 || sec > 604800) return [200, { ok: false, state: 'bad_params' }];
-            parts.push('INT=' + sec);
-            patch.intervalSeconds = sec;
+            if (!isFinite(sec) || sec < 30 || sec > 604800) return { err: [200, { ok: false, state: 'bad_params' }] };
+            items.push({ dedupKey: 'interval', parts: ['INT=' + sec], patch: { intervalSeconds: sec }, label: cmdt('interval') + ': ' + fmtIntSec(sec) });
         } else if (kind === 'mission') {
             var sTs = tsOfIso(body.start), eTs = tsOfIso(body.end);
-            if (!sTs || !eTs || new Date(body.end) <= new Date(body.start)) return [200, { ok: false, state: 'bad_params' }];
+            if (!sTs || !eTs || new Date(body.end) <= new Date(body.start)) return { err: [200, { ok: false, state: 'bad_params' }] };
             var on = !!body.on;
-            parts.push('MISSION=' + b01(on), 'START=' + sTs, 'END=' + eTs);
-            patch.missionOn = on;
-            patch.missionStart = new Date(body.start).toISOString();
-            patch.missionEnd = new Date(body.end).toISOString();
+            items.push({
+                dedupKey: 'mission',
+                parts: ['MISSION=' + b01(on), 'START=' + sTs, 'END=' + eTs],
+                patch: { missionOn: on, missionStart: new Date(body.start).toISOString(), missionEnd: new Date(body.end).toISOString() },
+                label: cmdt('mission') + ': ' + cmdt(on ? 'on' : 'off')
+            });
         } else if (kind === 'relays') {
-            if (!Array.isArray(body.recipients)) return [200, { ok: false, state: 'bad_params' }];
+            if (!Array.isArray(body.recipients)) return { err: [200, { ok: false, state: 'bad_params' }] };
             var list = [];
             for (var i = 0; i < body.recipients.length; i++) {
                 var p = cleanPhone(body.recipients[i]);
-                if (!p) return [200, { ok: false, state: 'bad_params' }];
+                if (!p) return { err: [200, { ok: false, state: 'bad_params' }] };
                 if (list.indexOf(p) === -1) list.push(p);
             }
             var mainIdx = parseInt(body.main_idx, 10);
             if (list.length < 1 || list.length > 8 || isNaN(mainIdx) || mainIdx < 0 || mainIdx >= list.length) {
-                return [200, { ok: false, state: 'bad_params' }];
+                return { err: [200, { ok: false, state: 'bad_params' }] };
             }
             var main = list[mainIdx], ordered = [main];
             for (var j = 0; j < list.length; j++) if (j !== mainIdx) ordered.push(list[j]);
-            parts.push('RELAYS=' + ordered.join(';'));
-            patch.recipients = list; patch.mainIdx = mainIdx; patch.relayPhone = main;
-            key = 'relays';
+            items.push({
+                dedupKey: 'relays',
+                parts: ['RELAYS=' + ordered.join(';')],
+                patch: { recipients: list, mainIdx: mainIdx, relayPhone: main },
+                label: cmdt('relays') + ' (' + list.length + ')'
+            });
         } else if (kind === 'fan') {
             var m = Math.max(0, Math.min(1, parseInt(body.m, 10) || 0));
             var a = Math.max(0, Math.min(1, body.a === undefined ? 1 : (parseInt(body.a, 10) || 0)));
             var pc = Math.max(0, Math.min(100, body.p === undefined ? 70 : (parseInt(body.p, 10) || 0)));
             var l = Math.max(1, Math.min(3, parseInt(body.l, 10) || 2));
             var fon = Math.max(0, Math.min(1, parseInt(body.on, 10) || 0));
-            parts.push('FAN=' + m + ':' + a + ':' + pc + ':' + l + ':' + fon);
-            patch.fan = { m: m, a: a, p: pc, l: l, on: fon };
+            var flab = cmdt('fan') + ': ' + (fon ? (m ? (cmdt('fanMan') + ' ' + pc + '%') : cmdt('fanAuto')) : cmdt('off'));
+            items.push({
+                dedupKey: 'fan',
+                parts: ['FAN=' + m + ':' + a + ':' + pc + ':' + l + ':' + fon],
+                patch: { fan: { m: m, a: a, p: pc, l: l, on: fon } },
+                label: flab
+            });
         } else if (kind === 'wifi') {
             var won = body.on !== false;
-            parts.push('WIFI=' + b01(won));
-            patch.wifi = won;
+            items.push({ dedupKey: 'wifi', parts: ['WIFI=' + b01(won)], patch: { wifi: won }, label: cmdt('wifi') + ': ' + cmdt(won ? 'on' : 'off') });
         } else if (kind === 'telem') {
-            parts.push('TELEM=1');
+            items.push({ dedupKey: 'telem', parts: ['TELEM=1'], patch: {}, label: cmdt('telem') });
         } else {
-            return [400, { error: 'Unknown kind' }];
+            return { err: [400, { error: 'Unknown kind' }] };
         }
 
-        var seq = newSeq();
-        var message = 'RAYKA:SET,ID=' + buoy.id + ',SEQ=' + seq + ',' + parts.join(',');
-        if (message.length > 160) return [200, { ok: false, state: 'too_long' }];
+        return { buoy: buoy, kind: kind, items: items };
+    }
+
+    function dispatchCommandItems(buoy, items, openMessagesNow) {
+        // تقسیم هوشمند اگر طول پیامک از ۱۶۰ کاراکتر بیشتر شد (مثلاً همراه با لیست طولانی RELAYS)
+        var chunks = [], curParts = [], curPatch = {}, curKeys = [];
+        var prefixSample = 'RAYKA:SET,ID=' + buoy.id + ',SEQ=XXXX,';
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var candidate = prefixSample + curParts.concat(it.parts).join(',');
+            if (curParts.length > 0 && candidate.length > 160) {
+                chunks.push({ parts: curParts, patch: curPatch, keys: curKeys });
+                curParts = []; curPatch = {}; curKeys = [];
+            }
+            curParts = curParts.concat(it.parts);
+            Object.assign(curPatch, it.patch || {});
+            curKeys.push(it.dedupKey);
+        }
+        if (curParts.length) chunks.push({ parts: curParts, patch: curPatch, keys: curKeys });
+        if (!chunks.length) return [200, { ok: false, state: 'bad_params' }];
 
         var sim = getBuoySim(buoy);
-        var now = Date.now(), id = 'lc-' + now + '-' + seq;
-        var row = {
-            id: id, buoy_id: buoy.id, kind: 'set', phone: sim || '—', message: message,
-            status: 'sent', error: null, cmd_key: key, seq: seq,
-            payload: { patch: patch }, created_at: new Date(now).toISOString(), acked_at: null
-        };
         var all = jp(lg(CMDS), []);
-        all.push(row);
-        ls(CMDS, JSON.stringify(all.slice(-100)));
-
         var out = jp(lg(OUTBOX), []);
-        out.unshift({ id: id, phone: sim || '—', body: message, fetchedAt: now, sentAt: now, mode: 'pwa_sms', status: 'SENT', seq: seq, buoy_id: buoy.id });
+        var created = [];
+
+        for (var c = 0; c < chunks.length; c++) {
+            var ch = chunks[c];
+            var seq = newSeq();
+            var message = 'RAYKA:SET,ID=' + buoy.id + ',SEQ=' + seq + ',' + ch.parts.join(',');
+            if (message.length > 160) return [200, { ok: false, state: 'too_long' }];
+            var now = Date.now() + c, id = 'lc-' + now + '-' + seq;
+            all.push({
+                id: id, buoy_id: buoy.id, kind: 'set', phone: sim || '—', message: message,
+                status: 'sent', error: null, cmd_key: ch.keys.join('+'), seq: seq,
+                payload: { patch: ch.patch }, created_at: new Date(now).toISOString(), acked_at: null
+            });
+            out.unshift({ id: id, phone: sim || '—', body: message, fetchedAt: now, sentAt: now, mode: 'pwa_sms', status: 'SENT', seq: seq, buoy_id: buoy.id });
+            created.push({ id: id, seq: seq, message: message, phone: sim });
+        }
+        ls(CMDS, JSON.stringify(all.slice(-100)));
         ls(OUTBOX, JSON.stringify(out.slice(0, 150)));
 
+        var first = created[0];
+        var extras = created.slice(1);
         if (sim) {
-            // باز کردن فوری صفحهٔ پیامک آیفون روی سیم‌کارت همین بویه با متن آماده (کاربر فقط ارسال را بزند)
-            openNativeSms(sim, message);
-            showSmsComposerSheet(sim, message, seq, buoy.id, false);
+            if (openMessagesNow !== false) openNativeSms(sim, first.message);
+            showSmsComposerSheet(sim, first.message, first.seq, buoy.id, false, extras);
+            if (extras.length) toast(cmdt('batchSplit').replace('{tot}', String(created.length)), 'ok');
         } else {
-            // اگر شماره سیم‌کارت این بویه هنوز کش نشده بود، خطای ناموفق نده؛ مستقیم بپرس و ذخیره کن و Messages را باز کن
-            showSmsComposerSheet('', message, seq, buoy.id, true);
+            showSmsComposerSheet('', first.message, first.seq, buoy.id, true, extras);
+        }
+        return [200, { ok: true, state: 'queued', command_id: first.id, seq: first.seq, sms_phone: sim, sms_body: first.message, count: created.length }];
+    }
+
+    // ---- صف فرمان‌های آفلاین و نوتیفیکیشن شناور بالای صفحه (دقیقاً هم‌شکل #sxu-toasts)
+    var batchQueue = { buoy: null, items: [] };
+    var batchEl = null;
+
+    function ensureToastHost() {
+        try { if (typeof window.__sxuEnsureHost === 'function') return window.__sxuEnsureHost(); } catch (e) {}
+        var h = document.getElementById('sxu-toasts');
+        if (!h) { h = document.createElement('div'); h.id = 'sxu-toasts'; document.body.appendChild(h); }
+        return h;
+    }
+
+    function clearBatchQueue(silent) {
+        batchQueue = { buoy: null, items: [] };
+        if (batchEl) {
+            var el = batchEl; batchEl = null;
+            el.classList.remove('open'); el.classList.add('gone');
+            setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 350);
+        }
+        if (!silent) toast(cmdt('batchCancelled'), 'ok');
+    }
+
+    function addToBatchQueue(buoy, items) {
+        // اگر بویه عوض شد، صف را روی بویهٔ جدید بگذار
+        if (batchQueue.buoy && batchQueue.buoy.id !== buoy.id) {
+            batchQueue = { buoy: buoy, items: [] };
+        } else {
+            batchQueue.buoy = buoy;
+        }
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            var found = -1;
+            for (var j = 0; j < batchQueue.items.length; j++) {
+                if (batchQueue.items[j].dedupKey === it.dedupKey) { found = j; break; }
+            }
+            if (found >= 0) batchQueue.items[found] = it;
+            else batchQueue.items.push(it);
+        }
+        renderBatchFloatingToast();
+        toast(cmdt('addedToast').replace('{n}', String(batchQueue.items.length)), 'ok');
+    }
+
+    function renderBatchFloatingToast() {
+        ensureSmsSheetCss();
+        if (!batchQueue.buoy || !batchQueue.items.length) { clearBatchQueue(true); return; }
+        var host = ensureToastHost();
+        var n = batchQueue.items.length;
+        var chipsHtml = batchQueue.items.map(function (it, idx) {
+            return '<span class="sx-bq-chip"><span>' + esc(it.label) + '</span>' +
+                '<button type="button" data-rm="' + idx + '" aria-label="Remove">&times;</button></span>';
+        }).join('');
+
+        var inner =
+            '<div class="ti"><i class="fa-solid fa-layer-group"></i></div>' +
+            '<div class="tb">' +
+              '<div class="tt">' + esc(cmdt('batchTitle').replace('{n}', String(n))) + '</div>' +
+              '<div class="tx">' + esc(cmdt('batchSub')) + '</div>' +
+              '<div class="sx-bq-list">' + chipsHtml + '</div>' +
+              '<div class="tbtns">' +
+                '<button type="button" class="tbn" id="sx-bq-send"><i class="fa-solid fa-paper-plane me-1"></i>' + esc(cmdt('batchSend')) + ' (' + n + ')</button>' +
+                '<button type="button" class="tbn ghost" id="sx-bq-cancel">' + esc(cmdt('batchCancel')) + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="tv">' + esc(batchQueue.buoy.id) + '</div>' +
+            '<button class="tc" type="button" id="sx-bq-x" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>';
+
+        if (!batchEl || !batchEl.parentNode) {
+            batchEl = document.createElement('div');
+            batchEl.id = 'sx-wbatch-toast';
+            batchEl.className = 'sxu-t info sticky sx-batch-toast';
+            batchEl.setAttribute('role', 'region');
+            batchEl.innerHTML = inner;
+            host.insertBefore(batchEl, host.firstChild);
+            requestAnimationFrame(function () {
+                if (!batchEl) return;
+                batchEl.classList.add('show');
+                setTimeout(function () { if (batchEl) batchEl.classList.add('open'); }, 50);
+            });
+        } else {
+            batchEl.innerHTML = inner;
+            batchEl.classList.add('show', 'open');
         }
 
-        return [200, { ok: true, state: 'queued', command_id: id, seq: seq, sms_phone: sim, sms_body: message }];
+        // رویدادهای حذف تکی، لغو و ارسال هم‌زمان همهٔ فرمان‌ها در یک پیامک
+        var rmBtns = batchEl.querySelectorAll('[data-rm]');
+        for (var r = 0; r < rmBtns.length; r++) {
+            (function (btn) {
+                btn.onclick = function (ev) {
+                    ev.stopPropagation();
+                    var idx = parseInt(btn.getAttribute('data-rm'), 10);
+                    if (!isNaN(idx)) batchQueue.items.splice(idx, 1);
+                    if (!batchQueue.items.length) clearBatchQueue(true);
+                    else renderBatchFloatingToast();
+                };
+            })(rmBtns[r]);
+        }
+        var bCancel = batchEl.querySelector('#sx-bq-cancel');
+        var bClose = batchEl.querySelector('#sx-bq-x');
+        var bSend = batchEl.querySelector('#sx-bq-send');
+        if (bCancel) bCancel.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false); };
+        if (bClose) bClose.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false); };
+        if (bSend) bSend.onclick = function (ev) {
+            ev.stopPropagation();
+            var bObj = batchQueue.buoy;
+            var listCopy = batchQueue.items.slice();
+            clearBatchQueue(true);
+            if (bObj && listCopy.length) dispatchCommandItems(bObj, listCopy, true);
+        };
+    }
+
+    // ---- پنجرهٔ اجازهٔ ۳ دکمه‌ای (تأیید فرمان | افزودن فرمان | لغو)
+    var cmdModalEl = null;
+    function promptOfflineCommandAsync(body, doneCb) {
+        var spec = parseCommandSpec(body);
+        if (spec.err) { doneCb(spec.err); return; }
+
+        ensureSmsSheetCss();
+        if (!cmdModalEl) {
+            cmdModalEl = document.createElement('div');
+            cmdModalEl.id = 'sx-wcmd-ov';
+            cmdModalEl.innerHTML = '<div id="sx-wcmd-box" role="dialog" aria-modal="true"></div>';
+            document.body.appendChild(cmdModalEl);
+        }
+
+        var summary = spec.items.map(function (x) { return x.label; }).join(' · ');
+        var tokens = spec.items.map(function (x) { return x.parts.join(','); }).join(',');
+        var qCnt = (batchQueue.buoy && batchQueue.buoy.id === spec.buoy.id) ? batchQueue.items.length : 0;
+
+        var box = cmdModalEl.firstChild;
+        box.innerHTML =
+            '<div class="d-flex justify-content-between align-items-center mb-1">' +
+              '<h6 class="fw-bold mb-0"><i class="fa-solid fa-paper-plane text-info me-2"></i>' + esc(cmdt('askT')) + '</h6>' +
+              '<span class="badge bg-info text-dark" dir="ltr">' + esc(spec.buoy.id) + '</span>' +
+            '</div>' +
+            '<p class="small text-muted mb-0" style="line-height:1.6">' + esc(cmdt('askD')) + '</p>' +
+            '<div class="wcmd-preview">' +
+              '<b>' + esc(summary) + '</b>' +
+              '<code>' + esc(tokens) + '</code>' +
+            '</div>' +
+            (qCnt > 0 ? '<div class="small text-info text-center mb-2 fw-bold"><i class="fa-solid fa-layer-group me-1"></i>' + esc(cmdt('inQueueHint').replace('{n}', String(qCnt))) + '</div>' : '') +
+            '<div class="wcmd-btns">' +
+              '<button type="button" class="btn btn-success fw-bold" id="sx-wcmd-now"><i class="fa-solid fa-check me-1"></i>' + esc(cmdt('btnSendNow')) + '</button>' +
+              '<button type="button" class="btn btn-info fw-bold text-dark" id="sx-wcmd-add"><i class="fa-solid fa-plus me-1"></i>' + esc(cmdt('btnAdd')) + '</button>' +
+              '<button type="button" class="btn btn-outline-secondary btn-sm wcmd-cancel" id="sx-wcmd-cancel">' + esc(cmdt('btnCancel')) + '</button>' +
+            '</div>';
+
+        var finished = false;
+        function finish(resp) {
+            if (finished) return;
+            finished = true;
+            cmdModalEl.classList.remove('in');
+            setTimeout(function () { if (cmdModalEl) cmdModalEl.classList.remove('show'); }, 180);
+            doneCb(resp);
+        }
+
+        cmdModalEl.onclick = function (e) { if (e.target === cmdModalEl) finish([200, { ok: true, state: 'cancelled' }]); };
+        box.querySelector('#sx-wcmd-cancel').onclick = function () { finish([200, { ok: true, state: 'cancelled' }]); };
+        box.querySelector('#sx-wcmd-add').onclick = function () {
+            addToBatchQueue(spec.buoy, spec.items);
+            finish([200, { ok: true, state: 'batched', count: batchQueue.items.length }]);
+        };
+        box.querySelector('#sx-wcmd-now').onclick = function () {
+            var res = dispatchCommandItems(spec.buoy, spec.items, true);
+            finish(res);
+        };
+
+        cmdModalEl.classList.add('show');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { cmdModalEl.classList.add('in'); }); });
+    }
+
+    function createLocalCommand(body) {
+        var spec = parseCommandSpec(body);
+        if (spec.err) return spec.err;
+        return dispatchCommandItems(spec.buoy, spec.items, true);
     }
 
     // ------------------------------------------------------------------ پنجرهٔ کمکی ارسال فرمان + ورود سیم‌کارت در صورت نبود
@@ -605,49 +890,66 @@
         var st = document.createElement('style');
         st.id = 'sx-wsms-css';
         st.textContent =
-            '#sx-wsms-ov,#sx-ios-onb{position:fixed;inset:0;z-index:10090;display:none;align-items:flex-end;justify-content:center;background:rgba(2,6,23,.68);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:12px}' +
+            '#sx-wsms-ov,#sx-ios-onb{position:fixed;inset:0;z-index:10090;display:none;align-items:flex-end;justify-content:center;background:rgba(2,6,23,.74);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);padding:10px}' +
             '#sx-ios-onb{align-items:center;z-index:10100}' +
             '#sx-wsms-ov.show,#sx-ios-onb.show{display:flex}' +
-            '#sx-wsms-box,#sx-ios-onb .box{width:min(100%,450px);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:24px;padding:16px 15px calc(env(safe-area-inset-bottom,0px) + 14px);background:linear-gradient(170deg,rgba(30,41,59,.98),rgba(15,23,42,.99));border:1px solid rgba(56,189,248,.4);box-shadow:0 24px 60px rgba(0,0,0,.65);color:#f1f5f9;transform:translateY(24px);opacity:0;transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .28s ease}' +
+            '#sx-wsms-box,#sx-ios-onb .box{width:min(100%,450px);max-height:94dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:24px;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);background:linear-gradient(170deg,rgba(30,41,59,.98),rgba(15,23,42,.99));border:1px solid rgba(56,189,248,.42);box-shadow:0 24px 60px rgba(0,0,0,.68);color:#f1f5f9;transform:translateY(24px);opacity:0;transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .28s ease}' +
             '#sx-wsms-ov.in #sx-wsms-box,#sx-ios-onb.in .box{transform:none;opacity:1}' +
             'html[data-bs-theme=light] #sx-wsms-box,html[data-bs-theme=light] #sx-ios-onb .box{background:linear-gradient(170deg,#fff,#eef4fb);color:#0f172a;border-color:#9fb6d4}' +
             '#sx-wsms-box .code{direction:ltr;word-break:break-all;font-family:monospace;font-size:.76rem;padding:9px 10px;border-radius:12px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.25);margin:8px 0 12px}' +
             '#sx-wsms-box .acts,#sx-ios-onb .acts{display:flex;flex-direction:column;gap:8px}' +
-            /* انیمیشن زندهٔ پر کردن کادرهای Shortcuts آیفون */
-            '.sx-sc-anim{margin:10px 0 11px;border-radius:18px;padding:11px 11px 10px;background:rgba(2,6,23,.55);border:1px solid rgba(56,189,248,.28)}' +
+            /* فیلم راهنمای واقعی UI آیفون */
+            '.sx-sc-anim{margin:9px 0 10px;border-radius:18px;padding:10px;background:rgba(2,6,23,.62);border:1px solid rgba(56,189,248,.3)}' +
             'html[data-bs-theme=light] .sx-sc-anim{background:#0f172a;color:#f1f5f9;border-color:rgba(14,165,233,.45)}' +
-            '.sx-sca-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}' +
+            '.sx-sca-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}' +
             '.sx-sca-title{font-size:.74rem;font-weight:700;color:#7dd3fc;display:flex;align-items:center;gap:6px}' +
-            '.sx-sca-dots{display:flex;gap:5px;direction:ltr}' +
-            '.sx-sca-dot{border:0;width:22px;height:22px;border-radius:999px;font-size:.66rem;font-weight:700;background:rgba(148,163,184,.2);color:#94a3b8;cursor:pointer;transition:.2s;padding:0;line-height:22px;text-align:center}' +
-            '.sx-sca-dot.on{background:#38bdf8;color:#06202e;box-shadow:0 0 12px rgba(56,189,248,.55)}' +
-            '.sx-sca-stage{position:relative;direction:ltr;min-height:142px;border-radius:14px;background:#111827;border:1px solid rgba(148,163,184,.2);padding:10px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#e2e8f0}' +
-            '.sx-sca-scene{display:none;animation:sxScFade .32s ease both}' +
-            '.sx-sca-scene.on{display:block}' +
-            '@keyframes sxScFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
-            '.sx-ios-bar{display:flex;align-items:center;justify-content:space-between;font-size:.68rem;font-weight:700;color:#94a3b8;margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid rgba(148,163,184,.16)}' +
-            '.sx-ios-bar b{color:#f8fafc;font-size:.74rem}' +
-            '.sx-ios-plus{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(56,189,248,.22);color:#38bdf8;font-size:.82rem;position:relative}' +
-            '.sx-ios-pulse{animation:sxTapPulse 1.35s ease-in-out infinite}' +
-            '@keyframes sxTapPulse{0%,100%{box-shadow:0 0 0 0 rgba(56,189,248,.65);transform:scale(1)}50%{box-shadow:0 0 0 7px rgba(56,189,248,0);transform:scale(1.04)}}' +
-            '.sx-ios-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:10px;background:#1e293b;margin-bottom:6px;font-size:.72rem;border:1px solid rgba(148,163,184,.14);transition:border-color .25s,box-shadow .25s}' +
-            '.sx-ios-row:last-child{margin-bottom:0}' +
-            '.sx-ios-row.hl{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.22)}' +
-            '.sx-ios-row.ok{border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.2)}' +
-            '.sx-ios-lbl{color:#cbd5e1;font-weight:600;white-space:nowrap}' +
-            '.sx-ios-muted{color:#64748b;font-size:.67rem}' +
-            '.sx-ios-val{font-family:monospace;font-size:.76rem;font-weight:700;color:#38bdf8;display:inline-flex;align-items:center;min-height:17px}' +
-            '.sx-ios-cur{display:inline-block;width:2px;height:13px;background:#38bdf8;margin-left:1px;animation:sxCurBlink .7s steps(2) infinite}' +
-            '@keyframes sxCurBlink{0%{opacity:1}100%{opacity:0}}' +
-            '.sx-ios-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:7px;background:rgba(56,189,248,.2);color:#7dd3fc;font-size:.7rem;font-weight:700;border:1px solid rgba(56,189,248,.42)}' +
-            '.sx-ios-chk{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.62rem;background:rgba(148,163,184,.2);color:transparent;transition:.25s}' +
-            '.sx-ios-row.ok .sx-ios-chk{background:#22c55e;color:#052e16}' +
-            '.sx-ios-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:7px;padding-top:6px;border-top:1px solid rgba(148,163,184,.15);font-size:.62rem;text-align:center;color:#64748b}' +
-            '.sx-ios-tabs span.on{color:#38bdf8;font-weight:700}' +
-            '.sx-sca-cap{font-size:.72rem;color:#cbd5e1;margin-top:8px;line-height:1.6;min-height:2.4em;text-align:center}' +
+            '.sx-sca-stepcnt{font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.18);color:#bae6fd;border:1px solid rgba(56,189,248,.35);white-space:nowrap}' +
+            '.sx-sca-prog{height:4px;border-radius:999px;background:rgba(148,163,184,.22);overflow:hidden;margin-bottom:8px;direction:ltr}' +
+            '.sx-sca-prog-in{height:100%;width:11%;background:linear-gradient(90deg,#38bdf8,#22c55e);border-radius:999px;transition:width .35s ease}' +
+            '.sx-real-wrap{display:flex;justify-content:center;align-items:center}' +
+            '.sx-real-phone{position:relative;width:min(100%,214px);aspect-ratio:360/780;border-radius:26px;overflow:hidden;background:#000;border:3px solid rgba(148,163,184,.42);box-shadow:0 14px 34px rgba(0,0,0,.62);cursor:pointer;transition:width .28s ease}' +
+            '.sx-real-phone.zoom{width:min(100%,310px)}' +
+            '.sx-real-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transform:scale(1.03);transition:opacity .38s ease,transform .45s ease;pointer-events:none;-webkit-user-select:none;user-select:none}' +
+            '.sx-real-img.on{opacity:1;transform:scale(1)}' +
+            '.sx-real-zoom-btn{position:absolute;top:8px;right:8px;z-index:6;border:0;width:28px;height:28px;border-radius:999px;background:rgba(15,23,42,.74);color:#e2e8f0;font-size:.74rem;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid rgba(148,163,184,.38)}' +
+            /* نقطهٔ لمس متحرک روی دکمهٔ واقعی آیفون */
+            '.sx-tap-dot{position:absolute;z-index:5;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(56,189,248,.28);border:2.5px solid #38bdf8;box-shadow:0 0 18px rgba(56,189,248,.85);pointer-events:none;animation:sxRealTap 1.45s ease-in-out infinite;transition:left .35s ease,top .35s ease}' +
+            '.sx-tap-dot::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(56,189,248,.75);animation:sxRealRipple 1.45s ease-out infinite}' +
+            '.sx-tap-dot.alt{width:28px;height:28px;margin:-14px 0 0 -14px;background:rgba(34,197,94,.24);border-color:#4ade80;box-shadow:0 0 14px rgba(34,197,94,.75);animation-delay:.35s}' +
+            '.sx-tap-dot.alt::after{border-color:rgba(74,222,128,.7);animation-delay:.35s}' +
+            '@keyframes sxRealTap{0%,100%{transform:scale(.9)}45%{transform:scale(1.12)}65%{transform:scale(.78)}}' +
+            '@keyframes sxRealRipple{0%{transform:scale(.6);opacity:.95}100%{transform:scale(1.65);opacity:0}}' +
+            '.sx-sca-cap{font-size:.75rem;color:#e2e8f0;margin:8px 0 7px;line-height:1.65;min-height:3.2em;text-align:center;font-weight:500}' +
+            '.sx-sca-ctrls{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:7px;direction:ltr}' +
+            '.sx-sca-btn{border:1px solid rgba(148,163,184,.32);background:rgba(30,41,59,.88);color:#e2e8f0;border-radius:999px;height:28px;padding:0 11px;font-size:.72rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px}' +
+            '.sx-sca-btn.play{background:#0284c7;border-color:#38bdf8;color:#fff}' +
+            '.sx-sca-dots{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;direction:ltr}' +
+            '.sx-sca-dot{border:0;width:21px;height:21px;border-radius:999px;font-size:.64rem;font-weight:700;background:rgba(148,163,184,.2);color:#94a3b8;cursor:pointer;transition:.2s;padding:0;line-height:21px;text-align:center}' +
+            '.sx-sca-dot.on{background:#38bdf8;color:#06202e;box-shadow:0 0 10px rgba(56,189,248,.6)}' +
             '.sx-kw-box{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:12px;background:rgba(56,189,248,.12);border:1px dashed rgba(56,189,248,.45);margin-top:8px}' +
             '.sx-kw-box code{direction:ltr;font-family:monospace;font-size:.9rem;font-weight:800;color:#38bdf8;letter-spacing:.4px}' +
-            '.sx-step-badge{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.22);font-size:.72rem;font-weight:800;margin-inline-end:6px}';
+            '.sx-step-badge{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.22);font-size:.72rem;font-weight:800;margin-inline-end:6px}' +
+            /* پنجرهٔ اجازهٔ ۳ دکمه‌ای فرمان آفلاین */
+            '#sx-wcmd-ov{position:fixed;inset:0;z-index:10095;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,23,.68);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}' +
+            '#sx-wcmd-ov.show{display:flex}' +
+            '#sx-wcmd-box{width:min(100%,410px);border-radius:22px;padding:16px 15px;background:linear-gradient(170deg,rgba(30,41,59,.98),rgba(15,23,42,.99));border:1px solid rgba(56,189,248,.42);box-shadow:0 22px 54px rgba(0,0,0,.66);color:#f1f5f9;transform:translateY(14px) scale(.97);opacity:0;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .15s ease}' +
+            '#sx-wcmd-ov.in #sx-wcmd-box{transform:none;opacity:1}' +
+            'html[data-bs-theme=light] #sx-wcmd-box{background:linear-gradient(170deg,#fff,#eef4fb);color:#0f172a;border-color:#9fb6d4}' +
+            '#sx-wcmd-box .wcmd-preview{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(56,189,248,.13);border:1px solid rgba(56,189,248,.34);margin:10px 0 12px}' +
+            '#sx-wcmd-box .wcmd-preview b{font-size:.9rem}' +
+            '#sx-wcmd-box .wcmd-preview code{direction:ltr;font-family:monospace;font-size:.74rem;padding:2px 7px;border-radius:7px;background:rgba(15,23,42,.45);color:#7dd3fc}' +
+            'html[data-bs-theme=light] #sx-wcmd-box .wcmd-preview code{background:rgba(15,23,42,.08);color:#0369a1}' +
+            '#sx-wcmd-box .wcmd-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+            '#sx-wcmd-box .wcmd-btns .wcmd-cancel{grid-column:1/-1}' +
+            /* نوتیف شناور بالای صفحه (دقیقاً هم‌شکل #sxu-toasts) برای صف فرمان‌های گروهی */
+            '.sxu-t.sx-batch-toast{max-height:360px!important;height:auto!important;align-items:flex-start!important;padding:10px 4px 11px 4px!important}' +
+            '.sxu-t.sx-batch-toast.open{width:min(95vw,440px)!important;min-height:86px!important;max-height:360px!important;border-radius:22px!important}' +
+            '.sxu-t.sx-batch-toast .tb{padding:0 6px 0 10px!important}' +
+            '.sx-bq-list{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 7px;max-height:112px;overflow-y:auto}' +
+            '.sx-bq-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(15,23,42,.32);border:1px solid rgba(255,255,255,.32);font-size:.71rem;font-weight:700;color:#fff;line-height:1.45}' +
+            '.sx-bq-chip button{border:0;background:transparent;color:rgba(255,255,255,.85);padding:0 2px;font-size:.78rem;line-height:1;cursor:pointer}' +
+            '.sxu-t.sx-batch-toast .tbtns{display:flex;gap:8px;margin-top:4px}' +
+            '.sxu-t.sx-batch-toast .tbn{padding:5px 16px!important;font-size:.76rem!important}';
         document.head.appendChild(st);
     }
     var SMT = {
@@ -693,7 +995,8 @@
     };
     function smt(k) { return (SMT[lang()] || SMT.fa)[k]; }
 
-    function showSmsComposerSheet(phone, message, seq, buoyId, askSim) {
+    function showSmsComposerSheet(phone, message, seq, buoyId, askSim, extraChunks) {
+        extraChunks = Array.isArray(extraChunks) ? extraChunks : [];
         ensureSmsSheetCss();
         if (!smsSheet) {
             smsSheet = document.createElement('div');
@@ -721,7 +1024,7 @@
                 var saved = saveBuoySim(buoyId, val);
                 if (!saved) { toast(smt('simBad'), 'err'); return; }
                 openNativeSms(saved, message);
-                showSmsComposerSheet(saved, message, seq, buoyId, false);
+                showSmsComposerSheet(saved, message, seq, buoyId, false, extraChunks);
             };
             box.querySelector('#sx-wsms-close').onclick = hideSmsSheet;
         } else {
@@ -736,9 +1039,18 @@
                 '<div class="code">' + esc(message) + '</div>' +
                 '<div class="acts">' +
                   '<a class="btn btn-success w-100" id="sx-wsms-go" href="' + esc(href) + '"><i class="fa-solid fa-comment-sms me-2"></i>' + esc(smt('open')) + '</a>' +
+                  (extraChunks.length ? '<button type="button" class="btn btn-warning w-100 fw-bold text-dark" id="sx-wsms-next"><i class="fa-solid fa-forward me-1"></i>' + esc(cmdt('nextChunk').replace('{i}', '2').replace('{tot}', String(extraChunks.length + 1))) + '</button>' : '') +
                   '<button type="button" class="btn btn-outline-info btn-sm w-100" id="sx-wsms-ack"><i class="fa-solid fa-bolt me-1"></i>' + esc(smt('readAck')) + '</button>' +
                   '<button type="button" class="btn btn-sm btn-link text-muted" id="sx-wsms-close">' + esc(smt('close')) + '</button>' +
                 '</div>';
+            var nextBtn = box.querySelector('#sx-wsms-next');
+            if (nextBtn && extraChunks.length) {
+                nextBtn.onclick = function () {
+                    var nxt = extraChunks[0], rest = extraChunks.slice(1);
+                    openNativeSms(phone, nxt.message);
+                    showSmsComposerSheet(phone, nxt.message, nxt.seq, buoyId, false, rest);
+                };
+            }
             box.querySelector('#sx-wsms-ack').onclick = function () { hideSmsSheet(); readViaShortcut(); };
             box.querySelector('#sx-wsms-close').onclick = hideSmsSheet;
         }
@@ -751,23 +1063,34 @@
         setTimeout(function () { if (smsSheet) smsSheet.classList.remove('show'); }, 320);
     }
 
-    // ------------------------------------------------------------------ راه‌اندازی و نصب خودکار شورت‌کات در آیفون (فقط دفعهٔ اول + انیمیشن پر کردن کادرها)
+    // ------------------------------------------------------------------ راه‌اندازی و نصب خودکار شورت‌کات در آیفون (فیلم واقعی UI آیفون · ۹ مرحله)
     var ONB = {
         fa: {
             t: 'راه‌اندازی یک‌بارهٔ پیامک خودکار آیفون',
-            d: 'برای دریافت خودکار پیامک تمام بویه‌ها (۱ تا ۱۰۰+ بویه)، فقط همین دفعهٔ اول شورت‌کات را نصب کنید و طبق انیمیشن زیر کادرها را پر کنید:',
+            d: 'فقط همین دفعهٔ اول شورت‌کات را با دکمهٔ ۱ نصب کنید و طبق فیلم واقعی آیفون زیر، اتوماسیون را بسازید:',
             step1Btn: 'نصب تک‌لمسی شورت‌کات SAYRA-SMS',
-            step1Done: 'نصب باز شد ✓ (حالا مرحلهٔ ۲ را انجام دهید)',
-            animHead: 'آموزش تصویری پر کردن کادرهای Automation',
-            cap1: '۱) در Shortcuts وارد تب Automation شوید، علامت + و سپس Message را بزنید.',
-            cap2: '۲) Sender را خالی بگذارید؛ در Message Contains عبارت RAYKA: را پیست و Run Immediately را انتخاب کنید.',
-            cap3: '۳) اکشن Run Shortcut را روی SAYRA-SMS بگذارید و در فلش کنارش Input را روی Shortcut Input قرار دهید.',
-            senderHint: 'خالی (همه بویه‌ها)',
-            kwLbl: 'متن کادر Message Contains:',
+            step1Done: 'نصب باز شد ✓ (حالا طبق فیلم مرحلهٔ ۲ را بزنید)',
+            animHead: 'فیلم واقعی تنظیم Automation آیفون',
+            stepOf: 'مرحله {i} از {n}',
+            play: 'پخش',
+            pause: 'توقف',
+            zoomTip: 'بزرگ‌نمایی تصویر',
+            caps: [
+                '۱) در اپ Shortcuts وارد بخش Automation شوید و علامت + پایین صفحه را بزنید.',
+                '۲) روی دکمهٔ Automation (زیر نوار Search) بزنید.',
+                '۳) پایین لیست در بخش Communication، گزینهٔ Message (آیکون سبز) را انتخاب کنید.',
+                '۴) روی Sender آبیِ سمت چپ (قبل از is) بزنید و آن را به Message تغییر دهید؛ سپس فلش کنار where را باز کنید.',
+                '۵) مقابل contains عبارت RAYKA: را پیست کنید، Automation روشن و Confirm Before Run خاموش باشد؛ بعد روی Search پایین بزنید.',
+                '۶) در Search عبارت Run را بنویسید و روی Run Shortcut بزنید.',
+                '۷) روی Shortcut بزنید و از لیست، SAYRA-SMS را انتخاب کنید.',
+                '۸) فلش کنار SAYRA-SMS را باز کنید و روی Choose Variable (مقابل Input) بزنید.',
+                '۹) از منوی بازشده، گزینهٔ Message را انتخاب کنید و در پایان فلش < بالا سمت چپ را بزنید تا ذخیره شود.'
+            ],
+            kwLbl: 'متن کادر contains:',
             copyBtn: 'کپی',
             copiedBtn: 'کپی شد ✓',
             step2Btn: 'کپی RAYKA: و باز کردن Shortcuts',
-            kwToast: 'عبارت RAYKA: کپی شد؛ در کادر Message Contains پیست کنید.',
+            kwToast: 'عبارت RAYKA: کپی شد؛ در کادر Message contains پیست کنید.',
             btnDone: 'انجام شد (دیگر نشان نده)',
             btnLater: 'بعداً',
             openingIcloud: 'در حال باز کردن صفحهٔ نصب شورت‌کات SAYRA-SMS…',
@@ -775,19 +1098,30 @@
         },
         en: {
             t: 'One-Time iPhone Auto-SMS Setup',
-            d: 'To auto-import SMS from all buoys (1 to 100+ SIMs), install the Shortcut once and fill the Automation fields shown in the animation:',
+            d: 'Install the Shortcut once using Step 1, then follow the real iPhone guide below to connect Automation:',
             step1Btn: 'Install SAYRA-SMS Shortcut (1-Tap)',
-            step1Done: 'Installer opened ✓ (Now complete Step 2)',
-            animHead: 'Animated guide: filling Automation fields',
-            cap1: '1) Open Shortcuts -> Automation tab -> tap + -> choose Message.',
-            cap2: '2) Leave Sender empty; paste RAYKA: in Message Contains and pick Run Immediately.',
-            cap3: '3) Add Run Shortcut -> SAYRA-SMS, expand its arrow and set Input to Shortcut Input.',
-            senderHint: 'Empty (all buoys)',
-            kwLbl: 'Message Contains text:',
+            step1Done: 'Installer opened ✓ (Now follow Step 2 below)',
+            animHead: 'Real iPhone Automation Guide',
+            stepOf: 'Step {i} of {n}',
+            play: 'Play',
+            pause: 'Pause',
+            zoomTip: 'Zoom screenshot',
+            caps: [
+                '1) Open Shortcuts -> Automation and tap + at the bottom.',
+                '2) Tap the Automation button right under the Search bar.',
+                '3) Under Communication, tap Message (green icon).',
+                '4) Tap the blue Sender on the left (before "is") to change it to Message, then expand the arrow next to "where".',
+                '5) Paste RAYKA: after "contains", keep Automation ON and Confirm Before Run OFF, then tap Search below.',
+                '6) Type Run in Search and tap Run Shortcut.',
+                '7) Tap Shortcut and select SAYRA-SMS from the list.',
+                '8) Expand the arrow next to SAYRA-SMS and tap Choose Variable next to Input.',
+                '9) Pick Message from the menu, then tap < at top-left to save.'
+            ],
+            kwLbl: 'Text for "contains":',
             copyBtn: 'Copy',
             copiedBtn: 'Copied ✓',
             step2Btn: 'Copy RAYKA: & Open Shortcuts',
-            kwToast: 'RAYKA: copied — paste it into Message Contains.',
+            kwToast: 'RAYKA: copied — paste it into Message contains.',
             btnDone: 'Done (don’t show again)',
             btnLater: 'Later',
             openingIcloud: 'Opening SAYRA-SMS Shortcut installer…',
@@ -795,19 +1129,30 @@
         },
         ar: {
             t: 'إعداد استقبال رسائل آيفون (لمرة واحدة)',
-            d: 'لاستقبال رسائل جميع العوامات تلقائياً (١ إلى ١٠٠+ عوامة)، ثبّت الاختصار واملأ الحقول كما في العرض المتحرك:',
+            d: 'ثبّت الاختصار بالزر ١ ثم اتبع العرض الحقيقي لشاشة آيفون أدناه لإعداد Automation:',
             step1Btn: 'تثبيت اختصار SAYRA-SMS بلمسة واحدة',
             step1Done: 'تم فتح التثبيت ✓ (أكمل الخطوة ٢ الآن)',
-            animHead: 'عرض متحرك لملء حقول Automation',
-            cap1: '١) في Shortcuts افتح تبويب Automation واضغط + ثم Message.',
-            cap2: '٢) اترك Sender فارغاً، الصق RAYKA: في Message Contains واختر Run Immediately.',
-            cap3: '٣) أضف Run Shortcut ← SAYRA-SMS وافتح السهم واجعل Input على Shortcut Input.',
-            senderHint: 'فارغ (كل العوامات)',
-            kwLbl: 'نص حقل Message Contains:',
+            animHead: 'شرح حقيقي لإعداد Automation على آيفون',
+            stepOf: 'الخطوة {i} من {n}',
+            play: 'تشغيل',
+            pause: 'إيقاف',
+            zoomTip: 'تكبير الصورة',
+            caps: [
+                '١) في Shortcuts افتح قسم Automation واضغط + في الأسفل.',
+                '٢) اضغط زر Automation أسفل شريط Search.',
+                '٣) في قسم Communication اختر Message (الأيقونة الخضراء).',
+                '٤) اضغط كلمة Sender الزرقاء يسار is وغيّرها إلى Message، ثم افتح السهم بجانب where.',
+                '٥) الصق RAYKA: بعد contains واجعل Automation مفعّلاً وConfirm Before Run مطفأً، ثم اضغط Search بالأسفل.',
+                '٦) اكتب Run في البحث واضغط Run Shortcut.',
+                '٧) اضغط Shortcut واختر SAYRA-SMS من القائمة.',
+                '٨) افتح السهم بجانب SAYRA-SMS واضغط Choose Variable أمام Input.',
+                '٩) اختر Message من القائمة ثم اضغط السهم < أعلى اليسار للحفظ.'
+            ],
+            kwLbl: 'نص حقل contains:',
             copyBtn: 'نسخ',
             copiedBtn: 'تم النسخ ✓',
             step2Btn: 'نسخ RAYKA: وفتح Shortcuts',
-            kwToast: 'تم نسخ RAYKA: الصقه في حقل Message Contains.',
+            kwToast: 'تم نسخ RAYKA: الصقه في حقل Message contains.',
             btnDone: 'تم الإعداد (لا تُظهر مجدداً)',
             btnLater: 'لاحقاً',
             openingIcloud: 'جارٍ فتح صفحة تثبيت SAYRA-SMS…',
@@ -815,6 +1160,19 @@
         }
     };
     function onbt(k) { return (ONB[lang()] || ONB.fa)[k]; }
+
+    // مختصات دقیق نقطهٔ لمس روی ۹ اسکرین‌شات واقعی آیفون (درصد X و Y)
+    var REAL_STEPS = [
+        { img: 'guide/ios-auto-1.webp', x: 50.0, y: 92.2 },
+        { img: 'guide/ios-auto-2.webp', x: 24.4, y: 56.8 },
+        { img: 'guide/ios-auto-3.webp', x: 35.0, y: 92.2 },
+        { img: 'guide/ios-auto-4.webp', x: 18.2, y: 32.8, x2: 28.9, y2: 26.4 },
+        { img: 'guide/ios-auto-5.webp', x: 35.0, y: 87.0, x2: 68.2, y2: 27.4 },
+        { img: 'guide/ios-auto-6.webp', x: 36.0, y: 24.6 },
+        { img: 'guide/ios-auto-7.webp', x: 32.0, y: 27.6 },
+        { img: 'guide/ios-auto-8.webp', x: 74.7, y: 59.0 },
+        { img: 'guide/ios-auto-9.webp', x: 48.0, y: 57.4, x2: 9.7, y2: 7.8 }
+    ];
 
     function copyTextSafe(txt) {
         var s = String(txt || '');
@@ -862,11 +1220,10 @@
         }, 250);
     }
 
-    var onbShownThisSession = false, onbAnimTimer = null, onbTypeTimer = null;
+    var onbShownThisSession = false, onbAnimTimer = null;
 
     function stopOnbAnim() {
         if (onbAnimTimer) { clearInterval(onbAnimTimer); onbAnimTimer = null; }
-        if (onbTypeTimer) { clearInterval(onbTypeTimer); onbTypeTimer = null; }
     }
 
     function openIosSetupWizard(manual) {
@@ -879,69 +1236,46 @@
             ov.innerHTML = '<div class="box" role="dialog" aria-modal="true"></div>';
             document.body.appendChild(ov);
         }
+        var caps = onbt('caps') || ONB.fa.caps;
+        var total = REAL_STEPS.length;
+        var imgsHtml = REAL_STEPS.map(function (st, idx) {
+            return '<img class="sx-real-img' + (idx === 0 ? ' on' : '') + '" src="' + esc(st.img) + '" alt="Step ' + (idx + 1) + '" loading="' + (idx < 2 ? 'eager' : 'lazy') + '">';
+        }).join('');
+        var dotsHtml = REAL_STEPS.map(function (_, idx) {
+            return '<button type="button" class="sx-sca-dot' + (idx === 0 ? ' on' : '') + '" data-sc="' + idx + '">' + (idx + 1) + '</button>';
+        }).join('');
+
         var box = ov.firstChild;
         box.innerHTML =
             '<div class="d-flex align-items-center justify-content-center gap-2 mb-1">' +
-              '<i class="fa-solid fa-wand-magic-sparkles text-info" style="font-size:1.35rem"></i>' +
+              '<i class="fa-solid fa-wand-magic-sparkles text-info" style="font-size:1.25rem"></i>' +
               '<h6 class="fw-bold mb-0">' + esc(onbt('t')) + '</h6>' +
             '</div>' +
-            '<p class="small text-muted text-center mb-2" style="line-height:1.6;font-size:.76rem">' + esc(onbt('d')) + '</p>' +
+            '<p class="small text-muted text-center mb-2" style="line-height:1.55;font-size:.75rem">' + esc(onbt('d')) + '</p>' +
             '<button type="button" class="btn btn-primary w-100 fw-bold" id="sx-onb-go">' +
               '<span class="sx-step-badge">1</span><i class="fa-solid fa-bolt me-1"></i><span id="sx-onb-go-txt">' + esc(onbt('step1Btn')) + '</span>' +
             '</button>' +
             '<div class="sx-sc-anim">' +
               '<div class="sx-sca-head">' +
                 '<span class="sx-sca-title"><i class="fa-solid fa-film"></i>' + esc(onbt('animHead')) + '</span>' +
-                '<div class="sx-sca-dots">' +
-                  '<button type="button" class="sx-sca-dot on" data-sc="0">1</button>' +
-                  '<button type="button" class="sx-sca-dot" data-sc="1">2</button>' +
-                  '<button type="button" class="sx-sca-dot" data-sc="2">3</button>' +
+                '<span class="sx-sca-stepcnt" id="sx-sca-cnt"></span>' +
+              '</div>' +
+              '<div class="sx-sca-prog"><div class="sx-sca-prog-in" id="sx-sca-prog"></div></div>' +
+              '<div class="sx-real-wrap">' +
+                '<div class="sx-real-phone" id="sx-real-phone" title="' + esc(onbt('zoomTip')) + '">' +
+                  imgsHtml +
+                  '<span class="sx-tap-dot" id="sx-tap-1"></span>' +
+                  '<span class="sx-tap-dot alt" id="sx-tap-2" style="display:none"></span>' +
+                  '<button type="button" class="sx-real-zoom-btn" id="sx-real-zoom" aria-label="Zoom"><i class="fa-solid fa-magnifying-glass-plus"></i></button>' +
                 '</div>' +
               '</div>' +
-              '<div class="sx-sca-stage">' +
-                /* صحنه ۱: تب Automation -> + -> Message */
-                '<div class="sx-sca-scene on" data-scene="0">' +
-                  '<div class="sx-ios-bar"><b>Automation</b><span class="sx-ios-plus sx-ios-pulse">+</span></div>' +
-                  '<div class="sx-ios-row hl sx-ios-pulse">' +
-                    '<span class="sx-ios-lbl"><i class="fa-solid fa-comment text-success me-2"></i>Message</span>' +
-                    '<i class="fa-solid fa-chevron-right text-info"></i>' +
-                  '</div>' +
-                  '<div class="sx-ios-row" style="opacity:.45">' +
-                    '<span class="sx-ios-lbl"><i class="fa-solid fa-clock text-warning me-2"></i>Time of Day</span>' +
-                    '<i class="fa-solid fa-chevron-right"></i>' +
-                  '</div>' +
-                  '<div class="sx-ios-tabs"><span>Library</span><span class="on"><i class="fa-solid fa-clock-rotate-left me-1"></i>Automation</span><span>Gallery</span></div>' +
-                '</div>' +
-                /* صحنه ۲: تایپ زنده RAYKA: در Message Contains + انتخاب Run Immediately */
-                '<div class="sx-sca-scene" data-scene="1">' +
-                  '<div class="sx-ios-bar"><span>Cancel</span><b>When I get a message</b><span class="text-info">Next</span></div>' +
-                  '<div class="sx-ios-row" style="opacity:.65">' +
-                    '<span class="sx-ios-lbl">Sender</span>' +
-                    '<span class="sx-ios-muted">' + esc(onbt('senderHint')) + '</span>' +
-                  '</div>' +
-                  '<div class="sx-ios-row hl" id="sx-sca-kwrow">' +
-                    '<span class="sx-ios-lbl">Message Contains</span>' +
-                    '<span class="sx-ios-val"><span id="sx-sca-typed"></span><span class="sx-ios-cur"></span></span>' +
-                  '</div>' +
-                  '<div class="sx-ios-row" id="sx-sca-runrow">' +
-                    '<span class="sx-ios-lbl">Run Immediately</span>' +
-                    '<span class="sx-ios-chk"><i class="fa-solid fa-check"></i></span>' +
-                  '</div>' +
-                '</div>' +
-                /* صحنه ۳: انتخاب Run Shortcut -> SAYRA-SMS و Input -> Shortcut Input */
-                '<div class="sx-sca-scene" data-scene="2">' +
-                  '<div class="sx-ios-bar"><span>Back</span><b>New Automation</b><span class="text-info sx-ios-pulse" style="padding:1px 6px;border-radius:6px">Done</span></div>' +
-                  '<div class="sx-ios-row hl">' +
-                    '<span class="sx-ios-lbl"><i class="fa-solid fa-layer-group text-info me-1"></i>Run</span>' +
-                    '<span class="sx-ios-chip">SAYRA-SMS</span>' +
-                  '</div>' +
-                  '<div class="sx-ios-row ok">' +
-                    '<span class="sx-ios-lbl" style="padding-left:10px"><i class="fa-solid fa-arrow-turn-up fa-rotate-90 text-muted me-1"></i>Input</span>' +
-                    '<span class="sx-ios-chip" style="border-color:#22c55e;color:#86efac;background:rgba(34,197,94,.16)">Shortcut Input</span>' +
-                  '</div>' +
-                '</div>' +
+              '<div class="sx-sca-cap" id="sx-sca-cap"></div>' +
+              '<div class="sx-sca-ctrls">' +
+                '<button type="button" class="sx-sca-btn" id="sx-sca-prev" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>' +
+                '<button type="button" class="sx-sca-btn play" id="sx-sca-play"><i class="fa-solid fa-pause"></i><span>' + esc(onbt('pause')) + '</span></button>' +
+                '<button type="button" class="sx-sca-btn" id="sx-sca-next" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>' +
               '</div>' +
-              '<div class="sx-sca-cap" id="sx-sca-cap">' + esc(onbt('cap1')) + '</div>' +
+              '<div class="sx-sca-dots">' + dotsHtml + '</div>' +
               '<div class="sx-kw-box">' +
                 '<div class="d-flex align-items-center gap-2">' +
                   '<span class="small text-muted" style="font-size:.7rem">' + esc(onbt('kwLbl')) + '</span>' +
@@ -960,52 +1294,76 @@
               '</div>' +
             '</div>';
 
-        var curScene = 0;
-        var caps = [onbt('cap1'), onbt('cap2'), onbt('cap3')];
-        var scenes = box.querySelectorAll('.sx-sca-scene');
+        var cur = 0, playing = true;
+        var imgs = box.querySelectorAll('.sx-real-img');
         var dots = box.querySelectorAll('.sx-sca-dot');
         var capEl = box.querySelector('#sx-sca-cap');
-        var typedEl = box.querySelector('#sx-sca-typed');
-        var runRow = box.querySelector('#sx-sca-runrow');
+        var cntEl = box.querySelector('#sx-sca-cnt');
+        var progEl = box.querySelector('#sx-sca-prog');
+        var tap1 = box.querySelector('#sx-tap-1');
+        var tap2 = box.querySelector('#sx-tap-2');
+        var playBtn = box.querySelector('#sx-sca-play');
+        var phoneEl = box.querySelector('#sx-real-phone');
+        var zoomBtn = box.querySelector('#sx-real-zoom');
 
-        function playTyping() {
-            if (onbTypeTimer) { clearInterval(onbTypeTimer); onbTypeTimer = null; }
-            if (typedEl) typedEl.textContent = '';
-            if (runRow) runRow.classList.remove('ok');
-            var word = 'RAYKA:', idx = 0;
-            onbTypeTimer = setInterval(function () {
-                idx++;
-                if (idx <= word.length) {
-                    if (typedEl) typedEl.textContent = word.slice(0, idx);
-                } else if (idx === word.length + 2) {
-                    if (runRow) runRow.classList.add('ok');
-                    clearInterval(onbTypeTimer); onbTypeTimer = null;
+        function renderStep(idx) {
+            cur = (idx + total) % total;
+            var s = REAL_STEPS[cur];
+            for (var k = 0; k < imgs.length; k++) {
+                imgs[k].classList.toggle('on', k === cur);
+                dots[k].classList.toggle('on', k === cur);
+            }
+            if (capEl) capEl.textContent = caps[cur] || '';
+            if (cntEl) cntEl.textContent = onbt('stepOf').replace('{i}', String(cur + 1)).replace('{n}', String(total));
+            if (progEl) progEl.style.width = (((cur + 1) / total) * 100).toFixed(1) + '%';
+            if (tap1) { tap1.style.left = s.x + '%'; tap1.style.top = s.y + '%'; }
+            if (tap2) {
+                if (s.x2 != null && s.y2 != null) {
+                    tap2.style.display = 'block';
+                    tap2.style.left = s.x2 + '%';
+                    tap2.style.top = s.y2 + '%';
+                } else {
+                    tap2.style.display = 'none';
                 }
-            }, 240);
+            }
         }
 
-        function showScene(i) {
-            curScene = i % 3;
-            for (var k = 0; k < scenes.length; k++) {
-                scenes[k].classList.toggle('on', k === curScene);
-                dots[k].classList.toggle('on', k === curScene);
-            }
-            if (capEl) capEl.textContent = caps[curScene];
-            if (curScene === 1) playTyping();
-            else if (onbTypeTimer) { clearInterval(onbTypeTimer); onbTypeTimer = null; }
+        function updatePlayBtn() {
+            if (!playBtn) return;
+            playBtn.innerHTML = playing
+                ? '<i class="fa-solid fa-pause"></i><span>' + esc(onbt('pause')) + '</span>'
+                : '<i class="fa-solid fa-play"></i><span>' + esc(onbt('play')) + '</span>';
         }
 
         function startCycle() {
-            if (onbAnimTimer) clearInterval(onbAnimTimer);
-            onbAnimTimer = setInterval(function () { showScene(curScene + 1); }, 3800);
+            stopOnbAnim();
+            if (!playing) return;
+            onbAnimTimer = setInterval(function () { renderStep(cur + 1); }, 3400);
         }
 
         for (var d = 0; d < dots.length; d++) {
             (function (idx) {
-                dots[idx].onclick = function () { showScene(idx); startCycle(); };
+                dots[idx].onclick = function () { renderStep(idx); startCycle(); };
             })(d);
         }
-        showScene(0);
+        box.querySelector('#sx-sca-prev').onclick = function () { renderStep(cur - 1); startCycle(); };
+        box.querySelector('#sx-sca-next').onclick = function () { renderStep(cur + 1); startCycle(); };
+        playBtn.onclick = function () {
+            playing = !playing;
+            updatePlayBtn();
+            if (playing) startCycle(); else stopOnbAnim();
+        };
+        function toggleZoom(ev) {
+            if (ev) ev.stopPropagation();
+            if (!phoneEl) return;
+            var z = phoneEl.classList.toggle('zoom');
+            if (zoomBtn) zoomBtn.innerHTML = z ? '<i class="fa-solid fa-magnifying-glass-minus"></i>' : '<i class="fa-solid fa-magnifying-glass-plus"></i>';
+        }
+        phoneEl.onclick = toggleZoom;
+        zoomBtn.onclick = toggleZoom;
+
+        renderStep(0);
+        updatePlayBtn();
         startCycle();
 
         function closeOnb(markDone) {
@@ -1020,8 +1378,8 @@
             var tGo = box.querySelector('#sx-onb-go-txt');
             if (bGo) { bGo.classList.remove('btn-primary'); bGo.classList.add('btn-success'); }
             if (tGo) tGo.textContent = onbt('step1Done');
-            showScene(1);
-            startCycle();
+            renderStep(0);
+            playing = true; updatePlayBtn(); startCycle();
             openShortcutInstaller();
         };
         box.querySelector('#sx-onb-copy').onclick = function () {
@@ -1046,7 +1404,7 @@
     }
 
     function maybeShowIosFirstRunPrompt() {
-        if (onbShownThisSession || !isIOS() || lg(SC_DONE_KEY) === '1') return;
+        if (document.hidden || onbShownThisSession || !isIOS() || lg(SC_DONE_KEY) === '1') return;
         try { if (!(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'host')) return; } catch (e) { return; }
         var sh = document.getElementById('app-shell');
         if (!sh || sh.offsetParent === null || document.querySelector('.sxm-ov')) return;
@@ -1349,6 +1707,8 @@
         openNativeSms: openNativeSms,
         showComposer: showSmsComposerSheet,
         hideComposer: hideSmsSheet,
+        clearBatchQueue: function () { clearBatchQueue(true); },
+        getBatchCount: function () { return batchQueue.items.length; },
         snapshotFleet: snapshotLiveFleetToCache,
         saveBuoySim: saveBuoySim,
         getInbox: function () { return jp(lg(INBOX), []); },
@@ -1429,7 +1789,13 @@
             importSms(line, 'Buoy WiFi');
         },
         localApi: function (id, m, p, body) {
-            // اجرای سریع داخل میکروتسک تا روی iOS Safari دسترسی کلیک کاربر برای باز کردن اپ Messages حفظ شود
+            var path = String(p || '').split('?')[0];
+            if (m === 'POST' && path === '/api/fn/buoy-command') {
+                promptOfflineCommandAsync(jp(body, {}), function (r) {
+                    if (window.__raykaLocalResult) window.__raykaLocalResult(id, r[0], JSON.stringify(r[1]));
+                });
+                return;
+            }
             var r = api(m, p, body);
             Promise.resolve().then(function () { if (window.__raykaLocalResult) window.__raykaLocalResult(id, r[0], JSON.stringify(r[1])); });
         },
@@ -1465,7 +1831,7 @@
                 setTimeout(function () { a.remove(); }, 500);
             } catch (e) {}
         },
-        appVersion: function () { return 'pwa-3.4'; },
+        appVersion: function () { return 'pwa-3.6'; },
         hostInfo: function () { return JSON.stringify({ enabled: false, running: false, port: 8080, hostToken: '', guestToken: '', addresses: [], unsupported: true }); },
         hostSet: function () {},
         hostNewTokens: function () {},
@@ -1475,7 +1841,7 @@
                 serviceEnabled: false, onlineEnabled: false, offlineEnabled: true,
                 mainUrl: '', localUrl: '', keySet: false, keyMasked: '',
                 total: inb.length, synced: 0, queued: outb.length,
-                version: 'pwa-3.4', storage: 'browser', web: true, allowed: []
+                version: 'pwa-3.6', storage: 'browser', web: true, allowed: []
             });
         },
         relayInbox: function (lim) { return JSON.stringify(jp(lg(INBOX), []).slice(0, lim || 80)); },
@@ -1517,11 +1883,11 @@ window.RAYKA_CFG = Object.assign({
 
 /* ==== app-perf.js ==== */
 // ============================================================================
-//  app-perf.js — بهینه‌سازی برای گوشی‌های ضعیف
-//   ۱) ««مصرف بهینه»: کنار تم تاریک/روشن در تنظیمات سیستم؛ blur شیشه‌ای، انیمیشن‌های بی‌پایان و سایه‌های سنگین را خاموش می‌کند.
-//      پیش‌فرض: روی گوشی ضعیف (حافظه ≤ ۳ گیگ یا ≤ ۴ هسته) خودکار روشن است؛ هر کاربر می‌تواند دستی عوضش کند.
-//   ۲) رندر تنبل (همهٔ حالت‌ها): کادرهایی که در صفحه دیده نمی‌شوند نه استایل می‌گیرند، نه چیده می‌شوند، نه نقاشی؛
-//      با اسکرول به آن‌ها (تازه) رندر می‌شوند. انیمیشنِ بیرونِ صفحه یا وقتی اپ در پس‌زمینه است متوقف می‌شود.
+//  app-perf.js — بهینه‌سازی واقعی سرعت اسکرول، لمس دکمه‌ها و حالت مصرف بهینه (v3.6)
+//   ۱) حذف content-visibility:auto و IntersectionObserver حین اسکرول (عامل اصلی لگ اسکرول در iOS Safari)
+//   ۲) touch-action:manipulation روی تمام دکمه‌ها/کلیدها برای واکنش فوری بدون تأخیر لمس
+//   ۳) «مصرف بهینه»: خاموش‌کردن واقعی blur، سایه‌ها و انیمیشن‌های اضافی (فقط انیمیشن آفلاین و نوتیف صف می‌ماند)
+//   ۴) توقف خودکار انیمیشن‌ها در پس‌زمینه (html.sx-hid)
 // ============================================================================
 (function () {
     'use strict';
@@ -1535,38 +1901,41 @@ window.RAYKA_CFG = Object.assign({
     function isLite() { var p = ls(KEY); return p === '1' || (p === null && !!weak); }
 
     var TX = {
-        fa: { t: 'بهینه‌سازی مصرف', d: 'مصرف بهینه همهٔ انیمیشن‌ها، شیشه‌ای/blur و سایه‌های سنگین را خاموش می‌کند تا لگ کم شود؛ فقط انیمیشن‌های آفلاین (انتخاب نزدیک/دور) می‌مانند.', on: 'مصرف بهینه', off: 'مصرف عادی' },
-        en: { t: 'Power optimisation', d: 'Optimised mode turns off all animations, glass blur and heavy shadows to cut lag; only the offline animations (near/far picker) are kept.', on: 'Optimised', off: 'Normal' },
-        ar: { t: 'تحسين الاستهلاك', d: 'الوضع المحسّن يوقف كل الحركات والزجاج والظلال لتقليل البطء؛ وتبقى حركات الوضع غير المتصل فقط.', on: 'مُحسَّن', off: 'عادي' }
+        fa: { t: 'بهینه‌سازی مصرف', d: 'مصرف بهینه همهٔ انیمیشن‌ها، شیشه‌ای/blur و سایه‌های سنگین را خاموش می‌کند تا بیشترین سرعت را داشته باشید؛ فقط انیمیشن‌های آفلاین می‌مانند.', on: 'مصرف بهینه', off: 'مصرف عادی' },
+        en: { t: 'Power optimisation', d: 'Optimised mode turns off animations, glass blur and heavy shadows for maximum speed; only offline animations stay.', on: 'Optimised', off: 'Normal' },
+        ar: { t: 'تحسين الاستهلاك', d: 'الوضع المحسّن يوقف الحركات والزجاج والظلال لأقصى سرعة؛ وتبقى حركات الوضع غير المتصل فقط.', on: 'مُحسَّن', off: 'عادي' }
     };
     function tx(k) { return (TX[lang()] || TX.fa)[k]; }
 
-    // v2.4: «مصرف بهینه» = همه‌چیز سبک؛ فقط انیمیشن‌های آفلاین (شیت انتخاب نزدیک/دور، #sxms) می‌مانند.
-    var K = 'body.sx-lite>:not(#sxms)';
+    var K = 'html body.sx-lite>:not(#sxms):not(#sx-ios-onb):not(#sx-wcmd-ov):not(#sxu-toasts)';
     var css = document.createElement('style');
+    css.id = 'sx-perf-css';
     css.textContent = [
-        '.sx-cv{content-visibility:auto;contain-intrinsic-size:auto 240px}',
-        '.sx-off,.sx-off *,.sx-off *::before,.sx-off *::after{animation-play-state:paused!important}',
+        /* واکنش فوری لمس و اسکرول روان در iOS و اندروید */
+        'html,body{-webkit-overflow-scrolling:touch}',
+        'button,a,label,input,select,.btn,.nav-link-custom,.nav-link-sub,.sx-ctl-row,.sx-systab,.sxt-btn,.sx-seg button,.sx-conn-tag,.sxf-power,.sxf-seg button,.sxf-levels button,.sxm-b,.sx-acc-head,.sx-cal-day{touch-action:manipulation;-webkit-tap-highlight-color:transparent}',
+        /* سبک‌تر کردن blur سنگین در حالت عادی بدون تغییر ظاهر شیشه‌ای */
+        '.sx-island,.offcanvas,.modal-content{-webkit-backdrop-filter:blur(8px)!important;backdrop-filter:blur(8px)!important}',
         'html.sx-hid *,html.sx-hid *::before,html.sx-hid *::after{animation-play-state:paused!important}',
-        'body.sx-lite *,body.sx-lite *::before,body.sx-lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important}',
+        /* حالت مصرف بهینه: غلبهٔ کامل بر همهٔ transitionها و blurها */
+        'html body.sx-lite *,html body.sx-lite *::before,html body.sx-lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;text-shadow:none!important}',
         K + ',' + K + ' *:not(.spinner-border):not(.spinner-grow),' + K + ' *::before,' + K + ' *::after{animation:none!important;transition:none!important;filter:none!important}',
-        'body.sx-lite .card,body.sx-lite .sx-box,body.sx-lite .sx-set-block,body.sx-lite .sxu-t,body.sx-lite .sx-island{box-shadow:none!important}',
-        'body.sx-lite .sx-island,body.sx-lite .offcanvas,body.sx-lite #sxms .pn{background-color:rgba(15,23,42,.97)!important}',
+        'html body.sx-lite .card,html body.sx-lite .sx-box,html body.sx-lite .sx-set-block,html body.sx-lite .sx-island{box-shadow:none!important}',
+        'html body.sx-lite .sx-island,html body.sx-lite .offcanvas,html body.sx-lite #sxms .pn{background-color:rgba(15,23,42,.97)!important}',
         'html[data-bs-theme=light] body.sx-lite .sx-island,html[data-bs-theme=light] body.sx-lite .offcanvas{background-color:rgba(255,255,255,.98)!important}',
-        'body.sx-lite .sx-pbc:not(.open) .sx-pbc-in{filter:none!important;opacity:.12}',
-        'body.sx-lite .sx-pane.on{animation:none!important}'
+        'html body.sx-lite .sx-pbc:not(.open) .sx-pbc-in{filter:none!important;opacity:.12}',
+        'html body.sx-lite .sx-pane.on{animation:none!important}'
     ].join('\n');
     document.head.appendChild(css);
 
     function apply() {
         var lite = isLite();
-        document.body.classList.toggle('sx-lite', lite);
+        if (document.body) document.body.classList.toggle('sx-lite', lite);
         var sw = $('sx-opt-sw'); if (sw) sw.checked = lite;
         var l = $('sx-opt-state'); if (l) { l.textContent = lite ? tx('on') : tx('off'); l.classList.toggle('on', lite); }
         var t = $('sx-opt-title'); if (t) t.textContent = tx('t');
         var d = $('sx-opt-desc'); if (d) d.textContent = tx('d');
     }
-    // کادر کلید «مصرف عادی ⇄ مصرف بهینه» (در تب «تنظیمات UI» جا زده می‌شود)
     window.__sxOptBlock = function () {
         var w = document.createElement('div'); w.className = 'sx-set-block sx-opt'; w.id = 'sx-opt-block';
         w.innerHTML = '<div class="sx-set-title"><i class="fa-solid fa-leaf text-success"></i><span id="sx-opt-title"></span></div>' +
@@ -1578,28 +1947,13 @@ window.RAYKA_CFG = Object.assign({
     };
     window.__sxPerf = { isLite: isLite, apply: apply };
 
-    // ---------------------------------------------------------------- رندر تنبل
-    var seen = typeof WeakSet === 'function' ? new WeakSet() : null, io = null;
-    if ('IntersectionObserver' in window) {
-        io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle('sx-off', !e.isIntersecting); }); }, { rootMargin: '300px 0px' });
-    }
-    function markCards() {
-        var cards = document.querySelectorAll('.card');
-        for (var i = 0; i < cards.length; i++) {
-            var c = cards[i];
-            if (seen && seen.has(c)) continue;
-            if (seen) seen.add(c);
-            if (io) io.observe(c);
-            // کادر بالای صفحه، نقشه و نمودار همیشه رندر می‌مانند (اندازه‌گیری آن‌ها هنگام ساخت لازم است)
-            if (c.classList.contains('sx-box') || c.closest('.sx-box') || c.querySelector('.leaflet-container,canvas,#gpsMap,#detailMap,.sx-fan,.sx-ctl')) continue;
-            c.classList.add('sx-cv');
-        }
-    }
     document.addEventListener('visibilitychange', function () { document.documentElement.classList.toggle('sx-hid', document.hidden); });
 
     function boot() {
-        apply(); markCards();
-        setInterval(function () { markCards(); if ($('sx-opt-sw')) apply(); }, 2500);
+        apply();
+        // فقط زمانی که زبان عوض شود یا تب تنظیمات باز باشد برچسب را هماهنگ کن (بدون اسکن سنگین کارت‌ها)
+        window.addEventListener('sx-lang', apply);
+        setInterval(function () { if (!document.hidden && $('sx-opt-sw')) apply(); }, 5000);
     }
     if (document.body) boot(); else window.addEventListener('DOMContentLoaded', boot);
 })();
@@ -1716,8 +2070,9 @@ window.RAYKA_CFG = Object.assign({
         if (!body) return Promise.resolve(fail);
         return Promise.resolve(sb.functions.invoke('buoy-command', { body: body })).then(function (r) {
             var d = r && r.data, ok = !(r && r.error) && !!d && d.ok !== false;
-            if (ok && body.kind === 'fan') { window.__fanOpt = window.__fanOpt || {}; window.__fanOpt[b.id] = { m: body.m, a: body.a, p: body.p, l: body.l, on: body.on }; }
-            return { ok: ok, status: ok ? 200 : 0, json: ok ? { ok: 1, state: d && d.state } : d, text: '' };
+            var stt = d && d.state;
+            if (ok && body.kind === 'fan' && stt !== 'cancelled') { window.__fanOpt = window.__fanOpt || {}; window.__fanOpt[b.id] = { m: body.m, a: body.a, p: body.p, l: body.l, on: body.on }; }
+            return { ok: ok, status: ok ? 200 : 0, json: ok ? { ok: 1, state: stt } : d, text: '' };
         }, function () { return fail; });
     }
 
@@ -1819,7 +2174,7 @@ window.RAYKA_CFG = Object.assign({
     function boot() {
         window.__setConnMode(window.__connMode);
         mountTag();
-        setInterval(function () { mountTag(); mountFanNote(); refreshTag(); fixTexts(); }, 1500);
+        setInterval(function () { if (document.hidden) return; mountTag(); mountFanNote(); refreshTag(); fixTexts(); }, 2500);
         window.addEventListener('sx-lang', refreshTag);
     }
     var skinBooted = false;
@@ -2534,9 +2889,16 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
       inp.setAttribute('data-k', d.k);
     });
   }
-  var last = {};
+  var last = {}, decBound = false;
   function sync() {
+    if (document.hidden) return;
     decorate();
+    if (!decBound) {
+      decBound = true;
+      Object.keys(DEFS).forEach(function (id) {
+        var el = $(id); if (el) el.addEventListener('change', function () { setTimeout(sync, 20); });
+      });
+    }
     Object.keys(DEFS).forEach(function (id) {
       var inp = $(id), d = DEFS[id]; if (!inp) return;
       var label = inp.closest('label.sx-ctl-row'); if (!label) return;
@@ -2566,6 +2928,11 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     telemBusy = true; row.classList.add('busy'); row.querySelector('.sxt-btn span').textContent = TX.sending;
     barStart('telem');
     window.__esp.cmd({ kind: 'telem' }).then(function (r) {
+      var stt = r && r.json && r.json.state;
+      if (stt === 'cancelled' || stt === 'batched') {
+        telemBusy = false; row.classList.remove('busy'); row.querySelector('.sxt-btn span').textContent = TX.send;
+        barDone('telem', true); return;
+      }
       var ok = r && r.ok && r.json && r.json.ok !== 0;
       barDone('telem', ok);
       if (!ok) { fin(row, false); return; }
@@ -2673,7 +3040,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     var tries = 0, iv = setInterval(function () {
       tries++;
       if ($('sec-recent-data') && $('robotPowerSwitch') && window.__esp) {
-        mountTelem(); mountAnchor(); sync(); setInterval(sync, 250);
+        mountTelem(); mountAnchor(); sync(); setInterval(sync, 1200);
         // دکمهٔ وای‌فای در رفتار خودش (local-fan) نوار ندارد: دور فرمان را می‌پیچیم
         var oc = window.__esp.cmd;
         window.__esp.cmd = function (form) {
@@ -2705,7 +3072,17 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     var m = t.match(/\d+(\.\d+)?/); if (!m) return NaN; var v = parseFloat(m[0]);
     return (/[-−–]/.test(t) && v > 0 && /dbm/i.test(t)) ? -v : v;
   }
-  function col(el, d) { try { return el ? getComputedStyle(el).color : d; } catch (e) { return d; } }
+  function col(el, d) {
+    if (!el) return d;
+    if (el.style && el.style.color) return el.style.color;
+    var c = el.className || '';
+    if (/text-danger|status-bad|status-err/.test(c)) return '#ef4444';
+    if (/text-warning/.test(c)) return '#f59e0b';
+    if (/text-success/.test(c)) return '#22c55e';
+    if (/text-info|text-primary/.test(c)) return '#38bdf8';
+    if (/text-secondary|text-muted/.test(c)) return '#94a3b8';
+    return d;
+  }
 
   var css = document.createElement('style');
   css.textContent = [
@@ -2803,7 +3180,10 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     if (W.wave) W.wave.style.setProperty('--c', '#38bdf8');
     if (W.pin) W.pin.style.setProperty('--c', '#3b82f6');
   }
+  var UPREV = {};
   function upd() {
+    if (document.hidden) return;
+    var sec = $('sec-recent-data'); if (sec && sec.style.display === 'none') return;
     mount(); if (!W.done) return;
     try {
       var CF = window.SAYRA_LOCAL || {}, PN = (CF.pins || {}).vbat;
@@ -2820,7 +3200,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
       var bv = num($('val-bat')), bs = $('val-bat-status');
       if (bs && !window.__sxStatusNow) { var okb = !isNaN(bv) && bv > 0, tx = okb ? 'متصل' : 'قطع'; if (bs.textContent !== tx) bs.textContent = tx; bs.style.color = okb ? '#16a34a' : '#ef4444'; bs.style.fontSize = '.86rem'; bs.style.fontWeight = '800'; }
       // نشتی
-      if (W.drop) { var lk = $('val-leak-status'); var bad = lk && /(text-danger|status-bad|status-err|danger)/.test(lk.className) || (lk && getComputedStyle(lk).color.replace(/\s/g, '').indexOf('239,68,68') > -1); W.drop.classList.toggle('bad', !!bad); W.drop.style.setProperty('--c', bad ? '#ef4444' : col($('leak-icon'), '#38bdf8')); }
+      if (W.drop) { var lk = $('val-leak-status'); var bad = !!(lk && (/(text-danger|status-bad|status-err|danger)/.test(lk.className) || (lk.style && /ef4444|239,\s*68,\s*68/i.test(lk.style.color)))); if (UPREV.bad !== bad) { UPREV.bad = bad; W.drop.classList.toggle('bad', bad); W.drop.style.setProperty('--c', bad ? '#ef4444' : col($('leak-icon'), '#38bdf8')); } }
       // دما: ارتفاع جیوه
       [[W.th, 'val-temp-in']].forEach(function (x) { if (!x[0]) return; var t = num($(x[1])); var i = x[0].querySelector('.sxc-th i'); i.style.height = isNaN(t) ? '8%' : Math.max(8, Math.min(100, (t + 5) / 60 * 100)) + '%'; });
     } catch (e) {}
@@ -2829,7 +3209,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
   function fixTexts() { try { upd(); var cb = $('txt-current-buoy-display'); if (cb) { var nt = cb.textContent.replace(/بویه فعال\s*:/, 'بویه :').replace(/\s*[\(（][^\)）]*[\)）]\s*$/, '').replace(/Active buoy\s*:/i, 'Buoy :'); if (nt !== cb.textContent) cb.textContent = nt; } var sp = $('val-speed'); if (sp && /null|NaN|undefined/i.test(sp.textContent)) sp.textContent = '—'; } catch (e) {} }
   var mo = new MutationObserver(fixTexts), tries = 0;
   var iv = setInterval(function () { tries++; var ids = ['txt-current-buoy-display', 'txt-temp-in', 'txt-rh-in', 'txt-temp-out', 'val-speed']; if ($('val-speed') && $('txt-current-buoy-display')) { ids.forEach(function (i) { if ($(i)) mo.observe($(i), { childList: true, characterData: true, subtree: true }); }); clearInterval(iv); } else if (tries > 100) clearInterval(iv); }, 300);
-  setInterval(upd, 600); upd();
+  setInterval(upd, 1500); upd();
 })();
 ;
 
@@ -3107,6 +3487,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
   // متن/رنگ وضعیت داخل کارت‌های GSM / GPS / باتری دقیقاً از همان statusNow نوار بالا (تک منبع حقیقت)
   var CT = { ok: ['متصل', '#10b981'], wait: ['در حال اتصال…', '#f97316'], bad: ['قطع', '#ef4444'], unk: ['—', '#94a3b8'] };
   function applyCards() {
+    if (document.hidden) return;
     var bv = parseFloat(String(($('val-bat') || {}).textContent || '').replace(/[^\d.]/g, ''));
     var bat = statusNow.core !== 'ok' ? statusNow.core : (bv > 0 ? 'ok' : 'bad');
     [['val-gsm-status', statusNow.gsm], ['val-gps-status', statusNow.gps], ['val-bat-status', bat]].forEach(function (x) {
@@ -3115,7 +3496,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
       if (e.style.color !== t[1]) e.style.color = t[1];
     });
   }
-  setInterval(applyCards, 700);
+  setInterval(applyCards, 1500);
 
   /* ================================================================= جای‌گیرهای سنسور */
   var PH = [
@@ -3230,11 +3611,13 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     var rec = toasts[key] = { el: el, timer: 0 };
     requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('show'); }); });
     // اول کوچک و گرد پدیدار می‌شود، بعد کامل باز می‌شود؛ صدا هم کم‌کم بلند می‌شود
-    setTimeout(function () { el.classList.add('open'); chime(level); }, 520);
+    setTimeout(function () { el.classList.add('open'); if (!opt.silent) chime(level); }, opt.fast ? 40 : 220);
     try { if (navigator.vibrate) navigator.vibrate(level === 'crit' ? [180, 90, 180, 90, 320] : [120, 60, 120]); } catch (e) {}
     if (!opt.sticky) rec.timer = setTimeout(function () { closeToast(key); }, ((opt.dur || 14) + 0.9) * 1000);
   }
   window.__sxuNotify = notify;
+  window.__sxuCloseToast = closeToast;
+  window.__sxuEnsureHost = ensureHost;
 
   var active = {}, lastAt = {};
   var REPEAT_MS = 5 * 60 * 1000;
@@ -3902,7 +4285,8 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             call: function (method, path, body) {
                 return new Promise(function (res, rej) {
                     var id = 'r' + (++seq);
-                    wait[id] = { res: res, t: setTimeout(function () { delete wait[id]; rej(new Error('timeout')); }, 20000) };
+                    var msWait = (window.__RAYKA_WEB && path && path.indexOf('buoy-command') > -1) ? 600000 : 20000;
+                    wait[id] = { res: res, t: setTimeout(function () { delete wait[id]; rej(new Error('timeout')); }, msWait) };
                     try { N.localApi(id, method, path, body || ''); } catch (e) { delete wait[id]; rej(e); }
                 });
             }
@@ -4530,7 +4914,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scAutoT: 'ساخت / نصب خودکار شورت‌کات در آیفون',
             scAutoD: 'با یک شورت‌کات، آیفون پیامک همهٔ بویه‌ها (۱ تا ۱۰۰+ بویه با سیم‌کارت‌های مختلف) را هم در حالت آفلاین و هم آنلاین تشخیص می‌دهد و مستقیم وارد داشبورد می‌کند.',
             installBtn: 'نصب خودکار شورت‌کات SAYRA-SMS (تک‌لمسی)',
-            animBtn: 'انیمیشن پر کردن کادرها',
+            animBtn: 'فیلم واقعی تنظیم آیفون',
             kwBtn: 'کپی RAYKA: و باز کردن Shortcuts',
             readBtn: 'خواندن پیامک بویه‌ها (اجرای شورت‌کات)',
             fileBtn: 'خواندن مستقیم فایل SAYRA_SMS.txt',
@@ -4541,9 +4925,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scNameLbl: 'نام شورت‌کات در آیفون:',
             scSaved: 'نام شورت‌کات ذخیره شد',
             m1T: 'راه‌اندازی یک‌باره برای ۱ تا ۱۰۰+ بویه (آنلاین و آفلاین)',
-            m1S1: 'در اپ Shortcuts آیفون ← تب Automation ← علامت + ← Message.',
-            m1S2: 'به‌جای شمارهٔ یک بویه، بخش Message Contains را دقیقاً روی RAYKA: بگذارید تا پیامک هر ۱۰۰ بویه با هر سیم‌کارتی خودکار گرفته شود؛ سپس Run Immediately را بزنید.',
-            m1S3: 'ابتدا دکمهٔ آبی بالای همین صفحه را بزنید تا SAYRA-SMS با یک لمس نصب شود؛ سپس در اتوماسیون فقط یک اکشن بگذارید: Run Shortcut ← SAYRA-SMS و در فلش کنارش Input را روی Shortcut Input قرار دهید.',
+            m1S1: 'در اپ Shortcuts ← بخش Automation ← علامت + ← دکمهٔ Automation ← بخش Communication ← گزینهٔ Message.',
+            m1S2: 'روی Sender آبیِ سمت چپ (قبل از is) بزنید و به Message تغییر دهید، مقابل contains عبارت RAYKA: را وارد کنید، فلش where را باز کنید تا Automation سبز و Confirm Before Run خاموش باشد.',
+            m1S3: 'ابتدا با دکمهٔ آبی بالا SAYRA-SMS را نصب کنید؛ سپس در Search پایین اتوماسیون Run Shortcut را اضافه کنید، SAYRA-SMS را انتخاب کنید، فلش کنارش را باز کنید و Input را روی Message بگذارید و فلش < بالا چپ را بزنید.',
             m1Note: 'پس از این تنظیم یک‌باره، هر پیامک از هر بویه (تله‌متری یا تغییر کلید توسط کاربر دیگر) بلافاصله روی همان بویه در داشبورد اعمال می‌شود.',
             scCopy: 'کپی آدرس گیرندهٔ سایرا',
             scCopied: 'آدرس کپی شد',
@@ -4562,7 +4946,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scAutoT: 'Install / Create iPhone Shortcut',
             scAutoD: 'One universal Shortcut handles SMS from 1 to 100+ buoys (each with its own SIM) in both Offline and Online modes and routes each message to the right buoy.',
             installBtn: 'Install SAYRA-SMS Shortcut (1-Tap)',
-            animBtn: 'Animated field guide',
+            animBtn: 'Real iPhone guide',
             kwBtn: 'Copy RAYKA: & Shortcuts',
             readBtn: 'Read buoy SMS (Run Shortcut)',
             fileBtn: 'Read SAYRA_SMS.txt file directly',
@@ -4573,9 +4957,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scNameLbl: 'Shortcut name on iPhone:',
             scSaved: 'Shortcut name saved',
             m1T: 'One-time setup for 1 to 100+ buoys (Offline & Online)',
-            m1S1: 'Open Apple Shortcuts -> Automation -> + -> Message.',
-            m1S2: 'Instead of a single phone number, set Message Contains to RAYKA: so all 100+ buoys with any SIM are captured automatically, then pick Run Immediately.',
-            m1S3: 'First tap the blue button above to install SAYRA-SMS in 1 tap; then add just ONE action in Automation: Run Shortcut -> SAYRA-SMS, expand its arrow and set Input to Shortcut Input.',
+            m1S1: 'Open Shortcuts -> Automation -> + -> Automation -> Communication -> Message.',
+            m1S2: 'Tap blue Sender on the left (before "is") -> change to Message -> enter RAYKA: after "contains" -> expand "where" -> keep Automation ON and Confirm Before Run OFF.',
+            m1S3: 'First install SAYRA-SMS with the blue button above; then search Run Shortcut, select SAYRA-SMS, expand its arrow, set Input to Message, and tap < top-left to save.',
             m1Note: 'Every incoming buoy SMS (telemetry or switch change by another user) immediately updates that exact buoy on your dashboard.',
             scCopy: 'Copy SAYRA receiver URL',
             scCopied: 'URL copied',
@@ -4594,7 +4978,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scAutoT: 'إنشاء / تثبيت اختصار آيفون',
             scAutoD: 'اختصار واحد يدعم من ١ إلى ١٠٠+ عوامة بشرائح مختلفة في الوضعين المتصل وغير المتصل ويحدّث كل عوامة تلقائياً.',
             installBtn: 'تثبيت اختصار SAYRA-SMS تلقائياً (بلمسة واحدة)',
-            animBtn: 'عرض متحرك لملء الحقول',
+            animBtn: 'شرح حقيقي لشاشة آيفون',
             kwBtn: 'نسخ RAYKA: وفتح Shortcuts',
             readBtn: 'قراءة رسائل العوامات (تشغيل الاختصار)',
             fileBtn: 'قراءة ملف SAYRA_SMS.txt مباشرة',
@@ -4605,9 +4989,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             scNameLbl: 'اسم الاختصار في آيفون:',
             scSaved: 'تم حفظ اسم الاختصار',
             m1T: 'إعداد لمرة واحدة لـ ١ إلى ١٠٠+ عوامة (متصل وغير متصل)',
-            m1S1: 'افتح Shortcuts ← Automation ← + ← Message.',
-            m1S2: 'ضع Message Contains على RAYKA: ليشمل كل العوامات بأي شريحة، واختر Run Immediately.',
-            m1S3: 'اضغط الزر الأزرق أعلاه لتثبيت SAYRA-SMS بلمسة واحدة، ثم أضف إجراءً واحداً فقط في Automation: Run Shortcut ← SAYRA-SMS واجعل Input على Shortcut Input.',
+            m1S1: 'افتح Shortcuts ← Automation ← + ← زر Automation ← Communication ← Message.',
+            m1S2: 'اضغط Sender الزرقاء يسار is وغيّرها إلى Message، اكتب RAYKA: بعد contains، افتح سهم where وتأكد من تفعيل Automation وإطفاء Confirm Before Run.',
+            m1S3: 'ثبّت SAYRA-SMS بالزر الأزرق أعلاه، ثم ابحث عن Run Shortcut واختر SAYRA-SMS وافتح السهم واجعل Input على Message واضغط < للحفظ.',
             m1Note: 'تُحدَّث كل عوامة فوراً عند وصول أي رسالة تله‌متري أو تأكيد تغيير مفتاح.',
             scCopy: 'نسخ رابط سايرا',
             scCopied: 'تم النسخ',
@@ -5250,36 +5634,36 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         ':root{--sx-spring:cubic-bezier(.22,1,.36,1);--sx-soft:cubic-bezier(.32,.72,0,1)}',
         /* تغییر صفحه */
         '@keyframes sxPageIn{from{opacity:0;transform:translate3d(0,16px,0) scale(.985)}to{opacity:1;transform:none}}',
-        '#sec-recent-data,#sec-fleet,#sec-buoy-detail,#sec-settings,#sec-buoy-settings,#sec-support,#sec-relay-settings,#sec-anchor{animation:sxPageIn .42s var(--sx-spring) both}',
+        '#sec-recent-data,#sec-fleet,#sec-buoy-detail,#sec-settings,#sec-buoy-settings,#sec-support,#sec-relay-settings,#sec-anchor{animation:sxPageIn .18s var(--sx-spring) both}',
         /* لمس دکمه‌ها */
-        '.btn,.theme-toggle-btn,.sxt-btn,.sx-ctl-row,.sxa-entry,.sx-icon-btn,.sx-conn-tag,.sxf-power,.sxf-seg button,.sxf-levels button,.sx-systab,.sxm-b{transition:transform .32s var(--sx-spring),box-shadow .32s var(--sx-spring),background-color .32s ease,border-color .32s ease,color .32s ease,opacity .32s ease,filter .32s ease}',
-        '.btn:active,.theme-toggle-btn:active,.sxt-btn:active,.sx-icon-btn:active,.sx-systab:active,.sxm-b:active,.sxf-power:active,.sxf-levels button:active{transform:scale(.955)!important;transition-duration:.12s}',
+        '.btn,.theme-toggle-btn,.sxt-btn,.sx-ctl-row,.sxa-entry,.sx-icon-btn,.sx-conn-tag,.sxf-power,.sxf-seg button,.sxf-levels button,.sx-systab,.sxm-b{transition:transform .14s var(--sx-spring),background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease}',
+        '.btn:active,.theme-toggle-btn:active,.sxt-btn:active,.sx-icon-btn:active,.sx-systab:active,.sxm-b:active,.sxf-power:active,.sxf-levels button:active{transform:scale(.965)!important;transition-duration:.07s}',
         '.sx-ctl-row:active{transform:scale(.985)}',
         /* کلیدهای کشویی */
-        '.form-check-input{transition:background-position .38s var(--sx-spring),background-color .3s ease,border-color .3s ease,box-shadow .3s ease!important}',
+        '.form-check-input{transition:background-position .18s var(--sx-spring),background-color .16s ease,border-color .16s ease}',
         '.form-switch .form-check-input:active{filter:brightness(1.1)}',
         /* مودال بوت‌استرپ و منو */
-        '.modal.fade .modal-dialog{transform:translate3d(0,26px,0) scale(.95);opacity:0;transition:transform .44s var(--sx-spring),opacity .3s ease!important}',
+        '.modal.fade .modal-dialog{transform:translate3d(0,16px,0) scale(.97);opacity:0;transition:transform .2s var(--sx-spring),opacity .16s ease}',
         '.modal.show .modal-dialog{transform:none;opacity:1}',
-        '.modal-backdrop.fade{transition:opacity .35s ease!important}',
-        '.offcanvas{transition:transform .46s var(--sx-soft),visibility .46s!important}',
+        '.modal-backdrop.fade{transition:opacity .18s ease}',
+        '.offcanvas{transition:transform .22s var(--sx-soft),visibility .22s}',
         /* تم تاریک/روشن */
-        'body,.card,.sx-island,.sx-set-block,.form-control,.form-select{transition:background-color .5s ease,border-color .5s ease,color .5s ease}',
+        'body,.card,.sx-island,.sx-set-block,.form-control,.form-select{transition:background-color .18s ease,border-color .18s ease,color .18s ease}',
         /* تب‌های تنظیمات سیستم */
         '.sx-tabbar{position:relative;display:flex;gap:4px;padding:4px;margin-bottom:16px;border-radius:16px;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.2)}',
         '.sx-systab{position:relative;z-index:1;flex:1 1 0;min-width:0;border:0;background:transparent;color:inherit;opacity:.72;padding:9px 4px;border-radius:12px;font-size:.78rem;font-weight:700;line-height:1.3;cursor:pointer}',
         '.sx-systab.on{opacity:1}',
         '#sys-tabs{display:none!important}',
-        '.sx-tab-ind{position:absolute;left:0;z-index:0;top:4px;bottom:4px;border-radius:12px;background:linear-gradient(180deg,#38bdf8,#0284c7);box-shadow:0 6px 16px rgba(2,132,199,.45),0 1px 0 rgba(255,255,255,.35) inset;transition:transform .46s var(--sx-spring),width .46s var(--sx-spring);will-change:transform}',
+        '.sx-tab-ind{position:absolute;left:0;z-index:0;top:4px;bottom:4px;border-radius:12px;background:linear-gradient(180deg,#38bdf8,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.4),0 1px 0 rgba(255,255,255,.35) inset;transition:transform .2s var(--sx-spring),width .2s var(--sx-spring);will-change:transform}',
         '.sx-tabbar .sx-systab.on{color:#fff}',
         '.sx-pane.on.still{animation:none}',
-        '.sx-pane{display:none}.sx-pane.on{display:block;animation:sxPaneIn .46s var(--sx-spring) both}',
+        '.sx-pane{display:none}.sx-pane.on{display:block;animation:sxPaneIn .18s var(--sx-spring) both}',
         '@keyframes sxPaneIn{from{opacity:0;transform:translate3d(var(--sx-dx,18px),0,0)}to{opacity:1;transform:none}}',
         /* سوییچ آفلاین/آنلاین + پنل نرم */
         '.sx-modeblk{border-radius:18px;padding:12px;margin-bottom:16px;border:1px solid rgba(148,163,184,.22);background:rgba(148,163,184,.08)}',
         '.sx-moderow{display:flex;align-items:center;justify-content:space-between;gap:10px}.sx-moderow b{font-size:.95rem}',
         '.sx-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;padding:4px;border-radius:14px;background:rgba(148,163,184,.14)}',
-        '.sx-seg button{border:0;border-radius:11px;padding:9px 6px;font-weight:800;font-size:.85rem;background:transparent;color:inherit;opacity:.7;transition:background .35s var(--sx-spring),opacity .3s,transform .35s var(--sx-spring)}',
+        '.sx-seg button{border:0;border-radius:11px;padding:9px 6px;font-weight:800;font-size:.85rem;background:transparent;color:inherit;opacity:.7;transition:background-color .15s ease,opacity .15s ease,transform .14s var(--sx-spring)}',
         '.sx-seg button:active{transform:scale(.96)}.sx-seg button.on{background:linear-gradient(180deg,#38bdf8,#0284c7);color:#fff;opacity:1;box-shadow:0 4px 12px rgba(14,165,233,.35)}',
         '#host-mode-links,#ref-qr-thumb,#sx-hm-extra{display:none!important}',
         '.sx-fold{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .5s var(--sx-spring),opacity .4s ease,margin .5s var(--sx-spring);margin-top:0}',
@@ -5299,9 +5683,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         '.sx-opt-state.on{background:rgba(34,197,94,.2);color:#4ade80;transform:scale(1.04)}',
         '.sx-opt .form-check-input{width:3em;height:1.6em}',
         /* مودال خودمان */
-        '.sxm-ov{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0);transition:background-color .4s ease}',
+        '.sxm-ov{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0);transition:background-color .18s ease}',
         '.sxm-ov.in{background:rgba(2,6,23,.66)}',
-        '.sxm-box{width:min(94vw,380px);border-radius:22px;padding:18px;color:#e2e8f0;background:linear-gradient(160deg,#16233b,#0f1a2e);border:1px solid rgba(56,189,248,.32);box-shadow:0 24px 60px rgba(2,6,23,.65);opacity:0;transform:translate3d(0,34px,0) scale(.94);transition:transform .5s var(--sx-spring),opacity .35s ease}',
+        '.sxm-box{width:min(94vw,380px);border-radius:22px;padding:18px;color:#e2e8f0;background:linear-gradient(160deg,#16233b,#0f1a2e);border:1px solid rgba(56,189,248,.32);box-shadow:0 20px 48px rgba(2,6,23,.62);opacity:0;transform:translate3d(0,18px,0) scale(.96);transition:transform .2s var(--sx-spring),opacity .16s ease}',
         '.sxm-ov.in .sxm-box{opacity:1;transform:none}',
         'html[data-bs-theme=light] .sxm-box{color:#0f172a;background:linear-gradient(160deg,#fff,#eaf1fa);border-color:#b4c2d6}',
         '.sxm-box h5{font-size:1.02rem;font-weight:800;margin:0 0 6px;display:flex;align-items:center;gap:8px}',
@@ -5352,15 +5736,20 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
     document.head.appendChild(css);
 
     // ====================================================================== ۲) هپتیک (اندروید + iOS PWA)
-    var iosLbl = null;
+    var iosLbl = null, lastIosTap = 0;
     function isIOS() { try { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } }
     function iosTap() {
-        // iOS 17.4+: لمس یک <label> متصل به <input type=checkbox switch> مخفی، یک ضربهٔ هپتیک سیستمی می‌دهد (فقط داخل یک رویداد لمس کاربر).
+        // iOS 17.4+: هپتیک سبک با جلوگیری از انتشار کلیک مصنوعی در کل صفحه
+        var now = Date.now();
+        if (now - lastIosTap < 65) return true;
+        lastIosTap = now;
         try {
             if (!iosLbl) {
-                iosLbl = document.createElement('label'); iosLbl.setAttribute('aria-hidden', 'true');
+                iosLbl = document.createElement('label'); iosLbl.setAttribute('aria-hidden', 'true'); iosLbl.setAttribute('data-sx-haptic', '1');
                 iosLbl.style.cssText = 'position:fixed;left:-120px;top:-120px;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
-                var i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
+                var i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; i.setAttribute('aria-hidden', 'true'); i.setAttribute('data-sx-haptic', '1');
+                iosLbl.addEventListener('click', function (ev) { ev.stopPropagation(); }, false);
+                i.addEventListener('click', function (ev) { ev.stopPropagation(); }, false);
                 iosLbl.appendChild(i); document.body.appendChild(iosLbl);
             }
             iosLbl.click(); return true;
@@ -5858,9 +6247,19 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             shareAnchor.parentNode.insertBefore(sb, shareAnchor); sb.querySelector('button').onclick = function () { try { window.__raykaShare.open(); } catch (x) {} };
         }
         var mu = $('sx-mode-url'); if (mu && window.__RAYKA_WEB && mu.style.display !== 'none') mu.style.display = 'none';
-        var ind = $('sx-systab-ind'), bar = $('sx-systabs');
-        if (ind && bar && bar.offsetWidth) { var b = bar.querySelectorAll('.sx-systab')[tabIdx]; if (b && ind.style.width !== b.offsetWidth + 'px') { ind.style.transition = 'none'; ind.style.width = b.offsetWidth + 'px'; ind.style.transform = 'translateX(' + b.offsetLeft + 'px)'; void ind.offsetWidth; ind.style.transition = ''; } }
-        var pb = $('sx-perm-block'); if (pb && pb.offsetParent !== null && !pb.__t) { pb.__t = setInterval(function () { if (pb.offsetParent !== null && !document.hidden) pb.innerHTML = permHtml(); }, 4000); }
+        var secSet = $('sec-settings');
+        if (secSet && secSet.style.display !== 'none') {
+            var ind = $('sx-systab-ind'), bar = $('sx-systabs');
+            if (ind && bar) {
+                var bw = bar.offsetWidth;
+                if (bw && (bar.__lastW !== bw || bar.__lastT !== tabIdx)) {
+                    bar.__lastW = bw; bar.__lastT = tabIdx;
+                    var b = bar.querySelectorAll('.sx-systab')[tabIdx];
+                    if (b) { ind.style.transition = 'none'; ind.style.width = b.offsetWidth + 'px'; ind.style.transform = 'translateX(' + b.offsetLeft + 'px)'; ind.offsetWidth; ind.style.transition = ''; }
+                }
+            }
+        }
+        var pb = $('sx-perm-block'); if (pb && secSet && secSet.style.display !== 'none' && !pb.__t) { pb.__t = setInterval(function () { if (!document.hidden && $('sec-settings') && $('sec-settings').style.display !== 'none') pb.innerHTML = permHtml(); }, 4500); }
     }
     function extras() {
         // کل «تنظیمات بویه» کدر و با رمز
@@ -5878,8 +6277,8 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         var big = t.tagName === 'IMG' ? '<img class="sxm-big" src="' + esc(t.getAttribute('src')) + '">' : '<div class="sxm-big">' + t.innerHTML + '</div>';
         modal(big + '<div class="sxm-acts"><button class="sxm-b sec" type="button" id="sxm-no">✕</button></div>', function (m) { m.box.querySelector('#sxm-no').onclick = m.close; m.el.addEventListener('click', function (ev) { if (ev.target === m.el) m.close(); }); });
     });
-    function tick() { try { if (!builtTabs) buildTabs(); if (builtTabs) lateMounts(); extras(); } catch (e) {} }
-    setInterval(tick, 700); setTimeout(tick, 300);
+    function tick() { if (document.hidden) return; try { if (!builtTabs) buildTabs(); if (builtTabs) lateMounts(); extras(); } catch (e) {} }
+    setInterval(tick, 2200); setTimeout(tick, 300);
 })();
 ;
 
@@ -5960,12 +6359,15 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         var curOn = w ? (e.target === w ? !w.checked : !!w.checked) : false;
         var nextOn = curOn ? 0 : 1;
         window.__esp.cmd({ kind: 'wifi', on: nextOn }).then(function (r) {
+            var stt = r && r.json && r.json.state;
+            if (stt === 'cancelled' || stt === 'batched') return;
             if (r && r.ok) {
                 toast(tx(nextOn ? 'wifiSms' : 'wifiOffSms'), 'ok');
             } else toast(tx('wifiFail'), 'err');
         });
     }, true);
     setInterval(function () {
+        if (document.hidden) return;
         var w = $('wifiToggle'); if (!w || !window.__connMode || w.__busy) return;
         var want = window.__connMode === 'esp';
         if (!want) {
@@ -5973,7 +6375,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             if (b && b.meta && typeof b.meta.wifi === 'boolean') want = b.meta.wifi;
         }
         if (w.checked !== want) w.checked = want;
-    }, 800);
+    }, 2000);
 
     // ====================================================================== «تنظیمات کامل بویه»
     var hdrBusy = false;
@@ -6093,7 +6495,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         }
     }
 
-    setInterval(function () { try { watchHeader(); patchPower(); mountCap(); } catch (e) {} }, 800);
+    setInterval(function () { if (document.hidden) return; try { watchHeader(); patchPower(); mountCap(); } catch (e) {} }, 2200);
 })();
 ;
 
