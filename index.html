@@ -6,7 +6,9 @@
 <script data-cfasync="false">// نمایش خطاهای جاوااسکریپت روی صفحه (برای عیب‌یابی روی آیفون که کنسول ندارد). با لمس، متن کپی می‌شود.
 (function () {
     var box, list = [];
+    var DBG = /(?:[?&]|#)debug=1(?:&|$)/.test(location.search + location.hash);
     function show() {
+        if (!DBG) return;
         if (!document.body) return setTimeout(show, 200);
         if (!box) {
             box = document.createElement('div');
@@ -44,7 +46,7 @@
 })();
 </script>
 <meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <title>SAYRA Fleet &amp; Marine Buoy Control System</title>
 <!-- PWA -->
 <link href="manifest.json" rel="manifest"/>
@@ -52,6 +54,7 @@
 <meta content="yes" name="mobile-web-app-capable"/>
 <meta content="yes" name="apple-mobile-web-app-capable"/>
 <meta content="black-translucent" name="apple-mobile-web-app-status-bar-style"/>
+<meta content="SAYRA" name="apple-mobile-web-app-title"/>
 <link href="icon-192.png" rel="apple-touch-icon"/>
 <!-- Bootstrap 5 CSS -->
 <style id="sx-fallback">
@@ -1315,7 +1318,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </div>
 <div class="mb-3 pb-2 border-bottom border-secondary">
 <h4 class="fw-bold mb-0 text-primary"><i class="fa-solid fa-anchor me-2"></i><span id="txt-app-title">سامانه سایرا</span></h4>
-<small class="text-muted" id="txt-current-buoy-display">بویه فعال: RAYKA-01 (بوشهر)</small>
+<small class="text-muted" id="txt-current-buoy-display">بویه فعال: —</small>
 </div>
 <!-- OFFCANVAS SIDEBAR MENU -->
 <div class="offcanvas offcanvas-start" id="sidebarMenu" tabindex="-1">
@@ -1452,7 +1455,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 <div class="dropdown dropup">
 <button aria-expanded="false" class="quick-switch-btn dropdown-toggle" data-bs-toggle="dropdown" id="quickSwitchBtn" type="button">
 <span class="mini-buoy-icon"><i class="fa-solid fa-anchor"></i></span>
-<span id="quickSwitchCurrentName">بویه ۱ (بوشهر)</span>
+<span id="quickSwitchCurrentName">—</span>
 </button>
 <ul aria-labelledby="quickSwitchBtn" class="dropdown-menu quick-switch-menu" id="quickSwitchMenu">
 <!-- Populated by JS -->
@@ -2108,6 +2111,14 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                     { event: 'INSERT', schema: 'public', table: TELEMETRY_TABLE },
                     (payload) => applyTelemetryToBuoy(dbRowToTelemetry(payload.new), { alreadyOnServer: true })
                 )
+                .on('postgres_changes',
+                    { event: 'UPDATE', schema: 'public', table: 'buoys' },
+                    (payload) => { if (payload && payload.new) applyBuoyRowState(payload.new); }
+                )
+                .on('postgres_changes',
+                    { event: 'INSERT', schema: 'public', table: 'buoys' },
+                    (payload) => { if (payload && payload.new) applyBuoyRowState(payload.new); }
+                )
                 .subscribe();
         }
         function unsubscribeBuoyRealtime() {
@@ -2245,9 +2256,10 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             stopOnlinePolling();
             onlinePollTimer = setInterval(() => {
                 if (appState.connectionMode === 'online' && supabaseReady && document.visibilityState === 'visible') {
+                    syncBuoyStatesFromBackend();
                     fetchLatestTelemetryForAllBuoys();
                 }
-            }, 5000);
+            }, 2000);
         }
         function stopOnlinePolling() {
             if (onlinePollTimer) clearInterval(onlinePollTimer);
@@ -2263,6 +2275,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 stopLocalPolling();
                 startOnlinePolling();
                 if (supabaseReady) {
+                    syncBuoyStatesFromBackend();
                     fetchLatestTelemetryForAllBuoys();
                     subscribeToBuoyRealtime();
                     if (navigator.onLine) syncPendingTelemetryToServer();
@@ -2287,6 +2300,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         // مستقیم و دستی از سرور می‌گیریم.
         function refreshOnForeground() {
             if (appState.connectionMode === 'online' && supabaseReady) {
+                syncBuoyStatesFromBackend();
                 fetchLatestTelemetryForAllBuoys();
                 // اگر کانال Realtime به هر دلیلی از بین رفته، دوباره وصلش کن
                 if (!realtimeChannel) subscribeToBuoyRealtime();
@@ -2519,20 +2533,55 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             const { data, error } = await sb.from('buoys').select('*').eq('owner_id', ownerId);
             if (error) { console.error('خطا در دریافت لیست بویه‌ها:', error.message); return; }
 
-            buoysFleet = (data || []).map(row => {
+            const prevId = appState.buoyId;
+            const prevById = {};
+            buoysFleet.forEach(x => { if (x && x.id) prevById[x.id] = x; });
+
+            const list = (data || []);
+            if (list.length > 0 && window.RaykaNative && typeof window.RaykaNative.fleetSave === 'function' && (!window.__connMode || window.__connMode === 'online')) {
+                try { window.RaykaNative.fleetSave(JSON.stringify(list)); } catch (e) {}
+            }
+
+            if (list.length === 0 && buoysFleet.length > 0 && window.__connMode && window.__connMode !== 'online') {
+                // در حالت آفلاین اگر کش خالی بود، بویه‌های ثبت‌شدهٔ فعلی را پاک نکن
+                renderFleetLists();
+                renderQuickSwitcher();
+                return;
+            }
+
+            buoysFleet = list.map(row => {
+                const old = prevById[row.id];
                 const b = makeEmptyBuoy(row.id, row.name, row.location_name, row.lat, row.lon);
+                b.ownerId = row.owner_id || ownerId;
                 b.partNumber = row.id.split('-').pop();
                 b.meta = Object.assign({}, loadBuoyMetaLocal(row.id), (row.meta && typeof row.meta === 'object') ? row.meta : {});
                 b.pairStatus = row.pair_status || 'connected';
                 b.pairError = row.pair_error || null;
                 b.relayPhone = row.relay_phone || null;
+                b.simNumber = row.sim_number || (b.meta && b.meta.buoySim) || (old && old.simNumber) || '';
+                if (b.simNumber && !b.meta.buoySim) b.meta.buoySim = b.simNumber;
                 if (typeof b.meta.rs485 === 'boolean') b.rs485 = b.meta.rs485;
                 if (typeof b.meta.display === 'boolean') b.display = b.meta.display;
+                if (typeof b.meta.wifi === 'boolean') b.wifi = b.meta.wifi;
                 if (row.lat === 0 && row.lon === 0) { b.lat = null; b.lon = null; }
+                // حفظ آخرین داده‌های سنسور در حافظه هنگام سوییچ آنلاین/آفلاین
+                if (old && old.hasData) {
+                    ['lat','lon','vbat','soc','tempIn','tempOut','rh','curr','solar','rssi','gpsFix','leak','gsm','gps','esp32','satellites','speedKmh','lastUpdate','hasData'].forEach(k => {
+                        if (old[k] !== null && old[k] !== undefined) b[k] = old[k];
+                    });
+                }
                 return b;
             });
-            appState.buoyId = buoysFleet.length > 0 ? buoysFleet[0].id : null;
-            if (buoysFleet[0]) applyBuoyConfigToApp(buoysFleet[0]);
+
+            const keep = buoysFleet.find(x => x.id === prevId);
+            appState.buoyId = keep ? keep.id : (buoysFleet.length > 0 ? buoysFleet[0].id : null);
+            pendingState.buoyId = appState.buoyId;
+            if (appState.buoyId) {
+                applyBuoy(appState.buoyId);
+            } else {
+                const cd = document.getElementById('txt-current-buoy-display'); if (cd) cd.innerText = 'بویه فعال: —';
+                const qn = document.getElementById('quickSwitchCurrentName'); if (qn) qn.innerText = '—';
+            }
 
             renderFleetLists();
             renderQuickSwitcher();
@@ -3027,6 +3076,24 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             const fleetContainer = document.getElementById('fleet-card-container');
             fleetContainer.innerHTML = '';
             const isHost = currentUser && currentUser.role === 'host';
+            const isOffline = !!(window.__connMode && window.__connMode !== 'online');
+            const addBtn = document.querySelector('#add-buoy-block .sx-add-buoy-btn');
+            const lockNote = document.getElementById('txt-fleet-locked-note');
+            const lockTxt = document.getElementById('txt-fleet-locked-text');
+            if (addBtn) addBtn.style.display = (isHost && !isOffline) ? '' : 'none';
+            if (lockNote && lockTxt) {
+                if (isHost && isOffline) {
+                    lockNote.style.display = 'block';
+                    lockTxt.innerText = currentLang() === 'en'
+                        ? 'Offline mode uses your registered buoys only; adding or deleting buoys requires Online mode.'
+                        : (currentLang() === 'ar'
+                            ? 'وضع عدم الاتصال يعمل مع العوامات المسجّلة فقط؛ الإضافة والحذف يتطلبان الإنترنت.'
+                            : 'در حالت آفلاین فقط با بویه‌های ثبت‌شده کار می‌کنید؛ افزودن یا حذف بویه فقط در حالت آنلاین ممکن است.');
+                } else {
+                    lockNote.style.display = isHost ? 'none' : 'block';
+                    lockTxt.innerText = translations[currentLang()].fleetLockedText;
+                }
+            }
 
             buoysFleet.forEach(b => {
                 const isPending = (b.id === pendingState.buoyId);
@@ -3038,7 +3105,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                                ${b.pairStatus === 'pending_host' ? `<button onclick="startBuoyVerify('${b.id}')"><i class="fa-solid fa-envelope-circle-check me-2"></i>${translations[currentLang()].vbRetry}</button>` : ''}
                                ${b.pairStatus === 'pending_buoy' ? `<button onclick="resendPairSms('${b.id}')"><i class="fa-solid fa-paper-plane me-2"></i>${translations[currentLang()].vbResendSms}</button>` : ''}
                                 <button onclick="openEditBuoyModal('${b.id}')"><i class="fa-solid fa-pen me-2"></i>ویرایش اطلاعات بویه</button>
-                               <button class="text-danger" onclick="deleteBuoy('${b.id}')"><i class="fa-solid fa-trash me-2"></i>حذف بویه</button>
+                               ${isOffline ? '' : `<button class="text-danger" onclick="deleteBuoy('${b.id}')"><i class="fa-solid fa-trash me-2"></i>حذف بویه</button>`}
                            </div>
                        </div>`
                     : '';
@@ -3161,6 +3228,10 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         }
 
         async function deleteBuoy(buoyId) {
+            if (window.__connMode && window.__connMode !== 'online') {
+                sxToast(currentLang() === 'en' ? 'Deleting a buoy is only available online.' : 'حذف بویه فقط در حالت آنلاین ممکن است.', 'err');
+                return;
+            }
             if (buoysFleet.length <= 1) {
                 alert(translations[currentLang()].cannotDeleteLast);
                 return;
@@ -4653,7 +4724,13 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             if (!isHostUser()) return;
             const t = translations[currentLang()];
             const el = document.getElementById(kind === 'rs485' ? 'rs485Toggle' : 'displayToggle');
-            const to = el.checked; // inside the click handler the browser has already flipped it (preventDefault restores it afterwards)
+            const b = buoysFleet.find(x => x.id === appState.buoyId) || buoysFleet[0];
+            // iOS Safari may revert el.checked before onclick finishes when preventDefault() is used;
+            // always compute target state from the buoy's real committed state so Android & iPhone behave identically.
+            const cur = kind === 'rs485'
+                ? (b ? !!b.rs485 : !!(el && el.defaultChecked))
+                : (b ? (b.display !== false) : true);
+            const to = !cur;
             const msg = kind === 'rs485' ? (to ? t.cfRs485On : t.cfRs485Off) : (to ? t.cfDisplayOn : t.cfDisplayOff);
             // the switch is NOT moved here: it only changes after the buoy confirms (see applySwitchWithConfirm)
             sxAsk(msg, () => { applySwitchWithConfirm(kind, to); sxFeedback('switch'); });
@@ -4662,9 +4739,10 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             if (!isHostUser()) return;
             const t = translations[currentLang()];
             const cb = document.getElementById('missionToggle');
-            const to = cb.checked; // already flipped by the click; preventDefault restores the DOM, the confirmed value is applied below
+            const cur = cb.dataset.val !== undefined ? (cb.dataset.val === '1') : !!missionOn;
+            const to = !cur;
             // only the form changes; it is sent to the buoy (and applied after its confirmation) when "Save" is pressed
-            sxAsk(to ? t.cfMissionOn : t.cfMissionOff, () => { cb.checked = to; sxFeedback('switch'); });
+            sxAsk(to ? t.cfMissionOn : t.cfMissionOff, () => { cb.checked = to; cb.dataset.val = to ? '1' : '0'; sxFeedback('switch'); });
         }
 
         // ---- add buoy: mini page -> pending_host (email code) -> pending_buoy (SMS to buoy) -> connected ----
@@ -4687,6 +4765,10 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         }
         function openAddBuoyModal() {
             if (!isHostUser()) return;
+            if (window.__connMode && window.__connMode !== 'online') {
+                sxToast(currentLang() === 'en' ? 'Adding a new buoy is only available online.' : 'افزودن بویهٔ جدید فقط در حالت آنلاین ممکن است؛ در حالت آفلاین با بویه‌های ثبت‌شده کار کنید.', 'err');
+                return;
+            }
             const t = translations[currentLang()];
             ['nbName', 'nbSim', 'nbRelay', 'nbPass'].forEach(id => { document.getElementById(id).value = ''; });
             document.getElementById('nbError').innerText = '';
@@ -5050,20 +5132,103 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         async function applySwitchWithConfirm(key, to) {
             if (!isHostUser() || pendingSwitch[key]) return;
             const t = translations[currentLang()];
-            const b = buoysFleet.find(x => x.id === appState.buoyId); if (!b) return;
-            if (b.pairStatus && b.pairStatus !== 'connected') { sxToast(t.cmdNotConnected, 'err'); return; }
+            const b = buoysFleet.find(x => x.id === appState.buoyId) || buoysFleet[0]; if (!b) { sxToast(t.nbNoBuoy, 'err'); return; }
+            if (!(window.__RAYKA_WEB && window.__connMode === 'sms') && b.pairStatus && b.pairStatus !== 'connected') { sxToast(t.cmdNotConnected, 'err'); return; }
             setSwitchPending(key, true);
             try { await runBuoyCommand(b, 'switch', { [key]: to }, () => commitBuoyPatch(b.id, { [key]: to })); }
             finally { setSwitchPending(key, false); }
         }
         function syncSwitchesFromBuoy(b) {
+            if (!b) return;
             const t = translations[currentLang()]; const m = b.meta || {};
-            const r485 = document.getElementById('rs485Toggle'); if (r485) r485.checked = !!b.rs485;
-            const st = document.getElementById('val-rs485-status'); if (st) st.innerText = b.rs485 ? t.rs485On : t.rs485Off;
-            const dsp = document.getElementById('displayToggle'); if (dsp) dsp.checked = b.display !== false;
-            appState.robotPower = (typeof m.robot === 'boolean') ? m.robot : true;
-            pendingState.robotPower = appState.robotPower;
-            updateTopRobotPowerButton();
+            const r485 = document.getElementById('rs485Toggle');
+            if (r485 && !pendingSwitch.rs485) r485.checked = !!b.rs485;
+            const st = document.getElementById('val-rs485-status');
+            if (st) st.innerText = b.rs485 ? t.rs485On : t.rs485Off;
+            const dsp = document.getElementById('displayToggle');
+            if (dsp && !pendingSwitch.display) dsp.checked = b.display !== false;
+            if (!pendingSwitch.robot) {
+                appState.robotPower = (typeof m.robot === 'boolean') ? m.robot : true;
+                pendingState.robotPower = appState.robotPower;
+                updateTopRobotPowerButton();
+            }
+            const wf = document.getElementById('wifiToggle');
+            if (wf && !wf.__busy && window.__connMode !== 'esp' && typeof m.wifi === 'boolean') {
+                wf.checked = !!m.wifi;
+            }
+            try { if (typeof window.__sxForceCtlSync === 'function') window.__sxForceCtlSync(); } catch (e) {}
+        }
+
+        // Apply a fresh buoy row (from Supabase Realtime, periodic poll, Android hotspot /api/data, or ESP32)
+        // so switches, LEDs, fan, mission and settings stay instantly synced across ALL phones.
+        function applyBuoyRowState(row) {
+            if (!row || !row.id) return false;
+            const b = buoysFleet.find(x => x.id === row.id);
+            if (!b) return false;
+            const incomingMeta = (row.meta && typeof row.meta === 'object') ? row.meta : {};
+            const prevSig = JSON.stringify({
+                n: b.name, l: b.locationName, ps: b.pairStatus, pe: b.pairError, rp: b.relayPhone,
+                d: b.display, r: b.rs485, w: b.wifi, m: b.meta || {}
+            });
+
+            if (row.name) b.name = row.name;
+            if (row.location_name && row.location_name !== '—') b.locationName = row.location_name;
+            if (row.pair_status) b.pairStatus = row.pair_status;
+            if ('pair_error' in row) b.pairError = row.pair_error || null;
+            if (row.relay_phone) b.relayPhone = row.relay_phone;
+            if (row.sim_number) b.simNumber = row.sim_number;
+
+            b.meta = Object.assign({}, b.meta || {}, incomingMeta);
+            if (typeof b.meta.rs485 === 'boolean') b.rs485 = b.meta.rs485;
+            if (typeof b.meta.display === 'boolean') b.display = b.meta.display;
+            if (typeof b.meta.wifi === 'boolean') b.wifi = b.meta.wifi;
+            if (b.meta.fan) {
+                window.__fanOpt = window.__fanOpt || {};
+                window.__fanOpt[b.id] = b.meta.fan;
+            }
+
+            const nextSig = JSON.stringify({
+                n: b.name, l: b.locationName, ps: b.pairStatus, pe: b.pairError, rp: b.relayPhone,
+                d: b.display, r: b.rs485, w: b.wifi, m: b.meta || {}
+            });
+            if (nextSig === prevSig) return false;
+
+            try { localStorage.setItem(META_KEY(b.id), JSON.stringify(b.meta)); } catch (e) {}
+            if (b.id === appState.buoyId) {
+                applyBuoyConfigToApp(b);
+                syncSwitchesFromBuoy(b);
+                const cd = document.getElementById('txt-current-buoy-display');
+                if (cd) cd.innerText = `بویه فعال: ${b.id} (${b.name})`;
+                try { window.dispatchEvent(new Event('esp-settings')); } catch (e) {}
+            }
+            const bsSec = document.getElementById('sec-buoy-settings');
+            if (bsSec && bsSec.style.display === 'block') {
+                const cur = (typeof bsCurrent === 'function') ? bsCurrent() : null;
+                const ae = document.activeElement;
+                if (cur && cur.id === b.id && !(ae && bsSec.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) {
+                    bsLoadSpecs();
+                }
+            }
+            renderFleetLists();
+            renderQuickSwitcher();
+            return true;
+        }
+
+        let buoyStateSyncBusy = false;
+        async function syncBuoyStatesFromBackend() {
+            if (buoyStateSyncBusy || !sb || !supabaseReady || !currentUser || !buoysFleet.length) return;
+            buoyStateSyncBusy = true;
+            try {
+                const ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
+                const { data, error } = await sb
+                    .from('buoys')
+                    .select('id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number')
+                    .eq('owner_id', ownerId);
+                if (!error && Array.isArray(data)) {
+                    data.forEach(row => applyBuoyRowState(row));
+                }
+            } catch (e) {}
+            finally { buoyStateSyncBusy = false; }
         }
 
         // ================= ALERTS: water leak / low battery (the buoy shuts itself down) =================
@@ -5719,7 +5884,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             const b = bsCurrent(); const m = (b && b.meta) || {};
             const setv = (id, v) => { document.getElementById(id).value = (v === null || v === undefined) ? '' : v; };
             setv('bsRobotW', m.robotWeightKg); setv('bsAnchorLen', m.anchorLengthM); setv('bsAnchorW', m.anchorWeightKg);
-            document.getElementById('missionToggle').checked = m.missionOn !== false;
+            { const _mt = document.getElementById('missionToggle'); _mt.checked = m.missionOn !== false; _mt.dataset.val = _mt.checked ? '1' : '0'; }
             const ms = m.missionStart ? new Date(m.missionStart) : new Date(DEFAULT_MISSION_START);
             const me = m.missionEnd ? new Date(m.missionEnd) : new Date(+ms + 14 * 864e5);
             setv('missionStartInput', toLocalInput(ms)); setv('missionEndInput', toLocalInput(me));
@@ -6122,26 +6287,6 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js"></script>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+<script data-cfasync="false" src="app.bundle.js?v=3.4"></script>
 </body>
 </html>
