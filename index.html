@@ -3,6 +3,10 @@
 <html data-bs-theme="dark" dir="rtl" lang="fa">
 <head>
 <link rel="icon" href="icon-192.png" type="image/png">
+<script data-cfasync="false">(function(){try{if(!/[?&]reset=1(?:&|$)/.test(location.search))return;var jobs=[],done=function(){try{location.replace(location.pathname);}catch(e){}};
+if(window.caches&&caches.keys)jobs.push(caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x);}));}));
+if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}));
+Promise.all(jobs).then(done,done);setTimeout(done,4000);}catch(e){}})();</script>
 <script data-cfasync="false">// نمایش خطاهای جاوااسکریپت روی صفحه (برای عیب‌یابی روی آیفون که کنسول ندارد). با لمس، متن کپی می‌شود.
 (function () {
     var box, list = [];
@@ -5220,9 +5224,11 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             return true;
         }
 
-        let buoyStateSyncBusy = false;
+        var buoyStateSyncBusy = false;
         async function syncBuoyStatesFromBackend() {
-            if (buoyStateSyncBusy || !sb || !supabaseReady || !currentUser || !buoysFleet.length) return;
+            try {
+                if (buoyStateSyncBusy || !sb || !supabaseReady || !currentUser || !buoysFleet.length) return;
+            } catch (e) { return; }   // اجرای خیلی زود در شروع صفحه: متغیرها هنوز مقداردهی نشده‌اند
             buoyStateSyncBusy = true;
             try {
                 const ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
@@ -6294,6 +6300,6 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=3.6"></script>
+<script data-cfasync="false" src="app.bundle.js?v=3.7"></script>
 </body>
 </html>

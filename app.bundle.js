@@ -430,7 +430,7 @@
     }
     function buildSmsHref(phone, message) {
         var sep = isIOS() ? '&' : '?';
-        return 'sms:' + encodeURIComponent(phone) + sep + 'body=' + encodeURIComponent(message);
+        return 'sms:' + String(phone == null ? '' : phone).replace(/[^\d+]/g, '') + sep + 'body=' + encodeURIComponent(message);
     }
     function openNativeSms(phone, message) {
         if (!phone || !message) return false;
@@ -962,7 +962,7 @@
             simBad: 'شماره موبایل معتبر نیست (۱۰ تا ۱۵ رقم)',
             saveAndSend: 'ذخیره و باز کردن Messages',
             open: 'باز کردن دوباره Messages',
-            readAck: 'خواندن پیامک تأیید بویه (شورت‌کات)',
+            readAck: 'ثبت پیامک تأیید بویه (از کلیپ‌بورد)',
             close: 'بستن',
             phone: 'شماره بویه'
         },
@@ -975,7 +975,7 @@
             simBad: 'Invalid mobile number (10-15 digits)',
             saveAndSend: 'Save & Open Messages',
             open: 'Open Messages again',
-            readAck: 'Read buoy ACK SMS (Shortcut)',
+            readAck: 'Import buoy ACK SMS (from clipboard)',
             close: 'Close',
             phone: 'Buoy SIM'
         },
@@ -988,7 +988,7 @@
             simBad: 'رقم الجوال غير صالح (10-15 رقماً)',
             saveAndSend: 'حفظ وفتح الرسائل',
             open: 'فتح الرسائل مجدداً',
-            readAck: 'قراءة رسالة تأكيد العوامة (Shortcut)',
+            readAck: 'استيراد رسالة تأكيد العوامة (من الحافظة)',
             close: 'إغلاق',
             phone: 'رقم العوامة'
         }
@@ -1067,8 +1067,8 @@
     var ONB = {
         fa: {
             t: 'راه‌اندازی یک‌بارهٔ پیامک خودکار آیفون',
-            d: 'فقط همین دفعهٔ اول شورت‌کات را با دکمهٔ ۱ نصب کنید و طبق فیلم واقعی آیفون زیر، اتوماسیون را بسازید:',
-            step1Btn: 'نصب تک‌لمسی شورت‌کات SAYRA-SMS',
+            d: 'یک‌بار: شورت‌کات را با دکمهٔ ۱ بسازید یا نصب کنید (این شورت‌کات دیگر Safari را باز نمی‌کند) و بعد طبق تصاویر زیر اتوماسیون را بسازید:',
+            step1Btn: 'ساخت / نصب شورت‌کات SAYRA-SMS (بدون باز شدن Safari)',
             step1Done: 'نصب باز شد ✓ (حالا طبق فیلم مرحلهٔ ۲ را بزنید)',
             animHead: 'فیلم واقعی تنظیم Automation آیفون',
             stepOf: 'مرحله {i} از {n}',
@@ -1099,7 +1099,7 @@
         en: {
             t: 'One-Time iPhone Auto-SMS Setup',
             d: 'Install the Shortcut once using Step 1, then follow the real iPhone guide below to connect Automation:',
-            step1Btn: 'Install SAYRA-SMS Shortcut (1-Tap)',
+            step1Btn: 'Create / install SAYRA-SMS Shortcut (no Safari)',
             step1Done: 'Installer opened ✓ (Now follow Step 2 below)',
             animHead: 'Real iPhone Automation Guide',
             stepOf: 'Step {i} of {n}',
@@ -1130,7 +1130,7 @@
         ar: {
             t: 'إعداد استقبال رسائل آيفون (لمرة واحدة)',
             d: 'ثبّت الاختصار بالزر ١ ثم اتبع العرض الحقيقي لشاشة آيفون أدناه لإعداد Automation:',
-            step1Btn: 'تثبيت اختصار SAYRA-SMS بلمسة واحدة',
+            step1Btn: 'إنشاء / تثبيت اختصار SAYRA-SMS (بدون Safari)',
             step1Done: 'تم فتح التثبيت ✓ (أكمل الخطوة ٢ الآن)',
             animHead: 'شرح حقيقي لإعداد Automation على آيفون',
             stepOf: 'الخطوة {i} من {n}',
@@ -1207,9 +1207,7 @@
             if (!w) { try { location.href = icloud; } catch (e) {} }
             return;
         }
-        copyTextSafe(recvUrl);
-        toast(onbt('openingCreate'), 'ok');
-        try { location.href = 'shortcuts://create-shortcut'; } catch (e) {}
+        openShortcutRecipe();
     }
 
     function copyKeywordAndOpenShortcuts() {
@@ -1450,21 +1448,22 @@
 
     function importSms(rawText, sender) {
         var lines = extractRaykaLines(rawText);
-        if (!lines.length) return { ok: false, count: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
+        if (!lines.length) return { ok: false, count: 0, dup: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
 
         var now = Date.now();
         var inbox = jp(lg(INBOX), []);
-        var count = 0, telem = 0, acks = 0, states = 0, alertsAdded = 0, lastTelRow = null, lastBuoyId = '';
+        var count = 0, dupSkipped = 0, telem = 0, acks = 0, states = 0, alertsAdded = 0, lastTelRow = null, lastBuoyId = '';
         var stateUpdates = [], allChanges = [];
 
         lines.forEach(function (line, idx) {
             var p = parseSms(line, sender);
             if (!p) return;
+            var recvMs = now + idx;
+            // پیامکی که قبلاً ثبت شده (مثلاً فایل inbox.txt دوباره خوانده شود) نادیده گرفته می‌شود تا وضعیت قدیمی دوباره اعمال نشود
+            var dupInbox = inbox.some(function (m) { return m.body === p.raw; });
+            if (dupInbox) { dupSkipped++; return; }
             count++;
             lastBuoyId = p.id;
-            var recvMs = now + idx;
-
-            var dupInbox = inbox.some(function (m) { return m.body === p.raw && Math.abs((m.receivedAt || 0) - recvMs) < 10000; });
             if (!dupInbox) {
                 inbox.unshift({
                     id: 'in-' + recvMs + '-' + idx,
@@ -1539,7 +1538,7 @@
             try { window.dispatchEvent(new CustomEvent('rayka-web-sms', { detail: { count: count, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded } })); } catch (e) {}
         }
 
-        return { ok: count > 0, count: count, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
+        return { ok: count > 0, count: count, dup: dupSkipped, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
     }
 
     function applyImportedNow(lastTelRow, stateUpdates) {
@@ -1573,7 +1572,8 @@
             askRun: 'اجرای شورت‌کات «{name}» برای خواندن پیامک‌های بویه‌ها؟',
             launching: 'در حال اجرای شورت‌کات «{name}»…',
             fileOk: '{n} پیامک از فایل خوانده و روی داشبورد ثبت شد',
-            fileBad: 'در فایل انتخاب‌شده پیامک معتبر سایرا (RAYKA:...) پیدا نشد'
+            fileBad: 'در فایل انتخاب‌شده پیامک معتبر سایرا (RAYKA:...) پیدا نشد',
+            allDup: 'پیامک جدیدی نبود؛ همهٔ این پیامک‌ها قبلاً ثبت شده‌اند'
         },
         en: {
             ok: 'Buoy SMS imported & applied ({n} message(s))',
@@ -1582,7 +1582,8 @@
             askRun: 'Run Shortcut "{name}" to read buoy SMS?',
             launching: 'Running Shortcut "{name}"…',
             fileOk: 'Imported {n} SMS message(s) from file',
-            fileBad: 'No valid SAYRA SMS (RAYKA:...) found in the selected file'
+            fileBad: 'No valid SAYRA SMS (RAYKA:...) found in the selected file',
+            allDup: 'No new SMS — all of them were already imported'
         },
         ar: {
             ok: 'تمت قراءة رسالة العوامة وتطبيقها ({n})',
@@ -1591,42 +1592,169 @@
             askRun: 'تشغيل اختصار «{name}» لقراءة رسائل العوامات؟',
             launching: 'جارٍ تشغيل الاختصار «{name}»…',
             fileOk: 'تمت قراءة {n} رسالة من الملف وتطبيقها',
-            fileBad: 'لا توجد رسالة سايرا صالحة في الملف المحدد'
+            fileBad: 'لا توجد رسالة سايرا صالحة في الملف المحدد',
+            allDup: 'لا توجد رسائل جديدة — كلها مسجلة سابقاً'
         }
     };
     function rtx(k) { return (READ_TX[lang()] || READ_TX.fa)[k]; }
 
-    function readViaShortcut(skipAsk) {
-        var name = getReadShortcutName();
-        var go = function () {
-            toast(rtx('launching').replace('{name}', name), 'ok');
-            try { location.href = buildReadShortcutHref(name); } catch (e) {}
-        };
-        if (skipAsk || typeof sxAsk !== 'function') { go(); return; }
-        sxAsk(rtx('askRun').replace('{name}', name), go);
+    // ====================================================================================
+    //  ثبت پیامک بویه داخل همین اپ نصب‌شده (بدون باز شدن Safari)
+    //   • با اینترنت: شورت‌کات خودش پیامک را مستقیم به سرور می‌فرستد (Get Contents of URL) و اپ لازم نیست کاری کند.
+    //   • بدون اینترنت: شورت‌کات پیامک را در فایل inbox.txt و کلیپ‌بورد می‌گذارد؛ اینجا با یک لمس ثبت می‌شود.
+    // ====================================================================================
+    var NT = {
+        fa: {
+            clipNo: 'در کلیپ‌بورد پیامک بویه (RAYKA:) نبود؛ متن پیامک را اینجا پیست کنید.',
+            clipDenied: 'اجازهٔ کلیپ‌بورد داده نشد؛ متن پیامک را اینجا پیست کنید.',
+            pasteT: 'ثبت پیامک بویه', pasteGo: 'ثبت پیامک', close: 'بستن', pastePh: 'متن پیامک (RAYKA:...) را اینجا پیست کنید',
+            noticeT: 'این صفحه در Safari باز شد، نه در اپ سایرا',
+            noticeD: 'شورت‌کات قدیمی «Open URL» را اجرا کرده است. پیامک فقط در حافظهٔ Safari ثبت شد و داخل اپ نصب‌شده دیده نمی‌شود. همین حالا «کپی پیامک» را بزنید، اپ سایرا را باز کنید و «ثبت پیامک از کلیپ‌بورد» را بزنید. برای اینکه دیگر Safari باز نشود، شورت‌کات را با راهنمای جدید بسازید.',
+            noticeCopy: 'کپی پیامک', copied: 'پیامک کپی شد؛ اپ سایرا را باز کنید و «ثبت پیامک از کلیپ‌بورد» را بزنید.', noticeGuide: 'راهنمای شورت‌کات جدید',
+            recT: 'ساخت شورت‌کات SAYRA-SMS (یک‌بار)',
+            recD: 'این شورت‌کات پیامک بویه را بدون باز شدن Safari ذخیره می‌کند و (با اینترنت) مستقیم به سرور می‌فرستد.',
+            recSteps: [
+                'در اپ Shortcuts دکمهٔ + را بزنید و نام شورت‌کات را SAYRA-SMS بگذارید.',
+                'اکشن «Get Text from Input» را اضافه کنید (ورودی: Shortcut Input).',
+                'اکشن «Append to File» را اضافه کنید: متن مرحلهٔ ۲ را به فایل SAYRA/inbox.txt اضافه کند و Make New Line روشن باشد.',
+                'اکشن «Copy to Clipboard» را با همان متن اضافه کنید.',
+                'آخر از همه اکشن «Get Contents of URL»: آدرس = آدرس سرور (دکمهٔ کپی)، Method = POST، در Headers مقدار X-Relay-Key = کلید واسط شما و Content-Type = application/json، و در Request Body (JSON) یک فیلد متنی با نام sms برابر متن مرحلهٔ ۲.',
+                'بدون اینترنت مرحلهٔ ۵ خطا می‌دهد؛ مشکلی نیست، چون پیامک قبلاً در فایل و کلیپ‌بورد ذخیره شده است.'
+            ],
+            copyUrl: 'کپی آدرس سرور', copyHdr: 'کپی نام هدر (X-Relay-Key)', copyKey: 'کپی کلید واسط من', openSc: 'باز کردن Shortcuts',
+            urlCopied: 'آدرس سرور کپی شد', hdrCopied: 'نام هدر کپی شد', keyCopied: 'کلید کپی شد', noKey: 'کلید در دسترس نیست (آنلاین و با حساب میزبان وارد شوید)',
+            secure: 'کلید واسط محرمانه است. اگر شورت‌کات را با iCloud به دیگران می‌دهید، کلید را داخلش نگذارید؛ در تنظیمات شورت‌کات برای آن یک Import Question بسازید.'
+        },
+        en: {
+            clipNo: 'No buoy SMS (RAYKA:) on the clipboard; paste the SMS text here.',
+            clipDenied: 'Clipboard access was denied; paste the SMS text here.',
+            pasteT: 'Import buoy SMS', pasteGo: 'Import SMS', close: 'Close', pastePh: 'Paste the SMS text (RAYKA:...) here',
+            noticeT: 'This page opened in Safari, not in the SAYRA app',
+            noticeD: 'The old Shortcut runs “Open URL”. The SMS was saved only in Safari’s storage and is not visible inside the installed app. Tap “Copy SMS” now, open the SAYRA app and tap “Import SMS from clipboard”. To stop Safari from opening, rebuild the Shortcut with the new guide.',
+            noticeCopy: 'Copy SMS', copied: 'SMS copied; open the SAYRA app and tap “Import SMS from clipboard”.', noticeGuide: 'New Shortcut guide',
+            recT: 'Build the SAYRA-SMS Shortcut (one time)',
+            recD: 'This Shortcut stores the buoy SMS without opening Safari and (when online) sends it straight to the server.',
+            recSteps: [
+                'In Shortcuts tap + and name the shortcut SAYRA-SMS.',
+                'Add “Get Text from Input” (input: Shortcut Input).',
+                'Add “Append to File”: append the text from step 2 to SAYRA/inbox.txt with Make New Line on.',
+                'Add “Copy to Clipboard” with the same text.',
+                'Last, add “Get Contents of URL”: URL = server address (copy button), Method = POST, Headers: X-Relay-Key = your relay key and Content-Type = application/json, Request Body (JSON) with a text field named sms set to the text from step 2.',
+                'Offline, step 5 fails — that is fine, the SMS was already saved to the file and clipboard.'
+            ],
+            copyUrl: 'Copy server address', copyHdr: 'Copy header name (X-Relay-Key)', copyKey: 'Copy my relay key', openSc: 'Open Shortcuts',
+            urlCopied: 'Server address copied', hdrCopied: 'Header name copied', keyCopied: 'Key copied', noKey: 'Key unavailable (sign in online with the host account)',
+            secure: 'The relay key is secret. If you share the Shortcut via iCloud, do not leave the key inside it; add an Import Question for it in the shortcut settings.'
+        },
+        ar: {
+            clipNo: 'لا توجد رسالة عوامة (RAYKA:) في الحافظة؛ الصق نص الرسالة هنا.',
+            clipDenied: 'تم رفض إذن الحافظة؛ الصق نص الرسالة هنا.',
+            pasteT: 'استيراد رسالة العوامة', pasteGo: 'استيراد', close: 'إغلاق', pastePh: 'الصق نص الرسالة (RAYKA:...) هنا',
+            noticeT: 'فُتحت هذه الصفحة في Safari وليس في تطبيق سايرا',
+            noticeD: 'الاختصار القديم ينفذ «Open URL». حُفظت الرسالة في ذاكرة Safari فقط ولا تظهر داخل التطبيق المثبّت. اضغط «نسخ الرسالة» الآن ثم افتح تطبيق سايرا واضغط «استيراد الرسالة من الحافظة». ولمنع فتح Safari أعد بناء الاختصار بالدليل الجديد.',
+            noticeCopy: 'نسخ الرسالة', copied: 'تم نسخ الرسالة؛ افتح تطبيق سايرا واضغط «استيراد الرسالة من الحافظة».', noticeGuide: 'دليل الاختصار الجديد',
+            recT: 'إنشاء اختصار SAYRA-SMS (مرة واحدة)',
+            recD: 'يحفظ هذا الاختصار رسالة العوامة دون فتح Safari ويرسلها مباشرة إلى الخادم عند توفر الإنترنت.',
+            recSteps: [
+                'في تطبيق Shortcuts اضغط + وسمِّ الاختصار SAYRA-SMS.',
+                'أضف الإجراء «Get Text from Input» (المدخل: Shortcut Input).',
+                'أضف «Append to File»: أضف نص الخطوة 2 إلى الملف SAYRA/inbox.txt مع تفعيل Make New Line.',
+                'أضف «Copy to Clipboard» بالنص نفسه.',
+                'أخيراً أضف «Get Contents of URL»: العنوان = عنوان الخادم (زر النسخ)، Method = POST، في Headers: X-Relay-Key = مفتاحك وContent-Type = application/json، وفي Request Body (JSON) حقل نصي باسم sms يساوي نص الخطوة 2.',
+                'بدون إنترنت تفشل الخطوة 5؛ لا مشكلة لأن الرسالة حُفظت مسبقاً في الملف والحافظة.'
+            ],
+            copyUrl: 'نسخ عنوان الخادم', copyHdr: 'نسخ اسم الترويسة (X-Relay-Key)', copyKey: 'نسخ مفتاحي', openSc: 'فتح Shortcuts',
+            urlCopied: 'تم نسخ عنوان الخادم', hdrCopied: 'تم نسخ اسم الترويسة', keyCopied: 'تم نسخ المفتاح', noKey: 'المفتاح غير متاح (سجّل الدخول متصلاً بحساب المضيف)',
+            secure: 'مفتاح الوسيط سري. إن شاركت الاختصار عبر iCloud فلا تترك المفتاح داخله؛ أضف له Import Question في إعدادات الاختصار.'
+        }
+    };
+    function nt(k) { return (NT[lang()] || NT.fa)[k]; }
+    function isStandalone() {
+        try { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
+        catch (e) { return false; }
+    }
+    function closeSheet(id) { var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e); }
+    function openSheet(id, html) {
+        closeSheet(id);
+        var ov = document.createElement('div');
+        ov.id = id;
+        ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:10095;display:flex;align-items:flex-end;justify-content:center;background:rgba(2,6,23,.58);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)';
+        var box = document.createElement('div');
+        box.setAttribute('dir', lang() === 'en' ? 'ltr' : 'rtl');
+        box.style.cssText = 'width:min(100%,480px);max-height:90vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bs-body-bg,#0f172a);color:var(--bs-body-color,#e5e7eb);border:1px solid rgba(148,163,184,.35)';
+        box.innerHTML = html;
+        ov.appendChild(box);
+        ov.addEventListener('click', function (e) { if (e.target === ov) closeSheet(id); });
+        document.body.appendChild(ov);
+        return box;
     }
 
+    function handleImportText(txt, sender) {
+        var r = importSms(txt, sender);
+        if (r.ok) {
+            toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('ok').replace('{n}', r.count)), 'ok');
+            try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
+        } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
+        else { toast(rtx('bad'), 'err'); }
+        return r;
+    }
+
+    function openPasteSheet(prefill, note) {
+        var box = openSheet('sx-paste-ov',
+            '<h6 class="fw-bold mb-2"><i class="fa-solid fa-paste text-info me-2"></i>' + esc(nt('pasteT')) + '</h6>' +
+            (note ? '<p class="small text-muted mb-2">' + esc(note) + '</p>' : '') +
+            '<textarea id="sx-paste-ta" class="form-control form-control-sm mb-2" dir="ltr" rows="4" placeholder="' + esc(nt('pastePh')) + '"></textarea>' +
+            '<div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="sx-paste-go">' + esc(nt('pasteGo')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-link text-muted" id="sx-paste-x">' + esc(nt('close')) + '</button></div>');
+        var ta = box.querySelector('#sx-paste-ta'); ta.value = prefill || '';
+        box.querySelector('#sx-paste-x').onclick = function () { closeSheet('sx-paste-ov'); };
+        box.querySelector('#sx-paste-go').onclick = function () {
+            var r = handleImportText(ta.value, 'Manual');
+            if (r.ok || r.dup) closeSheet('sx-paste-ov');
+        };
+    }
+
+    // دکمهٔ اصلی داخل اپ: پیامک ذخیره‌شده توسط شورت‌کات را از کلیپ‌بورد می‌خواند (iOS یک‌بار «Paste» را می‌پرسد)
+    function readFromClipboard() {
+        try {
+            if (navigator.clipboard && navigator.clipboard.readText) {
+                navigator.clipboard.readText().then(function (t) {
+                    if (t && /RA[IY]KA:/i.test(t)) handleImportText(t, 'Clipboard');
+                    else openPasteSheet('', nt('clipNo'));
+                }).catch(function () { openPasteSheet('', nt('clipDenied')); });
+                return;
+            }
+        } catch (e) {}
+        openPasteSheet('', nt('clipDenied'));
+    }
+    function readViaShortcut() { readFromClipboard(); }
+
+    // خواندن فایل inbox.txt (یا هر فایل متنی) که شورت‌کات ساخته؛ چند فایل هم پشتیبانی می‌شود. پیامک‌های تکراری نادیده گرفته می‌شوند.
     function importFromFile() {
         var inp = document.createElement('input');
         inp.type = 'file';
-        inp.accept = '.txt,text/plain';
+        inp.multiple = true;
+        inp.accept = '.txt,.log,.csv,text/plain';
         inp.style.display = 'none';
         inp.onchange = function () {
-            var file = inp.files && inp.files[0];
-            if (!file) { inp.remove(); return; }
-            var fr = new FileReader();
-            fr.onload = function () {
-                var r = importSms(String(fr.result || ''), 'SMS File');
+            var files = [].slice.call(inp.files || []);
+            if (!files.length) { inp.remove(); return; }
+            var out = [], left = files.length;
+            var finish = function () {
+                var r = importSms(out.join('\n'), 'SMS File');
                 if (r.ok) {
                     toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('fileOk').replace('{n}', r.count)), 'ok');
                     try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-                } else {
-                    toast(rtx('fileBad'), 'err');
-                }
+                } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
+                else { toast(rtx('fileBad'), 'err'); }
                 inp.remove();
             };
-            fr.onerror = function () { toast(rtx('fileBad'), 'err'); inp.remove(); };
-            fr.readAsText(file, 'utf-8');
+            files.forEach(function (f, i) {
+                var fr = new FileReader();
+                fr.onload = function () { out[i] = String(fr.result || ''); if (--left === 0) finish(); };
+                fr.onerror = function () { out[i] = ''; if (--left === 0) finish(); };
+                fr.readAsText(f, 'utf-8');
+            });
         };
         document.body.appendChild(inp);
         inp.click();
@@ -1663,6 +1791,19 @@
         return { raw: raw, from: from };
     }
 
+    // شورت‌کاتِ قدیمی (Open URL) صفحه را در Safari باز می‌کند، نه در اپ نصب‌شده. حافظهٔ Safari جداست؛ پس به کاربر راه نجات می‌دهیم.
+    function showSafariNotice(raw) {
+        var box = openSheet('sx-safari-ov',
+            '<h6 class="fw-bold mb-2"><i class="fa-brands fa-safari text-warning me-2"></i>' + esc(nt('noticeT')) + '</h6>' +
+            '<p class="small mb-3" style="line-height:1.7">' + esc(nt('noticeD')) + '</p>' +
+            '<div class="d-grid gap-2"><button type="button" class="btn btn-primary" id="sx-sf-copy"><i class="fa-regular fa-copy me-2"></i>' + esc(nt('noticeCopy')) + '</button>' +
+            '<button type="button" class="btn btn-outline-info btn-sm" id="sx-sf-guide">' + esc(nt('noticeGuide')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-link text-muted" id="sx-sf-x">' + esc(nt('close')) + '</button></div>');
+        box.querySelector('#sx-sf-copy').onclick = function () { copyTextSafe(raw); toast(nt('copied'), 'ok'); };
+        box.querySelector('#sx-sf-guide').onclick = function () { closeSheet('sx-safari-ov'); openShortcutRecipe(); };
+        box.querySelector('#sx-sf-x').onclick = function () { closeSheet('sx-safari-ov'); };
+    }
+
     function checkIncomingUrlSms() {
         try {
             var q = extractUrlSmsParams();
@@ -1674,16 +1815,54 @@
                 var qs = p.toString();
                 history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
             } catch (e) {}
-            if (r.ok) {
-                setTimeout(function () {
+            if (isIOS() && !isStandalone()) { setTimeout(function () { showSafariNotice(q.raw); }, 700); return; }
+            setTimeout(function () {
+                if (r.ok) {
                     toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('ok').replace('{n}', r.count)), 'ok');
                     try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-                }, 900);
-            } else {
-                setTimeout(function () { toast(rtx('bad'), 'err'); }, 900);
-            }
+                } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
+                else { toast(rtx('bad'), 'err'); }
+            }, 900);
         } catch (e) {}
     }
+
+    // راهنمای ساخت شورت‌کات با دکمه‌های کپی (آدرس سرور، نام هدر، کلید واسط)
+    function ingestUrl() {
+        var base = 'https://gyjynftzwdcfjjgyuetr.supabase.co';
+        try { if (typeof SUPABASE_URL === 'string' && SUPABASE_URL) base = SUPABASE_URL; } catch (e) {}
+        return base.replace(/\/+$/, '') + '/functions/v1/ingest-buoy-sms';
+    }
+    function openShortcutRecipe() {
+        var key = '';
+        try { if (typeof relayKeyValue === 'string' && relayKeyValue) key = relayKeyValue; } catch (e) {}
+        var box = openSheet('sx-recipe-ov',
+            '<h6 class="fw-bold mb-1"><i class="fa-solid fa-wand-magic-sparkles text-info me-2"></i>' + esc(nt('recT')) + '</h6>' +
+            '<p class="small text-muted mb-2">' + esc(nt('recD')) + '</p>' +
+            '<ol class="small" style="padding-inline-start:1.2rem;line-height:1.75">' + nt('recSteps').map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+            '<div class="small p-2 rounded mb-2" dir="ltr" style="background:rgba(148,163,184,.14);word-break:break-all;font-family:monospace">' + esc(ingestUrl()) + '</div>' +
+            '<div class="d-grid gap-2">' +
+            '<button type="button" class="btn btn-outline-info btn-sm" id="sx-rc-url"><i class="fa-regular fa-copy me-1"></i>' + esc(nt('copyUrl')) + '</button>' +
+            '<button type="button" class="btn btn-outline-info btn-sm" id="sx-rc-hdr"><i class="fa-regular fa-copy me-1"></i>' + esc(nt('copyHdr')) + '</button>' +
+            '<button type="button" class="btn btn-outline-warning btn-sm" id="sx-rc-key"><i class="fa-solid fa-key me-1"></i>' + esc(nt('copyKey')) + '</button>' +
+            '<button type="button" class="btn btn-primary" id="sx-rc-open"><i class="fa-solid fa-up-right-from-square me-1"></i>' + esc(nt('openSc')) + '</button>' +
+            '<button type="button" class="btn btn-sm btn-link text-muted" id="sx-rc-x">' + esc(nt('close')) + '</button></div>' +
+            '<p class="small text-warning mt-2 mb-0" style="line-height:1.6">' + esc(nt('secure')) + '</p>');
+        // کلید را از قبل می‌گیریم تا دکمهٔ کپی هنگام لمس همزمان (بدون await) کپی کند؛ iOS کپی بعد از await را رد می‌کند
+        if (!key) {
+            try {
+                if (typeof sb !== 'undefined' && sb && sb.rpc && navigator.onLine !== false) {
+                    Promise.resolve(sb.rpc('get_my_relay_key')).then(function (r) { if (r && !r.error && typeof r.data === 'string') key = r.data; }).catch(function () {});
+                }
+            } catch (e) {}
+        }
+        box.querySelector('#sx-rc-url').onclick = function () { copyTextSafe(ingestUrl()); toast(nt('urlCopied'), 'ok'); };
+        box.querySelector('#sx-rc-hdr').onclick = function () { copyTextSafe('X-Relay-Key'); toast(nt('hdrCopied'), 'ok'); };
+        box.querySelector('#sx-rc-key').onclick = function () { if (key) { copyTextSafe(key); toast(nt('keyCopied'), 'ok'); } else toast(nt('noKey'), 'err'); };
+        box.querySelector('#sx-rc-open').onclick = function () { try { location.href = 'shortcuts://create-shortcut'; } catch (e) {} };
+        box.querySelector('#sx-rc-x').onclick = function () { closeSheet('sx-recipe-ov'); };
+    }
+
+
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', checkIncomingUrlSms);
     else setTimeout(checkIncomingUrlSms, 150);
     window.addEventListener('pageshow', checkIncomingUrlSms);
@@ -1693,6 +1872,8 @@
         parseSms: parseSms,
         importSms: importSms,
         readViaShortcut: readViaShortcut,
+        readFromClipboard: readFromClipboard,
+        openShortcutRecipe: openShortcutRecipe,
         importFromFile: importFromFile,
         openShortcutInstaller: openShortcutInstaller,
         openSetupWizard: function () { openIosSetupWizard(true); },
@@ -2150,19 +2331,21 @@ window.RAYKA_CFG = Object.assign({
             });
         }
     } catch (e) {}
-    if (window.__RAYKA_WEB) {   // نسخهٔ وب (آیفون/ویندوز/مک): خواندن پیامک بویه با دکمهٔ شورت‌کات (بدون کپی)
-        BN.fa.sms = '<b>حالت آفلاین (پیامک):</b> فرمان‌ها با Messages ارسال و پیامک بویه مستقیم از طریق شورت‌کات آیفون خوانده می‌شود. ' +
-            '<div class="d-flex flex-wrap gap-2 mt-2">' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="window.__raykaWebSms&&window.__raykaWebSms.readViaShortcut()"><i class="fa-solid fa-bolt me-1"></i>خواندن پیامک بویه</button>' +
-            '<button type="button" class="btn btn-sm btn-outline-success" onclick="window.__raykaWebSms&&window.__raykaWebSms.importFromFile()"><i class="fa-solid fa-file-lines me-1"></i>خواندن فایل پیامک</button><button type="button" class="btn btn-sm btn-outline-info" onclick="showSection(\'relay-settings\')"><i class="fa-solid fa-comment-sms me-1"></i>راهنمای شورت‌کات</button></div>';
-        BN.en.sms = '<b>Offline mode (SMS):</b> commands open in Messages and buoy SMS is read directly via iPhone Shortcut (no copying). ' +
-            '<div class="d-flex flex-wrap gap-2 mt-2">' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="window.__raykaWebSms&&window.__raykaWebSms.readViaShortcut()"><i class="fa-solid fa-bolt me-1"></i>Read buoy SMS</button>' +
-            '<button type="button" class="btn btn-sm btn-outline-info" onclick="showSection(\'relay-settings\')"><i class="fa-solid fa-comment-sms me-1"></i>Shortcut setup & history</button></div>';
-        BN.ar.sms = '<b>وضع عدم الاتصال (SMS):</b> تُرسل الأوامر عبر الرسائل وتُقرأ رسائل العوامة مباشرة عبر Shortcut آيفون (بدون نسخ). ' +
-            '<div class="d-flex flex-wrap gap-2 mt-2">' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="window.__raykaWebSms&&window.__raykaWebSms.readViaShortcut()"><i class="fa-solid fa-bolt me-1"></i>قراءة رسالة العوامة</button>' +
-            '<button type="button" class="btn btn-sm btn-outline-info" onclick="showSection(\'relay-settings\')"><i class="fa-solid fa-comment-sms me-1"></i>إعداد الاختصار والسجل</button></div>';
+    if (window.__RAYKA_WEB) {   // نسخهٔ وب (آیفون/ویندوز/مک): فرمان با Messages؛ پیامک بویه با یک لمس از کلیپ‌بورد/فایل شورت‌کات ثبت می‌شود
+        var __bnBtn = function (cls, icon, js, txt) { return '<button type="button" class="btn btn-sm ' + cls + '" onclick="' + js + '"><i class="fa-solid ' + icon + ' me-1"></i>' + txt + '</button>'; };
+        var __bnW = 'window.__raykaWebSms&&window.__raykaWebSms.';
+        BN.fa.sms = '<b>حالت آفلاین (پیامک):</b> فرمان‌ها با Messages ارسال می‌شود. پیامک بویه را (که شورت‌کات ذخیره کرده) با یک لمس در همین اپ ثبت کنید. ' +
+            '<div class="d-flex flex-wrap gap-2 mt-2">' + __bnBtn('btn-primary', 'fa-paste', __bnW + 'readViaShortcut()', 'ثبت پیامک از کلیپ‌بورد') +
+            __bnBtn('btn-outline-success', 'fa-file-lines', __bnW + 'importFromFile()', 'خواندن فایل پیامک') +
+            __bnBtn('btn-outline-info', 'fa-comment-sms', "showSection(\'relay-settings\')", 'راهنمای شورت‌کات') + '</div>';
+        BN.en.sms = '<b>Offline mode (SMS):</b> commands open in Messages. Import the buoy SMS your Shortcut saved with one tap, inside this app. ' +
+            '<div class="d-flex flex-wrap gap-2 mt-2">' + __bnBtn('btn-primary', 'fa-paste', __bnW + 'readViaShortcut()', 'Import SMS from clipboard') +
+            __bnBtn('btn-outline-success', 'fa-file-lines', __bnW + 'importFromFile()', 'Read SMS file') +
+            __bnBtn('btn-outline-info', 'fa-comment-sms', "showSection(\'relay-settings\')", 'Shortcut guide') + '</div>';
+        BN.ar.sms = '<b>وضع عدم الاتصال (SMS):</b> تُرسل الأوامر عبر Messages. استورد رسالة العوامة التي حفظها الاختصار بلمسة واحدة داخل هذا التطبيق. ' +
+            '<div class="d-flex flex-wrap gap-2 mt-2">' + __bnBtn('btn-primary', 'fa-paste', __bnW + 'readViaShortcut()', 'استيراد الرسالة من الحافظة') +
+            __bnBtn('btn-outline-success', 'fa-file-lines', __bnW + 'importFromFile()', 'قراءة ملف الرسائل') +
+            __bnBtn('btn-outline-info', 'fa-comment-sms', "showSection(\'relay-settings\')", 'دليل الاختصار') + '</div>';
     }
     function fixTexts() {
         var t = BN[lang()] || BN.fa, m = window.__connMode;
@@ -4913,11 +5096,11 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             tab2: 'تاریخچهٔ پیامک‌ها',
             scAutoT: 'ساخت / نصب خودکار شورت‌کات در آیفون',
             scAutoD: 'با یک شورت‌کات، آیفون پیامک همهٔ بویه‌ها (۱ تا ۱۰۰+ بویه با سیم‌کارت‌های مختلف) را هم در حالت آفلاین و هم آنلاین تشخیص می‌دهد و مستقیم وارد داشبورد می‌کند.',
-            installBtn: 'نصب خودکار شورت‌کات SAYRA-SMS (تک‌لمسی)',
+            installBtn: 'ساخت / نصب شورت‌کات SAYRA-SMS',
             animBtn: 'فیلم واقعی تنظیم آیفون',
             kwBtn: 'کپی RAYKA: و باز کردن Shortcuts',
-            readBtn: 'خواندن پیامک بویه‌ها (اجرای شورت‌کات)',
-            fileBtn: 'خواندن مستقیم فایل SAYRA_SMS.txt',
+            readBtn: 'ثبت پیامک از کلیپ‌بورد',
+            fileBtn: 'خواندن فایل پیامک (inbox.txt)',
             icloudLbl: 'لینک iCloud شورت‌کات آماده (اختیاری — برای نصب تک‌لمسی خودکار):',
             icloudPh: 'https://www.icloud.com/shortcuts/...',
             icloudSaved: 'لینک iCloud شورت‌کات ذخیره شد؛ از این به بعد با یک لمس مستقیم نصب می‌شود.',
@@ -4927,9 +5110,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             m1T: 'راه‌اندازی یک‌باره برای ۱ تا ۱۰۰+ بویه (آنلاین و آفلاین)',
             m1S1: 'در اپ Shortcuts ← بخش Automation ← علامت + ← دکمهٔ Automation ← بخش Communication ← گزینهٔ Message.',
             m1S2: 'روی Sender آبیِ سمت چپ (قبل از is) بزنید و به Message تغییر دهید، مقابل contains عبارت RAYKA: را وارد کنید، فلش where را باز کنید تا Automation سبز و Confirm Before Run خاموش باشد.',
-            m1S3: 'ابتدا با دکمهٔ آبی بالا SAYRA-SMS را نصب کنید؛ سپس در Search پایین اتوماسیون Run Shortcut را اضافه کنید، SAYRA-SMS را انتخاب کنید، فلش کنارش را باز کنید و Input را روی Message بگذارید و فلش < بالا چپ را بزنید.',
-            m1Note: 'پس از این تنظیم یک‌باره، هر پیامک از هر بویه (تله‌متری یا تغییر کلید توسط کاربر دیگر) بلافاصله روی همان بویه در داشبورد اعمال می‌شود.',
-            scCopy: 'کپی آدرس گیرندهٔ سایرا',
+            m1S3: 'شورت‌کات SAYRA-SMS را با دکمهٔ آبی بالا بسازید (راهنمای کپی‌دار داخل همان دکمه است). سپس در Search پایین اتوماسیون Run Shortcut را اضافه کنید، SAYRA-SMS را انتخاب کنید، فلش کنارش را باز کنید و Input را روی Message بگذارید و فلش < بالا چپ را بزنید.',
+            m1Note: 'بعد از این تنظیم یک‌باره: با اینترنت، هر پیامک بویه خودکار و بدون باز شدن Safari به سرور می‌رود و در داشبورد می‌آید. بدون اینترنت، پیامک در فایل inbox.txt و کلیپ‌بورد ذخیره می‌شود و با یک لمس در همین اپ ثبت می‌شود.',
+            scCopy: 'کپی آدرس سرور (برای Get Contents of URL)',
             scCopied: 'آدرس کپی شد',
             resend: 'باز کردن در Messages',
             acked: 'تأیید شد',
@@ -4945,11 +5128,11 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             tab2: 'SMS History',
             scAutoT: 'Install / Create iPhone Shortcut',
             scAutoD: 'One universal Shortcut handles SMS from 1 to 100+ buoys (each with its own SIM) in both Offline and Online modes and routes each message to the right buoy.',
-            installBtn: 'Install SAYRA-SMS Shortcut (1-Tap)',
+            installBtn: 'Create / install SAYRA-SMS Shortcut',
             animBtn: 'Real iPhone guide',
             kwBtn: 'Copy RAYKA: & Shortcuts',
-            readBtn: 'Read buoy SMS (Run Shortcut)',
-            fileBtn: 'Read SAYRA_SMS.txt file directly',
+            readBtn: 'Import SMS from clipboard',
+            fileBtn: 'Read SMS file (inbox.txt)',
             icloudLbl: 'iCloud Shortcut link (optional — enables 1-tap automatic install):',
             icloudPh: 'https://www.icloud.com/shortcuts/...',
             icloudSaved: 'iCloud Shortcut link saved — 1-tap install is now active.',
@@ -4959,9 +5142,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             m1T: 'One-time setup for 1 to 100+ buoys (Offline & Online)',
             m1S1: 'Open Shortcuts -> Automation -> + -> Automation -> Communication -> Message.',
             m1S2: 'Tap blue Sender on the left (before "is") -> change to Message -> enter RAYKA: after "contains" -> expand "where" -> keep Automation ON and Confirm Before Run OFF.',
-            m1S3: 'First install SAYRA-SMS with the blue button above; then search Run Shortcut, select SAYRA-SMS, expand its arrow, set Input to Message, and tap < top-left to save.',
-            m1Note: 'Every incoming buoy SMS (telemetry or switch change by another user) immediately updates that exact buoy on your dashboard.',
-            scCopy: 'Copy SAYRA receiver URL',
+            m1S3: 'Create the SAYRA-SMS Shortcut with the blue button above (a copy-ready guide opens). Then search Run Shortcut in the automation, select SAYRA-SMS, expand its arrow, set Input to Message and tap < top-left.',
+            m1Note: 'After this one-time setup: online, every buoy SMS goes to the server automatically (Safari never opens) and appears on the dashboard. Offline, it is saved to inbox.txt and the clipboard and imported with one tap inside this app.',
+            scCopy: 'Copy server address (for Get Contents of URL)',
             scCopied: 'URL copied',
             resend: 'Open in Messages',
             acked: 'Confirmed',
@@ -4977,11 +5160,11 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             tab2: 'سجل الرسائل',
             scAutoT: 'إنشاء / تثبيت اختصار آيفون',
             scAutoD: 'اختصار واحد يدعم من ١ إلى ١٠٠+ عوامة بشرائح مختلفة في الوضعين المتصل وغير المتصل ويحدّث كل عوامة تلقائياً.',
-            installBtn: 'تثبيت اختصار SAYRA-SMS تلقائياً (بلمسة واحدة)',
+            installBtn: 'إنشاء / تثبيت اختصار SAYRA-SMS',
             animBtn: 'شرح حقيقي لشاشة آيفون',
             kwBtn: 'نسخ RAYKA: وفتح Shortcuts',
-            readBtn: 'قراءة رسائل العوامات (تشغيل الاختصار)',
-            fileBtn: 'قراءة ملف SAYRA_SMS.txt مباشرة',
+            readBtn: 'استيراد الرسالة من الحافظة',
+            fileBtn: 'قراءة ملف الرسائل (inbox.txt)',
             icloudLbl: 'رابط iCloud للاختصار الجاهز (اختياري — للتثبيت بلمسة واحدة):',
             icloudPh: 'https://www.icloud.com/shortcuts/...',
             icloudSaved: 'تم حفظ رابط iCloud للاختصار.',
@@ -4991,9 +5174,9 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             m1T: 'إعداد لمرة واحدة لـ ١ إلى ١٠٠+ عوامة (متصل وغير متصل)',
             m1S1: 'افتح Shortcuts ← Automation ← + ← زر Automation ← Communication ← Message.',
             m1S2: 'اضغط Sender الزرقاء يسار is وغيّرها إلى Message، اكتب RAYKA: بعد contains، افتح سهم where وتأكد من تفعيل Automation وإطفاء Confirm Before Run.',
-            m1S3: 'ثبّت SAYRA-SMS بالزر الأزرق أعلاه، ثم ابحث عن Run Shortcut واختر SAYRA-SMS وافتح السهم واجعل Input على Message واضغط < للحفظ.',
-            m1Note: 'تُحدَّث كل عوامة فوراً عند وصول أي رسالة تله‌متري أو تأكيد تغيير مفتاح.',
-            scCopy: 'نسخ رابط سايرا',
+            m1S3: 'أنشئ اختصار SAYRA-SMS بالزر الأزرق أعلاه (يفتح دليل جاهز للنسخ). ثم ابحث عن Run Shortcut واختر SAYRA-SMS وافتح السهم واجعل Input على Message واضغط <.',
+            m1Note: 'بعد هذا الإعداد لمرة واحدة: مع الإنترنت تذهب كل رسالة تلقائياً إلى الخادم (دون فتح Safari). بدون إنترنت تُحفظ في inbox.txt والحافظة وتُستورد بلمسة واحدة داخل التطبيق.',
+            scCopy: 'نسخ عنوان الخادم (لـ Get Contents of URL)',
             scCopied: 'تم النسخ',
             resend: 'فتح في الرسائل',
             acked: 'تم التأكيد',
@@ -5012,7 +5195,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         var icloudUrl = ws ? ws.getShortcutInstallUrl() : '';
         var cmdBySeq = {};
         cmds.forEach(function (c) { if (c && c.seq) cmdBySeq[c.seq] = c; });
-        var baseUrl = (location.origin && location.origin !== 'null' ? location.origin + location.pathname : 'https://sayra-buoy.amirsh00.ir/') + '?sms_in=';
+        var baseUrl = supaUrl() + '/functions/v1/ingest-buoy-sms';
         var blockT = function (icon, txt) { return '<div class="sx-set-title"><span class="sx-set-ico"><i class="fa-solid ' + icon + ' text-info"></i></span><span>' + esc(txt) + '</span></div>'; };
 
         var tab1 =
