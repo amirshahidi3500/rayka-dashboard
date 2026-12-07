@@ -1556,9 +1556,11 @@
                     stateUpdates.forEach(function (u) { applyLivePatchToUi(u.id, u.patch, isOnline); });
                 }
                 if (window.__raykaOnSms) window.__raykaOnSms();
-                if (lastTelRow && isOnline && typeof window.applyTelemetryToBuoy === 'function') {
+                // پیامک تله‌متری باید در حالت آفلاین SMS هم روی کارت‌های داشبورد اعمال شود.
+                // فقط همگام‌سازی با سرور به حالت آنلاین و وجود اینترنت محدود می‌ماند.
+                if (lastTelRow && typeof window.applyTelemetryToBuoy === 'function') {
                     window.applyTelemetryToBuoy(lastTelRow, { alreadyOnServer: false });
-                    if (navigator.onLine && typeof window.syncPendingTelemetryToServer === 'function') {
+                    if (isOnline && navigator.onLine && typeof window.syncPendingTelemetryToServer === 'function') {
                         window.syncPendingTelemetryToServer();
                     }
                 }
