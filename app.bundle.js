@@ -711,6 +711,13 @@
     // ---- صف فرمان‌های آفلاین و نوتیفیکیشن شناور بالای صفحه (دقیقاً هم‌شکل #sxu-toasts)
     var batchQueue = { buoy: null, items: [] };
     var batchEl = null;
+    var bqMini = false;
+    var BQT = {
+        fa: { title: '{n} فرمان در صف', sub: 'فرمان بعدی را بزنید؛ در پایان «ارسال» را لمس کنید.', add: 'فرمان جدید' },
+        en: { title: '{n} commands queued', sub: 'Add more commands; tap “Send” when done.', add: 'New command' },
+        ar: { title: '{n} أوامر في القائمة', sub: 'أضف أوامر أخرى؛ ثم اضغط «إرسال» عند الانتهاء.', add: 'أمر جديد' }
+    };
+    function bqt(k) { return (BQT[lang()] || BQT.fa)[k]; }
 
     function ensureToastHost() {
         try { if (typeof window.__sxuEnsureHost === 'function') return window.__sxuEnsureHost(); } catch (e) {}
@@ -762,8 +769,8 @@
         var inner =
             '<div class="ti"><i class="fa-solid fa-layer-group"></i></div>' +
             '<div class="tb">' +
-              '<div class="tt">' + esc(cmdt('batchTitle').replace('{n}', String(n))) + '</div>' +
-              '<div class="tx">' + esc(cmdt('batchSub')) + '</div>' +
+              '<div class="tt">' + esc(bqt('title').replace('{n}', String(n))) + '</div>' +
+              '<div class="tx">' + esc(bqt('sub')) + '</div>' +
               '<div class="sx-bq-list">' + chipsHtml + '</div>' +
               '<div class="tbtns">' +
                 '<button type="button" class="tbn" id="sx-bq-send"><i class="fa-solid fa-paper-plane me-1"></i>' + esc(cmdt('batchSend')) + ' (' + n + ')</button>' +
@@ -776,7 +783,7 @@
         if (!batchEl || !batchEl.parentNode) {
             batchEl = document.createElement('div');
             batchEl.id = 'sx-wbatch-toast';
-            batchEl.className = 'sxu-t info sticky sx-batch-toast';
+            batchEl.className = 'sxu-t sticky sx-batch-toast sx-bq-theme' + (bqMini ? ' expanded' : '');
             batchEl.setAttribute('role', 'region');
             batchEl.innerHTML = inner;
             host.insertBefore(batchEl, host.firstChild);
@@ -807,52 +814,51 @@
         var bClose = batchEl.querySelector('#sx-bq-x');
         var bSend = batchEl.querySelector('#sx-bq-send');
         if (bCancel) bCancel.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false); };
-        if (bClose) bClose.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false); };
+        if (bClose) bClose.onclick = function (ev) { ev.stopPropagation(); bqMini = !bqMini; batchEl.classList.toggle('expanded', bqMini); };
+        batchEl.onclick = function () { bqMini = !bqMini; batchEl.classList.toggle('expanded', bqMini); };
         if (bSend) bSend.onclick = function (ev) {
             ev.stopPropagation();
             var bObj = batchQueue.buoy;
             var listCopy = batchQueue.items.slice();
-            clearBatchQueue(true);
+            bqMini = false; clearBatchQueue(true);
             if (bObj && listCopy.length) dispatchCommandItems(bObj, listCopy, true);
         };
     }
 
     // ---- پنجرهٔ اجازهٔ ۳ دکمه‌ای (تأیید فرمان | افزودن فرمان | لغو)
     var cmdModalEl = null;
+    // ---- پنجرهٔ تأیید فرمان (دو دکمه: تأیید | لغو). بعد از تأیید، فرمان به صف شناور اضافه می‌شود و Messages باز نمی‌شود.
+    var CFT = {
+        fa: { t: 'تأیید فرمان', d: 'این فرمان به صف ارسال اضافه شود؟', ok: 'تأیید', no: 'لغو' },
+        en: { t: 'Confirm command', d: 'Add this command to the send queue?', ok: 'Confirm', no: 'Cancel' },
+        ar: { t: 'تأكيد الأمر', d: 'هل تريد إضافة هذا الأمر إلى قائمة الإرسال؟', ok: 'تأكيد', no: 'إلغاء' }
+    };
+    var cmdModalEl = null;
     function promptOfflineCommandAsync(body, doneCb) {
         var spec = parseCommandSpec(body);
         if (spec.err) { doneCb(spec.err); return; }
-
+        // اگر خود صفحه همین الان از کاربر تأیید گرفته (پنجرهٔ «بله/خیر»)، دوباره نمی‌پرسیم
+        if (Date.now() - (window.__sxLastConfirm || 0) < 20000) {
+            addToBatchQueue(spec.buoy, spec.items);
+            doneCb([200, { ok: true, state: 'batched', count: batchQueue.items.length }]);
+            return;
+        }
         ensureSmsSheetCss();
+        var T = CFT[lang()] || CFT.fa;
         if (!cmdModalEl) {
             cmdModalEl = document.createElement('div');
             cmdModalEl.id = 'sx-wcmd-ov';
             cmdModalEl.innerHTML = '<div id="sx-wcmd-box" role="dialog" aria-modal="true"></div>';
             document.body.appendChild(cmdModalEl);
         }
-
-        var summary = spec.items.map(function (x) { return x.label; }).join(' · ');
-        var tokens = spec.items.map(function (x) { return x.parts.join(','); }).join(',');
-        var qCnt = (batchQueue.buoy && batchQueue.buoy.id === spec.buoy.id) ? batchQueue.items.length : 0;
-
-        var box = cmdModalEl.firstChild;
+        var box = cmdModalEl.querySelector('#sx-wcmd-box');
+        box.setAttribute('dir', lang() === 'en' ? 'ltr' : 'rtl');
         box.innerHTML =
-            '<div class="d-flex justify-content-between align-items-center mb-1">' +
-              '<h6 class="fw-bold mb-0"><i class="fa-solid fa-paper-plane text-info me-2"></i>' + esc(cmdt('askT')) + '</h6>' +
-              '<span class="badge bg-info text-dark" dir="ltr">' + esc(spec.buoy.id) + '</span>' +
-            '</div>' +
-            '<p class="small text-muted mb-0" style="line-height:1.6">' + esc(cmdt('askD')) + '</p>' +
-            '<div class="wcmd-preview">' +
-              '<b>' + esc(summary) + '</b>' +
-              '<code>' + esc(tokens) + '</code>' +
-            '</div>' +
-            (qCnt > 0 ? '<div class="small text-info text-center mb-2 fw-bold"><i class="fa-solid fa-layer-group me-1"></i>' + esc(cmdt('inQueueHint').replace('{n}', String(qCnt))) + '</div>' : '') +
-            '<div class="wcmd-btns">' +
-              '<button type="button" class="btn btn-success fw-bold" id="sx-wcmd-now"><i class="fa-solid fa-check me-1"></i>' + esc(cmdt('btnSendNow')) + '</button>' +
-              '<button type="button" class="btn btn-info fw-bold text-dark" id="sx-wcmd-add"><i class="fa-solid fa-plus me-1"></i>' + esc(cmdt('btnAdd')) + '</button>' +
-              '<button type="button" class="btn btn-outline-secondary btn-sm wcmd-cancel" id="sx-wcmd-cancel">' + esc(cmdt('btnCancel')) + '</button>' +
-            '</div>';
-
+            '<h6 class="fw-bold mb-2"><i class="fa-solid fa-circle-question text-info me-2"></i>' + esc(T.t) + '</h6>' +
+            '<div class="wcmd-preview"><b>' + esc(spec.items.map(function (it) { return it.label; }).join(' · ')) + '</b><code>' + esc(spec.buoy.id) + '</code></div>' +
+            '<p class="small text-muted mb-3" style="line-height:1.6">' + esc(T.d) + '</p>' +
+            '<div class="wcmd-btns"><button type="button" class="btn btn-success fw-bold" id="sx-wcmd-add"><i class="fa-solid fa-check me-1"></i>' + esc(T.ok) + '</button>' +
+            '<button type="button" class="btn btn-outline-secondary" id="sx-wcmd-cancel">' + esc(T.no) + '</button></div>';
         var finished = false;
         function finish(resp) {
             if (finished) return;
@@ -861,18 +867,12 @@
             setTimeout(function () { if (cmdModalEl) cmdModalEl.classList.remove('show'); }, 180);
             doneCb(resp);
         }
-
         cmdModalEl.onclick = function (e) { if (e.target === cmdModalEl) finish([200, { ok: true, state: 'cancelled' }]); };
         box.querySelector('#sx-wcmd-cancel').onclick = function () { finish([200, { ok: true, state: 'cancelled' }]); };
         box.querySelector('#sx-wcmd-add').onclick = function () {
             addToBatchQueue(spec.buoy, spec.items);
             finish([200, { ok: true, state: 'batched', count: batchQueue.items.length }]);
         };
-        box.querySelector('#sx-wcmd-now').onclick = function () {
-            var res = dispatchCommandItems(spec.buoy, spec.items, true);
-            finish(res);
-        };
-
         cmdModalEl.classList.add('show');
         requestAnimationFrame(function () { requestAnimationFrame(function () { cmdModalEl.classList.add('in'); }); });
     }
@@ -942,14 +942,17 @@
             '#sx-wcmd-box .wcmd-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
             '#sx-wcmd-box .wcmd-btns .wcmd-cancel{grid-column:1/-1}' +
             /* نوتیف شناور بالای صفحه (دقیقاً هم‌شکل #sxu-toasts) برای صف فرمان‌های گروهی */
-            '.sxu-t.sx-batch-toast{max-height:360px!important;height:auto!important;align-items:flex-start!important;padding:10px 4px 11px 4px!important}' +
-            '.sxu-t.sx-batch-toast.open{width:min(95vw,440px)!important;min-height:86px!important;max-height:360px!important;border-radius:22px!important}' +
+            '.sxu-t.sx-batch-toast{max-height:200px!important;height:auto!important;align-items:center!important;padding:4px 4px 6px 4px!important}' +
+            '.sxu-t.sx-batch-toast.open{width:min(94vw,430px)!important;min-height:80px!important;max-height:200px!important;border-radius:22px!important}' +
             '.sxu-t.sx-batch-toast .tb{padding:0 6px 0 10px!important}' +
-            '.sx-bq-list{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 7px;max-height:112px;overflow-y:auto}' +
+            '.sx-bq-list{display:none;flex-wrap:wrap;gap:5px;margin:6px 0 7px;max-height:112px;overflow-y:auto}' +
             '.sx-bq-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(15,23,42,.32);border:1px solid rgba(255,255,255,.32);font-size:.71rem;font-weight:700;color:#fff;line-height:1.45}' +
             '.sx-bq-chip button{border:0;background:transparent;color:rgba(255,255,255,.85);padding:0 2px;font-size:.78rem;line-height:1;cursor:pointer}' +
-            '.sxu-t.sx-batch-toast .tbtns{display:flex;gap:8px;margin-top:4px}' +
-            '.sxu-t.sx-batch-toast .tbn{padding:5px 16px!important;font-size:.76rem!important}';
+            '.sxu-t.sx-batch-toast .tbtns{display:flex;gap:6px;margin-top:3px}' +
+            '.sxu-t.sx-batch-toast .tbn{padding:3px 12px!important;font-size:.72rem!important;white-space:nowrap}' +
+            '.sxu-t.sx-bq-theme{--c:#14b8a6;--c2:#4338ca}' +
+            '.sxu-t.sx-bq-theme.expanded .sx-bq-list{display:flex}' +
+            '.sxu-t.sx-bq-theme .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
         document.head.appendChild(st);
     }
     var SMT = {
@@ -1616,10 +1619,12 @@
             recSteps: [
                 'در اپ Shortcuts دکمهٔ + را بزنید و نام شورت‌کات را SAYRA-SMS بگذارید.',
                 'اکشن «Get Text from Input» را اضافه کنید (ورودی: Shortcut Input).',
-                'اکشن «Append to File» را اضافه کنید: متن مرحلهٔ ۲ را به فایل SAYRA/inbox.txt اضافه کند و Make New Line روشن باشد.',
+                'اکشن «Append to File»: متن مرحلهٔ ۲ را به فایل SAYRA/inbox.txt اضافه کند (Make New Line روشن).',
                 'اکشن «Copy to Clipboard» را با همان متن اضافه کنید.',
-                'آخر از همه اکشن «Get Contents of URL»: آدرس = آدرس سرور (دکمهٔ کپی)، Method = POST، در Headers مقدار X-Relay-Key = کلید واسط شما و Content-Type = application/json، و در Request Body (JSON) یک فیلد متنی با نام sms برابر متن مرحلهٔ ۲.',
-                'بدون اینترنت مرحلهٔ ۵ خطا می‌دهد؛ مشکلی نیست، چون پیامک قبلاً در فایل و کلیپ‌بورد ذخیره شده است.'
+                'اکشن «Show Notification»: عنوان «سایرا»، متن «پیامک جدید بویه ذخیره شد؛ اپ سایرا را باز کنید». این همان اعلان خود آیفون است.',
+                'اکشن «Text» بگذارید و کلید واسط را در آن بنویسید. برای اشتراک با iCloud این متن را خالی بگذارید و در تنظیمات شورت‌کات (i ← Setup) برایش Import Question بسازید.',
+                'آخر از همه «Get Contents of URL»: آدرس = آدرس سرور (دکمهٔ کپی)، Method = POST، Headers: X-Relay-Key = متن مرحلهٔ ۶ و Content-Type = application/json، و Request Body (JSON) با یک فیلد متنی sms برابر متن مرحلهٔ ۲.',
+                'بدون اینترنت مرحلهٔ ۷ خطا می‌دهد؛ مشکلی نیست، چون پیامک قبلاً در فایل و کلیپ‌بورد ذخیره شده است.'
             ],
             copyUrl: 'کپی آدرس سرور', copyHdr: 'کپی نام هدر (X-Relay-Key)', copyKey: 'کپی کلید واسط من', openSc: 'باز کردن Shortcuts',
             urlCopied: 'آدرس سرور کپی شد', hdrCopied: 'نام هدر کپی شد', keyCopied: 'کلید کپی شد', noKey: 'کلید در دسترس نیست (آنلاین و با حساب میزبان وارد شوید)',
@@ -1637,10 +1642,12 @@
             recSteps: [
                 'In Shortcuts tap + and name the shortcut SAYRA-SMS.',
                 'Add “Get Text from Input” (input: Shortcut Input).',
-                'Add “Append to File”: append the text from step 2 to SAYRA/inbox.txt with Make New Line on.',
+                'Add “Append to File”: append the text from step 2 to SAYRA/inbox.txt (Make New Line on).',
                 'Add “Copy to Clipboard” with the same text.',
-                'Last, add “Get Contents of URL”: URL = server address (copy button), Method = POST, Headers: X-Relay-Key = your relay key and Content-Type = application/json, Request Body (JSON) with a text field named sms set to the text from step 2.',
-                'Offline, step 5 fails — that is fine, the SMS was already saved to the file and clipboard.'
+                'Add “Show Notification”: title “SAYRA”, body “New buoy SMS saved; open the SAYRA app”. This is the iPhone’s own notification.',
+                'Add a “Text” action holding your relay key. Before sharing via iCloud leave it empty and add an Import Question for it in the shortcut settings (i → Setup).',
+                'Last, “Get Contents of URL”: URL = server address (copy button), Method = POST, Headers: X-Relay-Key = the text from step 6 and Content-Type = application/json, Request Body (JSON) with a text field sms set to the text from step 2.',
+                'Offline, step 7 fails — that is fine, the SMS was already saved to the file and clipboard.'
             ],
             copyUrl: 'Copy server address', copyHdr: 'Copy header name (X-Relay-Key)', copyKey: 'Copy my relay key', openSc: 'Open Shortcuts',
             urlCopied: 'Server address copied', hdrCopied: 'Header name copied', keyCopied: 'Key copied', noKey: 'Key unavailable (sign in online with the host account)',
@@ -1658,10 +1665,12 @@
             recSteps: [
                 'في تطبيق Shortcuts اضغط + وسمِّ الاختصار SAYRA-SMS.',
                 'أضف الإجراء «Get Text from Input» (المدخل: Shortcut Input).',
-                'أضف «Append to File»: أضف نص الخطوة 2 إلى الملف SAYRA/inbox.txt مع تفعيل Make New Line.',
+                'أضف «Append to File»: أضف نص الخطوة 2 إلى الملف SAYRA/inbox.txt (Make New Line مفعّل).',
                 'أضف «Copy to Clipboard» بالنص نفسه.',
-                'أخيراً أضف «Get Contents of URL»: العنوان = عنوان الخادم (زر النسخ)، Method = POST، في Headers: X-Relay-Key = مفتاحك وContent-Type = application/json، وفي Request Body (JSON) حقل نصي باسم sms يساوي نص الخطوة 2.',
-                'بدون إنترنت تفشل الخطوة 5؛ لا مشكلة لأن الرسالة حُفظت مسبقاً في الملف والحافظة.'
+                'أضف «Show Notification»: العنوان «سايرا» والنص «تم حفظ رسالة عوامة جديدة؛ افتح تطبيق سايرا». هذا إشعار الآيفون نفسه.',
+                'أضف إجراء «Text» يحوي مفتاح الوسيط. قبل المشاركة عبر iCloud اتركه فارغاً وأضف له Import Question في إعدادات الاختصار (i ← Setup).',
+                'أخيراً «Get Contents of URL»: العنوان = عنوان الخادم (زر النسخ)، Method = POST، Headers: X-Relay-Key = نص الخطوة 6 وContent-Type = application/json، وفي Request Body (JSON) حقل نصي sms يساوي نص الخطوة 2.',
+                'بدون إنترنت تفشل الخطوة 7؛ لا مشكلة لأن الرسالة حُفظت مسبقاً في الملف والحافظة.'
             ],
             copyUrl: 'نسخ عنوان الخادم', copyHdr: 'نسخ اسم الترويسة (X-Relay-Key)', copyKey: 'نسخ مفتاحي', openSc: 'فتح Shortcuts',
             urlCopied: 'تم نسخ عنوان الخادم', hdrCopied: 'تم نسخ اسم الترويسة', keyCopied: 'تم نسخ المفتاح', noKey: 'المفتاح غير متاح (سجّل الدخول متصلاً بحساب المضيف)',
@@ -1868,6 +1877,64 @@
     window.addEventListener('pageshow', checkIncomingUrlSms);
     window.addEventListener('hashchange', checkIncomingUrlSms);
 
+    // ====================================================================================
+    //  حالت آفلاین (پیامک): دکمهٔ شناور شیشه‌ای «ثبت پیامک» پایین سمت چپ، به‌جای دکمهٔ صدای موج
+    //  + وقتی به اپ برمی‌گردید (iOS)، اعلان داخلی «پیامک جدید ثبت شود؟»
+    // ====================================================================================
+    var NF = {
+        fa: { fab: 'ثبت پیامک بویه', ask: 'ممکن است پیامک جدید بویه رسیده باشد. اطلاعات جدید ثبت شود؟' },
+        en: { fab: 'Import buoy SMS', ask: 'A new buoy SMS may have arrived. Import the new data?' },
+        ar: { fab: 'استيراد رسالة العوامة', ask: 'قد تكون وصلت رسالة جديدة من العوامة. هل تريد استيراد البيانات الجديدة؟' }
+    };
+    function nf(k) { return (NF[lang()] || NF.fa)[k]; }
+    function ensureSmsFab() {
+        if (document.getElementById('sx-sms-fab')) return;
+        var st = document.createElement('style');
+        st.id = 'sx-sms-fab-css';
+        st.textContent =
+            'html.sx-sms-mode #sx-ocean-btn{display:none!important}' +
+            '#sx-sms-fab{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:2500;width:40px;height:40px;padding:0;border-radius:50%;display:none;align-items:center;justify-content:center;color:var(--bs-body-color,#e0f2fe);font-size:1rem;' +
+            'background:linear-gradient(145deg,rgba(255,255,255,.24),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.34);-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);' +
+            'box-shadow:0 6px 18px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.38);-webkit-tap-highlight-color:transparent}' +
+            'html[data-bs-theme=light] #sx-sms-fab{color:#0c4a6e;background:linear-gradient(145deg,rgba(255,255,255,.7),rgba(255,255,255,.3));border-color:rgba(15,23,42,.18)}' +
+            'html.sx-sms-mode #sx-sms-fab{display:flex}#sx-sms-fab:active{transform:scale(.93)}' +
+            '#sx-sms-fab.pulse::after{content:"";position:absolute;top:-4px;left:-4px;right:-4px;bottom:-4px;border-radius:50%;border:2px solid rgba(56,189,248,.85);animation:sxFabPulse 1.4s ease-out infinite}' +
+            '#sx-sms-fab .dot{position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#f59e0b;display:none}#sx-sms-fab.pulse .dot{display:block}' +
+            '@keyframes sxFabPulse{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.5);opacity:0}}';
+        document.head.appendChild(st);
+        var b = document.createElement('button');
+        b.id = 'sx-sms-fab'; b.type = 'button';
+        b.innerHTML = '<i class="fa-solid fa-envelope-open-text"></i><span class="dot"></span>';
+        b.title = nf('fab'); b.setAttribute('aria-label', nf('fab'));
+        b.addEventListener('click', function () { b.classList.remove('pulse'); readFromClipboard(); });
+        document.body.appendChild(b);
+    }
+    function syncSmsFab() {
+        try {
+            var a = document.getElementById('auth-screen');
+            var on = window.__RAYKA_WEB === true && window.__connMode === 'sms' && !(a && a.offsetHeight > 0);
+            document.documentElement.classList.toggle('sx-sms-mode', !!on);
+            if (on) ensureSmsFab();
+            var f = document.getElementById('sx-sms-fab'); if (f) { f.title = nf('fab'); f.setAttribute('aria-label', nf('fab')); }
+        } catch (e) {}
+    }
+    setInterval(syncSmsFab, 700);
+    var hiddenAt = 0, lastAskAt = 0;
+    document.addEventListener('visibilitychange', function () {
+        try {
+            if (document.hidden) { hiddenAt = Date.now(); return; }
+            if (!isIOS() || window.__connMode !== 'sms' || !document.documentElement.classList.contains('sx-sms-mode')) return;
+            var now = Date.now();
+            if (!hiddenAt || now - hiddenAt < 3000 || now - lastAskAt < 25000) return;
+            if (document.querySelector('.modal.show,#sx-paste-ov,#sx-safari-ov,#sx-recipe-ov')) return;
+            lastAskAt = now;
+            var f = document.getElementById('sx-sms-fab'); if (f) f.classList.add('pulse');
+            if (typeof sxAsk === 'function') sxAsk(nf('ask'), function () { var g = document.getElementById('sx-sms-fab'); if (g) g.classList.remove('pulse'); readFromClipboard(); });
+        } catch (e) {}
+    });
+    window.addEventListener('rayka-web-sms', function () { var f = document.getElementById('sx-sms-fab'); if (f) f.classList.remove('pulse'); });
+
+    (function () { try { var o = window.sxConfirmYes; if (typeof o === 'function' && !o.__w) { var w = function () { window.__sxLastConfirm = Date.now(); return o.apply(this, arguments); }; w.__w = 1; window.sxConfirmYes = w; } } catch (e) {} })();
     window.__raykaWebSms = {
         parseSms: parseSms,
         importSms: importSms,

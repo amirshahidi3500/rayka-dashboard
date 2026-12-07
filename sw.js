@@ -1,9 +1,9 @@
-const CACHE_NAME = 'sayra-pwa-v37-c9aacdbd';
+const CACHE_NAME = 'sayra-pwa-v39-4ee2a230';
 
 // لیست تمام CDNها و فایل‌های داخلی که باید آفلاین ذخیره شوند
 const ASSETS_TO_CACHE = [
   "./",
-  "./app.bundle.js?v=3.7",
+  "./app.bundle.js?v=3.9",
   "./icon-192-dark.png",
   "./icon-192.png",
   "./icon-512-dark.png",
