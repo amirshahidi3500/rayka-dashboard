@@ -691,7 +691,7 @@
                 payload: { patch: ch.patch }, created_at: new Date(now).toISOString(), acked_at: null
             });
             out.unshift({ id: id, phone: sim || '—', body: message, fetchedAt: now, sentAt: now, mode: 'pwa_sms', status: 'SENT', seq: seq, buoy_id: buoy.id });
-            created.push({ id: id, seq: seq, message: message, phone: sim });
+            created.push({ id: id, seq: seq, message: message, phone: sim, keys: ch.keys });
         }
         ls(CMDS, JSON.stringify(all.slice(-100)));
         ls(OUTBOX, JSON.stringify(out.slice(0, 150)));
@@ -705,7 +705,7 @@
         } else {
             showSmsComposerSheet('', first.message, first.seq, buoy.id, true, extras);
         }
-        return [200, { ok: true, state: 'queued', command_id: first.id, seq: first.seq, sms_phone: sim, sms_body: first.message, count: created.length }];
+        return [200, { ok: true, state: 'queued', command_id: first.id, seq: first.seq, sms_phone: sim, sms_body: first.message, count: created.length, chunks: created }];
     }
 
     // ---- صف فرمان‌های آفلاین و نوتیفیکیشن شناور بالای صفحه (دقیقاً هم‌شکل #sxu-toasts)
@@ -713,9 +713,9 @@
     var batchEl = null;
     var bqMini = false;
     var BQT = {
-        fa: { title: '{n} فرمان در صف', sub: 'فرمان بعدی را بزنید؛ در پایان «ارسال» را لمس کنید.', add: 'فرمان جدید' },
-        en: { title: '{n} commands queued', sub: 'Add more commands; tap “Send” when done.', add: 'New command' },
-        ar: { title: '{n} أوامر في القائمة', sub: 'أضف أوامر أخرى؛ ثم اضغط «إرسال» عند الانتهاء.', add: 'أمر جديد' }
+        fa: { title: 'فرمان‌های در صف', sub: 'فرمان بعدی را بزنید؛ در پایان «ارسال» را لمس کنید.', add: 'فرمان جدید' },
+        en: { title: 'Queued commands', sub: 'Add more commands; tap “Send” when done.', add: 'New command' },
+        ar: { title: 'الأوامر في القائمة', sub: 'أضف أوامر أخرى؛ ثم اضغط «إرسال» عند الانتهاء.', add: 'أمر جديد' }
     };
     function bqt(k) { return (BQT[lang()] || BQT.fa)[k]; }
 
@@ -726,7 +726,13 @@
         return h;
     }
 
-    function clearBatchQueue(silent) {
+    function resolveGroup(g, resp) { if (g && !g.done && typeof g.cb === 'function') { g.done = true; try { g.cb(resp); } catch (e) {} } }
+    function dropItem(it, resp) {
+        var g = it && it.group; if (!g) return;
+        g.left--; if (g.left <= 0) resolveGroup(g, resp || [200, { ok: true, state: 'cancelled' }]);
+    }
+    function clearBatchQueue(silent, cancelPending) {
+        if (cancelPending) batchQueue.items.forEach(function (it) { dropItem(it); });
         batchQueue = { buoy: null, items: [] };
         if (batchEl) {
             var el = batchEl; batchEl = null;
@@ -736,24 +742,23 @@
         if (!silent) toast(cmdt('batchCancelled'), 'ok');
     }
 
-    function addToBatchQueue(buoy, items) {
-        // اگر بویه عوض شد، صف را روی بویهٔ جدید بگذار
+    // cb = پاسخی که صفحه منتظرش است. تا زمان «ارسال» پاسخ نمی‌دهیم تا کلید در حالت خاکستریِ «در انتظار تأیید» بماند (مثل حالت آنلاین)
+    function addToBatchQueue(buoy, items, cb) {
         if (batchQueue.buoy && batchQueue.buoy.id !== buoy.id) {
+            batchQueue.items.forEach(function (it) { dropItem(it); });
             batchQueue = { buoy: buoy, items: [] };
-        } else {
-            batchQueue.buoy = buoy;
-        }
+        } else { batchQueue.buoy = buoy; }
+        var group = cb ? { cb: cb, left: items.length, done: false, firstKey: items[0] && items[0].dedupKey } : null;
         for (var i = 0; i < items.length; i++) {
-            var it = items[i];
+            var it = items[i]; it.group = group;
             var found = -1;
             for (var j = 0; j < batchQueue.items.length; j++) {
                 if (batchQueue.items[j].dedupKey === it.dedupKey) { found = j; break; }
             }
-            if (found >= 0) batchQueue.items[found] = it;
+            if (found >= 0) { dropItem(batchQueue.items[found]); batchQueue.items[found] = it; }
             else batchQueue.items.push(it);
         }
         renderBatchFloatingToast();
-        toast(cmdt('addedToast').replace('{n}', String(batchQueue.items.length)), 'ok');
     }
 
     function renderBatchFloatingToast() {
@@ -765,20 +770,17 @@
             return '<span class="sx-bq-chip"><span>' + esc(it.label) + '</span>' +
                 '<button type="button" data-rm="' + idx + '" aria-label="Remove">&times;</button></span>';
         }).join('');
-
         var inner =
             '<div class="ti"><i class="fa-solid fa-layer-group"></i></div>' +
             '<div class="tb">' +
-              '<div class="tt">' + esc(bqt('title').replace('{n}', String(n))) + '</div>' +
-              '<div class="tx">' + esc(bqt('sub')) + '</div>' +
+              '<div class="tt">' + esc(bqt('title')) + '</div>' +
               '<div class="sx-bq-list">' + chipsHtml + '</div>' +
               '<div class="tbtns">' +
                 '<button type="button" class="tbn" id="sx-bq-send"><i class="fa-solid fa-paper-plane me-1"></i>' + esc(cmdt('batchSend')) + ' (' + n + ')</button>' +
                 '<button type="button" class="tbn ghost" id="sx-bq-cancel">' + esc(cmdt('batchCancel')) + '</button>' +
               '</div>' +
             '</div>' +
-            '<div class="tv">' + esc(batchQueue.buoy.id) + '</div>' +
-            '<button class="tc" type="button" id="sx-bq-x" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>';
+            '<button class="tc sx-bq-chev" type="button" id="sx-bq-x" aria-label="List"><i class="fa-solid fa-chevron-down"></i></button>';
 
         if (!batchEl || !batchEl.parentNode) {
             batchEl = document.createElement('div');
@@ -796,85 +798,81 @@
             batchEl.innerHTML = inner;
             batchEl.classList.add('show', 'open');
         }
-
-        // رویدادهای حذف تکی، لغو و ارسال هم‌زمان همهٔ فرمان‌ها در یک پیامک
         var rmBtns = batchEl.querySelectorAll('[data-rm]');
         for (var r = 0; r < rmBtns.length; r++) {
             (function (btn) {
                 btn.onclick = function (ev) {
                     ev.stopPropagation();
                     var idx = parseInt(btn.getAttribute('data-rm'), 10);
-                    if (!isNaN(idx)) batchQueue.items.splice(idx, 1);
+                    if (!isNaN(idx)) { var gone = batchQueue.items.splice(idx, 1)[0]; dropItem(gone); }
                     if (!batchQueue.items.length) clearBatchQueue(true);
                     else renderBatchFloatingToast();
                 };
             })(rmBtns[r]);
         }
-        var bCancel = batchEl.querySelector('#sx-bq-cancel');
-        var bClose = batchEl.querySelector('#sx-bq-x');
-        var bSend = batchEl.querySelector('#sx-bq-send');
-        if (bCancel) bCancel.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false); };
+        var bCancel = batchEl.querySelector('#sx-bq-cancel'), bClose = batchEl.querySelector('#sx-bq-x'), bSend = batchEl.querySelector('#sx-bq-send');
+        if (bCancel) bCancel.onclick = function (ev) { ev.stopPropagation(); clearBatchQueue(false, true); };
         if (bClose) bClose.onclick = function (ev) { ev.stopPropagation(); bqMini = !bqMini; batchEl.classList.toggle('expanded', bqMini); };
-        batchEl.onclick = function () { bqMini = !bqMini; batchEl.classList.toggle('expanded', bqMini); };
         if (bSend) bSend.onclick = function (ev) {
             ev.stopPropagation();
-            var bObj = batchQueue.buoy;
-            var listCopy = batchQueue.items.slice();
+            var bObj = batchQueue.buoy, list = batchQueue.items.slice();
             bqMini = false; clearBatchQueue(true);
-            if (bObj && listCopy.length) dispatchCommandItems(bObj, listCopy, true);
+            if (bObj && list.length) sendQueue(bObj, list);
         };
     }
 
-    // ---- پنجرهٔ اجازهٔ ۳ دکمه‌ای (تأیید فرمان | افزودن فرمان | لغو)
-    var cmdModalEl = null;
-    // ---- پنجرهٔ تأیید فرمان (دو دکمه: تأیید | لغو). بعد از تأیید، فرمان به صف شناور اضافه می‌شود و Messages باز نمی‌شود.
+    // ارسال همهٔ فرمان‌های صف: Messages یک‌بار باز می‌شود؛ بعد به صفحه‌های منتظرِ پاسخ جواب می‌دهیم تا منتظر ACK بمانند
+    function sendQueue(buoy, list) {
+        var local = list.filter(function (it) { return !it.server; });
+        var srv = list.filter(function (it) { return !!it.server; });
+        if (local.length) {
+            var res = dispatchCommandItems(buoy, local, srv.length === 0);
+            var info = (res && res[1]) || {}, chunks = info.chunks || [], seen = [];
+            local.forEach(function (it) {
+                var g = it.group; if (!g || seen.indexOf(g) >= 0) return; seen.push(g);
+                if (!info.ok) { resolveGroup(g, res); return; }
+                var ch = null;
+                for (var k = 0; k < chunks.length; k++) if (chunks[k].keys && chunks[k].keys.indexOf(g.firstKey) >= 0) { ch = chunks[k]; break; }
+                ch = ch || chunks[0];
+                resolveGroup(g, [200, { ok: true, state: 'queued', command_id: ch && ch.id, seq: ch && ch.seq }]);
+            });
+        }
+        if (srv.length) {
+            var created = srv.map(function (it) { return { id: it.server.id, seq: it.server.seq, message: it.server.message, phone: it.server.phone }; });
+            var first = created[0], extras = created.slice(1);
+            openNativeSms(first.phone, first.message);
+            showSmsComposerSheet(first.phone, first.message, first.seq, buoy.id, false, extras);
+            if (extras.length) toast(cmdt('batchSplit').replace('{tot}', String(created.length)), 'ok');
+        }
+    }
+
+    // آنلاین (آیفون): سرور فرمان را ساخت ولی ارسالش با پیامک خود آیفون است؛ به همان صف شناور می‌رود
+    function queueServerCommand(b, data, kind, params) {
+        var label = kind, buoyObj = { id: b.id, simNumber: data.phone, sim_number: data.phone };
+        try {
+            var sp = parseCommandSpec(Object.assign({ buoy_id: b.id, kind: kind }, params || {}));
+            if (!sp.err && sp.items && sp.items.length) label = sp.items.map(function (it) { return it.label; }).join(' · ');
+        } catch (e) {}
+        addToBatchQueue(buoyObj, [{ dedupKey: 'srv:' + data.command_id, label: label, parts: [], patch: {}, server: { id: data.command_id, seq: data.seq, message: data.message, phone: data.phone } }], null);
+    }
+    function clientDelivery() { return isIOS() && window.__connMode !== 'sms'; }
+
+    // ---- پنجرهٔ تأیید فرمان: همان پنجرهٔ «بله / خیر»ِ خود اپ (confirmAsync). اگر صفحه همین الان تأیید گرفته، دوباره نمی‌پرسد.
     var CFT = {
-        fa: { t: 'تأیید فرمان', d: 'این فرمان به صف ارسال اضافه شود؟', ok: 'تأیید', no: 'لغو' },
-        en: { t: 'Confirm command', d: 'Add this command to the send queue?', ok: 'Confirm', no: 'Cancel' },
-        ar: { t: 'تأكيد الأمر', d: 'هل تريد إضافة هذا الأمر إلى قائمة الإرسال؟', ok: 'تأكيد', no: 'إلغاء' }
+        fa: { d: 'فرمان «{c}» به صف ارسال اضافه شود؟' },
+        en: { d: 'Add “{c}” to the send queue?' },
+        ar: { d: 'هل تريد إضافة «{c}» إلى قائمة الإرسال؟' }
     };
-    var cmdModalEl = null;
     function promptOfflineCommandAsync(body, doneCb) {
         var spec = parseCommandSpec(body);
         if (spec.err) { doneCb(spec.err); return; }
-        // اگر خود صفحه همین الان از کاربر تأیید گرفته (پنجرهٔ «بله/خیر»)، دوباره نمی‌پرسیم
-        if (Date.now() - (window.__sxLastConfirm || 0) < 20000) {
-            addToBatchQueue(spec.buoy, spec.items);
-            doneCb([200, { ok: true, state: 'batched', count: batchQueue.items.length }]);
-            return;
-        }
-        ensureSmsSheetCss();
+        var add = function () { addToBatchQueue(spec.buoy, spec.items, doneCb); };
+        if (Date.now() - (window.__sxLastConfirm || 0) < 20000) { add(); return; }
         var T = CFT[lang()] || CFT.fa;
-        if (!cmdModalEl) {
-            cmdModalEl = document.createElement('div');
-            cmdModalEl.id = 'sx-wcmd-ov';
-            cmdModalEl.innerHTML = '<div id="sx-wcmd-box" role="dialog" aria-modal="true"></div>';
-            document.body.appendChild(cmdModalEl);
-        }
-        var box = cmdModalEl.querySelector('#sx-wcmd-box');
-        box.setAttribute('dir', lang() === 'en' ? 'ltr' : 'rtl');
-        box.innerHTML =
-            '<h6 class="fw-bold mb-2"><i class="fa-solid fa-circle-question text-info me-2"></i>' + esc(T.t) + '</h6>' +
-            '<div class="wcmd-preview"><b>' + esc(spec.items.map(function (it) { return it.label; }).join(' · ')) + '</b><code>' + esc(spec.buoy.id) + '</code></div>' +
-            '<p class="small text-muted mb-3" style="line-height:1.6">' + esc(T.d) + '</p>' +
-            '<div class="wcmd-btns"><button type="button" class="btn btn-success fw-bold" id="sx-wcmd-add"><i class="fa-solid fa-check me-1"></i>' + esc(T.ok) + '</button>' +
-            '<button type="button" class="btn btn-outline-secondary" id="sx-wcmd-cancel">' + esc(T.no) + '</button></div>';
-        var finished = false;
-        function finish(resp) {
-            if (finished) return;
-            finished = true;
-            cmdModalEl.classList.remove('in');
-            setTimeout(function () { if (cmdModalEl) cmdModalEl.classList.remove('show'); }, 180);
-            doneCb(resp);
-        }
-        cmdModalEl.onclick = function (e) { if (e.target === cmdModalEl) finish([200, { ok: true, state: 'cancelled' }]); };
-        box.querySelector('#sx-wcmd-cancel').onclick = function () { finish([200, { ok: true, state: 'cancelled' }]); };
-        box.querySelector('#sx-wcmd-add').onclick = function () {
-            addToBatchQueue(spec.buoy, spec.items);
-            finish([200, { ok: true, state: 'batched', count: batchQueue.items.length }]);
-        };
-        cmdModalEl.classList.add('show');
-        requestAnimationFrame(function () { requestAnimationFrame(function () { cmdModalEl.classList.add('in'); }); });
+        var msg = T.d.replace('{c}', spec.items.map(function (it) { return it.label; }).join(' · '));
+        var ask;
+        try { ask = (typeof confirmAsync === 'function') ? confirmAsync(msg) : Promise.resolve(window.confirm(msg)); } catch (e) { ask = Promise.resolve(window.confirm(msg)); }
+        Promise.resolve(ask).then(function (yes) { if (yes) add(); else doneCb([200, { ok: true, state: 'cancelled' }]); });
     }
 
     function createLocalCommand(body) {
@@ -952,7 +950,9 @@
             '.sxu-t.sx-batch-toast .tbn{padding:3px 12px!important;font-size:.72rem!important;white-space:nowrap}' +
             '.sxu-t.sx-bq-theme{--c:#14b8a6;--c2:#4338ca}' +
             '.sxu-t.sx-bq-theme.expanded .sx-bq-list{display:flex}' +
-            '.sxu-t.sx-bq-theme .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+            '.sxu-t.sx-bq-theme .tt{white-space:nowrap}' +
+            '.sxu-t.sx-bq-theme .sx-bq-chev i{transition:transform .25s ease}' +
+            '.sxu-t.sx-bq-theme.expanded .sx-bq-chev i{transform:rotate(180deg)}';
         document.head.appendChild(st);
     }
     var SMT = {
@@ -1936,6 +1936,8 @@
 
     (function () { try { var o = window.sxConfirmYes; if (typeof o === 'function' && !o.__w) { var w = function () { window.__sxLastConfirm = Date.now(); return o.apply(this, arguments); }; w.__w = 1; window.sxConfirmYes = w; } } catch (e) {} })();
     window.__raykaWebSms = {
+        clientDelivery: clientDelivery,
+        queueServerCommand: queueServerCommand,
         parseSms: parseSms,
         importSms: importSms,
         readViaShortcut: readViaShortcut,
@@ -4535,7 +4537,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             call: function (method, path, body) {
                 return new Promise(function (res, rej) {
                     var id = 'r' + (++seq);
-                    var msWait = (window.__RAYKA_WEB && path && path.indexOf('buoy-command') > -1) ? 600000 : 20000;
+                    var msWait = (window.__RAYKA_WEB && path && path.indexOf('buoy-command') > -1) ? 3600000 : 20000;
                     wait[id] = { res: res, t: setTimeout(function () { delete wait[id]; rej(new Error('timeout')); }, msWait) };
                     try { N.localApi(id, method, path, body || ''); } catch (e) { delete wait[id]; rej(e); }
                 });
