@@ -1192,6 +1192,29 @@ html[data-bs-theme="light"] .offcanvas.offcanvas-start{background:rgba(255,255,2
 html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </style>
 </link><link href="skin/local-theme.css" rel="stylesheet">
+<style id="sx-v46">
+/* v4.6 */
+.offline-banner,.offline-banner.show{display:none!important}
+.sx-cell[hidden]{display:none!important}
+.sx-top-grid{gap:.35rem!important;grid-auto-rows:108px!important}
+@media (min-width:576px){.sx-top-grid{grid-auto-rows:122px!important}}
+.sx-bottom-grid{gap:.35rem!important;grid-auto-rows:auto!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+html body .sx-bottom-grid .sx-box{height:auto;min-height:112px!important}
+html body .sx-top-grid .sx-box{padding:.7rem .75rem!important}
+html body .sx-c-gsm .sx-box>.d-flex:first-child,html body .sx-c-gps .sx-box>.d-flex:first-child{flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:center!important;gap:8px!important}
+html body .sx-c-gsm .sx-box>.d-flex:first-child>:first-child,html body .sx-c-gps .sx-box>.d-flex:first-child>:first-child{flex:0 1 auto!important;min-width:0}
+html body .sx-c-gsm .sx-box,html body .sx-c-gps .sx-box,html body .sx-c-bat .sx-box{justify-content:center!important}
+#val-gsm-status,#val-gps-status{display:none!important}
+.sx-c-bat .battery-icon-wrap,.sx-c-bat .sxc-ico{display:none!important}
+.sx-coords-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px 8px;direction:ltr;font-variant-numeric:tabular-nums}
+.sx-coords-line #val-gps-coords{font-size:.85rem;font-weight:700;color:var(--accent,#3b82f6)}
+.sx-coords-line .sx-copy-btn{margin-inline-start:auto}
+html[data-bs-theme=light] .sx-ctl .sx-ctl-row,html[data-bs-theme=light] .sx-ctl .sxl,html[data-bs-theme=light] .sx-ctl .form-switch{box-shadow:none!important;background:none!important;border-radius:0!important}
+html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
+/* نوار شناور: لبهٔ بالا زیر ناحیهٔ وضعیت گوشی نرود */
+.sx-island-wrap{position:sticky!important;top:0!important;z-index:1030;margin:-.5rem -.5rem 6px!important;padding:calc(env(safe-area-inset-top,0px) + 6px) .5rem 6px!important;background:linear-gradient(to bottom,var(--bg-main) 82%,transparent)}
+@media (min-width:768px){.sx-island-wrap{margin:-1.5rem -1.5rem 6px!important;padding:calc(env(safe-area-inset-top,0px) + 6px) 1.5rem 6px!important}}
+</style>
 </head>
 <body class="p-2 p-md-4 sx-login-open">
 <div id="auth-screen">
@@ -1247,6 +1270,35 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </button>
 </div>
 <button class="btn btn-primary w-100" data-i18n="btnHostLogin" onclick="hostLoginSubmit()">ورود به عنوان میزبان</button>
+<div class="text-center mt-2"><button class="btn btn-link btn-sm p-0" data-i18n="linkForgot" onclick="openForgot()" type="button">فراموشی رمز عبور</button></div>
+</div>
+<!-- Host Forgot Password -->
+<div id="host-forgot-form" style="display:none;">
+<div id="host-forgot-step1">
+<p class="text-muted small" data-i18n="forgotHint">ایمیل حساب خود را وارد کنید تا کد بازیابی ارسال شود.</p>
+<div class="mb-3">
+<input class="form-control" data-i18n-ph="phEmail" id="hostForgotEmail" placeholder="ایمیل" type="email"/>
+</div>
+<button class="btn btn-primary w-100" data-i18n="btnSendResetCode" onclick="sendResetCode()" type="button">ارسال کد بازیابی</button>
+</div>
+<div id="host-forgot-step2" style="display:none;">
+<p class="text-muted small" data-i18n="resetHint">کد بازیابی به ایمیل شما ارسال شد.</p>
+<div class="mb-2">
+<input class="form-control" data-i18n-ph="phResetCode" id="hostResetCode" inputmode="numeric" autocomplete="one-time-code" placeholder="کد بازیابی" type="text"/>
+</div>
+<div class="mb-3 password-wrapper">
+<input class="form-control" data-i18n-ph="phNewPassword" id="hostResetPassword" autocomplete="new-password" placeholder="رمز عبور جدید" type="password"/>
+<button class="password-toggle-btn" onclick="togglePasswordVisibility('hostResetPassword', this)" tabindex="-1" type="button">
+<i class="fa-solid fa-eye"></i>
+</button>
+</div>
+<button class="btn btn-success w-100" data-i18n="btnResetPassword" onclick="confirmReset()" type="button">تغییر رمز عبور</button>
+<div class="d-flex justify-content-between mt-2">
+<button class="btn btn-link btn-sm p-0" data-i18n="btnResendCode" onclick="sendResetCode(true)" type="button">ارسال مجدد کد</button>
+<button class="btn btn-link btn-sm p-0" data-i18n="btnBackEditEmail" onclick="backToResetStep1()" type="button">ویرایش ایمیل</button>
+</div>
+</div>
+<div class="text-center mt-3"><button class="btn btn-link btn-sm p-0" data-i18n="btnBackToLogin" onclick="setHostMode('login')" type="button">بازگشت به ورود</button></div>
 </div>
 <!-- Host Signup -->
 <div id="host-signup-form" style="display:none;">
@@ -1267,6 +1319,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 <input class="form-control" data-i18n-ph="phMobile" id="hostSignupMobile" placeholder="شماره موبایل (مثلاً 0912...)" type="text"/>
 </div>
 <button class="btn btn-primary w-100" data-i18n="btnSendCode" onclick="sendActivationCode()">ارسال کد فعال‌سازی</button>
+<div class="text-center mt-2"><button class="btn btn-link btn-sm p-0" data-i18n="linkForgot" onclick="openForgot()" type="button">فراموشی رمز عبور</button></div>
 </div>
 <div id="host-signup-step2" style="display:none;">
 <p class="text-muted small" data-i18n="activationHint" id="txt-activation-hint">کد فعال‌سازی به ایمیل شما ارسال شد.</p>
@@ -1404,7 +1457,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 <i class="fa-solid fa-battery-full text-success" id="battery-icon"></i>
 </span>
 </div>
-<div class="metric-val status-ok mt-2"><span id="val-soc">92</span>٪ <small class="text-muted">·</small> <span id="val-bat">12.6</span><small class="text-muted"> V</small></div>
+<div class="metric-val status-ok mt-2"><span id="val-soc" hidden>92</span><span id="val-bat">12.6</span><small class="text-muted"> V</small></div>
 <div class="status-block-value mt-1" id="val-bat-status">متصل</div>
 </div></div>
 <div class="sx-cell sx-c-gsm"><div class="card p-3 sx-box"><div class="d-flex justify-content-between align-items-center"><span class="text-muted small" id="txt-gsm-label">وضعیت GSM</span><i class="fa-solid fa-signal fa-lg text-success" id="gsm-icon"></i></div>
@@ -1467,18 +1520,17 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </div>
 </div>
 </div>
+<div class="sx-coords-line">
+<i class="fa-solid fa-location-dot text-primary"></i>
+<span class="sx-sub" id="txt-lbl-gps">موقعیت دقیق GPS</span>
+<span id="val-gps-coords">28.9712 N, 50.8361 E</span>
+<button aria-label="کپی مختصات" class="sx-copy-btn" id="btn-copy-coords" onclick="copyCoords()" title="کپی مختصات" type="button"><i class="fa-regular fa-copy"></i></button>
+</div>
 </div>
 </div>
 </div>
 <div class="sx-bottom-grid">
-<div class="sx-cell "><div class="card p-3 sx-box">
-<div class="d-flex justify-content-between align-items-center">
-<span class="text-muted small" id="txt-lbl-gps">موقعیت دقیق GPS</span>
-<i class="fa-solid fa-location-dot text-primary"></i>
-</div>
-<div class="metric-val text-primary mt-2 fs-6" id="val-gps-coords">28.9712 N, 50.8361 E</div>
-<div class="sx-copy-row"><button aria-label="کپی مختصات" class="sx-copy-btn" id="btn-copy-coords" onclick="copyCoords()" title="کپی مختصات" type="button"><i class="fa-regular fa-copy"></i></button></div></div></div>
-<div class="sx-cell "><div class="card p-3 sx-box" id="leak-card">
+<div class="sx-cell" hidden><div class="card p-3 sx-box" id="leak-card">
 <div class="d-flex justify-content-between align-items-center">
 <span class="text-muted small" id="txt-lbl-leak">سنسور نشتی آب</span>
 <i class="fa-solid fa-droplet text-info" id="leak-icon"></i>
@@ -2047,6 +2099,11 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             if (!b) return;
             if (b.pairStatus && b.pairStatus !== 'connected') return; // not paired yet: ignore any data
 
+            // اگر ردیفِ آمده از سرور از داده‌ای که همین الان روی داشبورد است قدیمی‌تر باشد (مثلاً داده‌ی آفلاین هنوز
+            // به سرور نرسیده)، داشبورد را به عقب برنگردان. (با همین شرط، ردیف‌های قدیمیِ آپلودشده هم بعداً اثری ندارند.)
+            const _tsMs = t.device_ts ? Date.parse(t.device_ts) : NaN;
+            if (opts.alreadyOnServer && b.hasData && !isNaN(_tsMs) && b.lastTelTs && _tsMs < b.lastTelTs) return;
+
             if (t.lat !== null && t.lat !== undefined) b.lat = t.lat;
             if (t.lon !== null && t.lon !== undefined) b.lon = t.lon;
             if (t.battery_voltage !== null && t.battery_voltage !== undefined) {
@@ -2065,6 +2122,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             b.gps = (t.gps_fix && t.gps_fix !== '0') ? 'connected' : b.gps;
             b.esp32 = 'connected';
             b.lastUpdate = t.device_ts || new Date().toISOString();
+            if (!isNaN(_tsMs)) b.lastTelTs = Math.max(b.lastTelTs || 0, _tsMs);
             b.hasData = true;
             onFirstRealData(b);
 
@@ -2235,18 +2293,42 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         // رکوردهایی که موقع آفلاین بودن از شبکه محلی جمع شده‌اند را به محض وصل شدن
         // اینترنت به Supabase می‌فرستد؛ به همین ترتیب اگر گوشی دیگری هم بدون اینترنت
         // فقط از سرور محلی بخواند، به محض اتصال، تاریخچه‌اش با بقیه هم‌زمان می‌شود.
+        let telSyncBusy = false;
         async function syncPendingTelemetryToServer() {
-            if (!sb || !supabaseReady) return;
-            let pending = [];
-            try { pending = await getUnsyncedTelemetry(); } catch (e) { return; }
-            for (const rec of pending) {
-                const row = { ...rec };
-                delete row.local_id; delete row.synced; delete row.cached_at;
-                row.source = 'offline_local_sync';
-                const { error } = await sb.from(TELEMETRY_TABLE).upsert(row, { onConflict: 'buoy_id,device_ts' });
-                if (!error) await markTelemetrySynced(rec.local_id);
-                else console.error('خطا در همگام‌سازی رکورد آفلاین:', error.message);
-            }
+            if (!sb || !supabaseReady || telSyncBusy) return;
+            if (window.__connMode && window.__connMode !== 'online') return;
+            telSyncBusy = true;
+            try {
+                let pending = [];
+                try { pending = await getUnsyncedTelemetry(); } catch (e) { return; }
+                if (!pending.length) return;
+                // ثبت مستقیم در جدول telemetry برای کاربر بسته است (RLS: فقط service_role)؛
+                // پس هر رکورد از راه تابع ingest-buoy-sms و با کلید واسط میزبان فرستاده می‌شود.
+                let key = (typeof relayKeyValue === 'string' && relayKeyValue) ? relayKeyValue : '';
+                if (!key) {
+                    try { const r = await sb.rpc('get_my_relay_key'); if (r && !r.error && typeof r.data === 'string') key = r.data; } catch (e) {}
+                }
+                if (!key) return;
+                // پیامک‌هایی که در صندوق ورودی پیامک هم هستند را همان مسیر می‌فرستد؛ اینجا فقط وضعیتشان را هماهنگ می‌کنیم
+                const inbox = (window.__raykaWebSms && window.__raykaWebSms.getInbox) ? window.__raykaWebSms.getInbox() : [];
+                const inboxByBody = {}; inbox.forEach(m => { inboxByBody[m.body] = m; });
+                pending.sort((a, b) => String(a.device_ts || '').localeCompare(String(b.device_ts || '')));
+                for (const rec of pending.slice(0, 200)) {
+                    if (!rec.raw_sms) continue;                       // بدون متن پیامک نمی‌شود به تابع سرور داد
+                    const m = inboxByBody[rec.raw_sms];
+                    if (m) { if (m.syncedMain) await markTelemetrySynced(rec.local_id); continue; }
+                    let r;
+                    try {
+                        r = await fetch(SUPABASE_URL + '/functions/v1/ingest-buoy-sms', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key },
+                            body: JSON.stringify({ sms: rec.raw_sms })
+                        });
+                    } catch (e) { console.warn('همگام‌سازی رکورد آفلاین (شبکه/CORS):', e.message); return; }
+                    if (r.ok || r.status === 400) await markTelemetrySynced(rec.local_id);
+                    else { console.warn('همگام‌سازی رکورد آفلاین: http ' + r.status); return; }
+                }
+            } finally { telSyncBusy = false; }
         }
 
         // =====================================================================
@@ -2461,6 +2543,76 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             }
         }
 
+        // ===== Forgot password (Supabase Email OTP: کد ایمیل → رمز جدید) =====
+        let pendingReset = null;
+        function normDigits(s) {
+            return String(s || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        }
+        function openForgot() {
+            const prev = (document.getElementById('hostLoginUsername').value || document.getElementById('hostSignupEmail').value || '').trim();
+            document.getElementById('host-login-form').style.display = 'none';
+            document.getElementById('host-signup-form').style.display = 'none';
+            document.getElementById('host-forgot-form').style.display = 'block';
+            document.getElementById('host-forgot-step1').style.display = 'block';
+            document.getElementById('host-forgot-step2').style.display = 'none';
+            document.getElementById('host-mode-login-btn').classList.remove('active');
+            document.getElementById('host-mode-signup-btn').classList.remove('active');
+            document.getElementById('hostForgotEmail').value = prev;
+            pendingReset = null;
+            hideAuthError();
+        }
+        function backToResetStep1() {
+            document.getElementById('host-forgot-step2').style.display = 'none';
+            document.getElementById('host-forgot-step1').style.display = 'block';
+            document.getElementById('hostResetCode').value = '';
+            hideAuthError();
+        }
+        function sendResetCode(isResend) {
+            const t = translations[currentLang()];
+            const email = (isResend && pendingReset) ? pendingReset.email : document.getElementById('hostForgotEmail').value.trim().toLowerCase();
+            if (!email) { showAuthError(t.errFillAllFields); return; }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showAuthError(t.errBadEmail); return; }
+            if (!supabaseReady || navigator.onLine === false) { showAuthError(t.errSendCodeFailed); return; }
+            sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false } }).then(({ error }) => {
+                if (error) {
+                    console.warn(error);
+                    const msg = String(error.message || '').toLowerCase();
+                    if (error.status === 429 || msg.includes('rate limit') || msg.includes('seconds')) showAuthError(t.errRateLimit);
+                    else if (msg.includes('signup') || msg.includes('not found') || msg.includes('not allowed')) showAuthError(t.errEmailNotFound);
+                    else showAuthError(t.errSendCodeFailed);
+                    return;
+                }
+                pendingReset = { email: email };
+                document.getElementById('host-forgot-step1').style.display = 'none';
+                document.getElementById('host-forgot-step2').style.display = 'block';
+                hideAuthError();
+            }).catch((err) => { console.warn(err); showAuthError(t.errSendCodeFailed); });
+        }
+        async function confirmReset() {
+            const t = translations[currentLang()];
+            const code = normDigits(document.getElementById('hostResetCode').value).trim().replace(/\s+/g, '');
+            const pw = document.getElementById('hostResetPassword').value.trim();
+            if (!pendingReset || !code) { showAuthError(t.errWrongCode); return; }
+            if (pw.length < 6) { showAuthError(t.errWeakPassword); return; }
+            try {
+                const { data, error } = await sb.auth.verifyOtp({ email: pendingReset.email, token: code, type: 'email' });
+                if (error || !data || !data.user) { console.warn(error); showAuthError(t.errWrongCode); return; }
+                const { error: pwErr } = await sb.auth.updateUser({ password: pw });
+                const samePw = pwErr && (pwErr.code === 'same_password' || /different from the old password/i.test(pwErr.message || ''));
+                if (pwErr && !samePw) { console.warn(pwErr); await sb.auth.signOut(); showAuthError(t.errSendCodeFailed); return; }
+                await sb.auth.signOut();
+                const email = pendingReset.email;
+                pendingReset = null;
+                document.getElementById('hostResetCode').value = '';
+                document.getElementById('hostResetPassword').value = '';
+                setHostMode('login');
+                document.getElementById('hostLoginUsername').value = email;
+                document.getElementById('hostLoginPassword').value = '';
+                const note = document.getElementById('txt-otp-note');
+                if (note) { note.innerText = t.msgResetDone; note.style.display = 'block'; note.classList.add('text-success'); note.dataset.keep = '1'; setTimeout(() => { note.style.display = 'none'; note.classList.remove('text-success'); delete note.dataset.keep; }, 8000); }
+            } catch (err) { console.warn(err); showAuthError(t.errSendCodeFailed); }
+        }
+
         // Real Supabase email/password login - works from any device once online
         function hostLoginSubmit() {
             const t = translations[currentLang()];
@@ -2570,7 +2722,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 if (row.lat === 0 && row.lon === 0) { b.lat = null; b.lon = null; }
                 // حفظ آخرین داده‌های سنسور در حافظه هنگام سوییچ آنلاین/آفلاین
                 if (old && old.hasData) {
-                    ['lat','lon','vbat','soc','tempIn','tempOut','rh','curr','solar','rssi','gpsFix','leak','gsm','gps','esp32','satellites','speedKmh','lastUpdate','hasData'].forEach(k => {
+                    ['lat','lon','vbat','soc','tempIn','tempOut','rh','curr','solar','rssi','gpsFix','leak','gsm','gps','esp32','satellites','speedKmh','lastUpdate','lastTelTs','hasData'].forEach(k => {
                         if (old[k] !== null && old[k] !== undefined) b[k] = old[k];
                     });
                 }
@@ -2697,6 +2849,16 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 activationHint: 'کد فعال‌سازی به ایمیل شما ارسال شد. (پوشه Spam را هم بررسی کنید)',
                 btnResendCode: 'ارسال مجدد کد',
                 btnBackEditEmail: 'ویرایش ایمیل',
+                linkForgot: 'فراموشی رمز عبور',
+                forgotHint: 'ایمیل حساب خود را وارد کنید تا کد بازیابی ارسال شود.',
+                btnSendResetCode: 'ارسال کد بازیابی',
+                resetHint: 'کد بازیابی به ایمیل شما ارسال شد. (پوشه Spam را هم بررسی کنید)',
+                phResetCode: 'کد بازیابی',
+                phNewPassword: 'رمز عبور جدید',
+                btnResetPassword: 'تغییر رمز عبور',
+                btnBackToLogin: 'بازگشت به ورود',
+                errEmailNotFound: 'ایمیلی با این مشخصات ثبت نشده است',
+                msgResetDone: 'رمز عبور تغییر کرد؛ با رمز جدید وارد شوید',
                 errBadEmail: 'ایمیل واردشده معتبر نیست',
                 errWeakPassword: 'رمز عبور باید حداقل ۶ کاراکتر باشد',
                 errRateLimit: 'تعداد درخواست‌ها زیاد است؛ کمی صبر کنید و دوباره تلاش کنید',
@@ -2824,6 +2986,16 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 activationHint: 'An activation code was emailed to you. (Check your Spam folder too)',
                 btnResendCode: 'Resend code',
                 btnBackEditEmail: 'Edit email',
+                linkForgot: 'Forgot password?',
+                forgotHint: 'Enter your account email and we will send a recovery code.',
+                btnSendResetCode: 'Send recovery code',
+                resetHint: 'A recovery code was sent to your email. (Check Spam too)',
+                phResetCode: 'Recovery code',
+                phNewPassword: 'New password',
+                btnResetPassword: 'Change password',
+                btnBackToLogin: 'Back to sign in',
+                errEmailNotFound: 'No account is registered with this email',
+                msgResetDone: 'Password changed; sign in with the new password',
                 errBadEmail: 'Please enter a valid email address',
                 errWeakPassword: 'Password must be at least 6 characters',
                 errRateLimit: 'Too many requests; please wait a moment and try again',
@@ -2951,6 +3123,16 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 activationHint: 'تم إرسال رمز التفعيل إلى بريدك الإلكتروني. (تحقق من مجلد الرسائل غير المرغوبة أيضاً)',
                 btnResendCode: 'إعادة إرسال الرمز',
                 btnBackEditEmail: 'تعديل البريد',
+                linkForgot: 'نسيت كلمة المرور؟',
+                forgotHint: 'أدخل بريد حسابك الإلكتروني لإرسال رمز الاستعادة.',
+                btnSendResetCode: 'إرسال رمز الاستعادة',
+                resetHint: 'تم إرسال رمز الاستعادة إلى بريدك. (تحقق من البريد العشوائي أيضاً)',
+                phResetCode: 'رمز الاستعادة',
+                phNewPassword: 'كلمة مرور جديدة',
+                btnResetPassword: 'تغيير كلمة المرور',
+                btnBackToLogin: 'العودة لتسجيل الدخول',
+                errEmailNotFound: 'لا يوجد حساب مسجل بهذا البريد',
+                msgResetDone: 'تم تغيير كلمة المرور؛ سجّل الدخول بالكلمة الجديدة',
                 errBadEmail: 'البريد الإلكتروني غير صالح',
                 errWeakPassword: 'يجب أن تكون كلمة المرور 6 أحرف على الأقل',
                 errRateLimit: 'عدد الطلبات كبير؛ انتظر قليلاً ثم حاول مجدداً',
@@ -6152,6 +6334,8 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             document.getElementById('host-mode-signup-btn').classList.toggle('active', mode === 'signup');
             document.getElementById('host-login-form').style.display = (mode === 'login') ? 'block' : 'none';
             document.getElementById('host-signup-form').style.display = (mode === 'signup') ? 'block' : 'none';
+            const ff = document.getElementById('host-forgot-form'); if (ff) ff.style.display = 'none';
+            const nt = document.getElementById('txt-otp-note'); if (nt && !nt.dataset.keep) nt.style.display = 'none';
             hideAuthError();
         }
 
@@ -6320,6 +6504,6 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=4.3"></script>
+<script data-cfasync="false" src="app.bundle.js?v=4.6"></script>
 </body>
 </html>

@@ -1970,7 +1970,7 @@
     }
 
     // ---- بعد از اتصال به اینترنت: پیامک‌های ثبت‌شده در حالت آفلاین به سرور می‌روند (از راه ingest-buoy-sms؛ ثبت مستقیم تلمتری توسط RLS برای کاربر بسته است)
-    var UPL = { busy: false, blockedUntil: 0 };
+    var UPL = { busy: false, blockedUntil: 0, p: null };
     function ingestUrl2() {
         var base = 'https://gyjynftzwdcfjjgyuetr.supabase.co';
         try { if (typeof SUPABASE_URL === 'string' && SUPABASE_URL) base = SUPABASE_URL; } catch (e) {}
@@ -1990,25 +1990,31 @@
         inbox.forEach(function (m) { if (m.id === id) m.syncedMain = true; });
         ls(INBOX, JSON.stringify(inbox));
     }
-    function flushUnsyncedSms() {
+    function flushUnsyncedSms(force) {
         try {
-            if (UPL.busy || !navigator.onLine || Date.now() < UPL.blockedUntil) return;
-            if (window.__connMode && window.__connMode !== 'online') return;
+            if (force === true) UPL.blockedUntil = 0;
+            if (UPL.busy) return UPL.p || Promise.resolve();
+            if (!navigator.onLine || Date.now() < UPL.blockedUntil) return Promise.resolve();
+            if (window.__connMode && window.__connMode !== 'online') return Promise.resolve();
             var pend = jp(lg(INBOX), []).filter(function (m) { return m.syncedMain === false && m.mode === 'pwa_sms'; });
-            if (!pend.length) return;
+            if (!pend.length) return Promise.resolve();
             UPL.busy = true;
-            getRelayKeyAsync().then(function (key) {
-                if (!key) { UPL.busy = false; UPL.blockedUntil = Date.now() + 600000; return; }
-                var list = pend.slice().reverse().slice(0, 40), i = 0;     // قدیمی‌ترین اول
-                (function next() {
-                    if (i >= list.length) { UPL.busy = false; return; }
+            UPL.p = getRelayKeyAsync().then(function (key) {
+                if (!key) { UPL.blockedUntil = Date.now() + 600000; return; }
+                var list = pend.slice().reverse().slice(0, 200), i = 0;     // قدیمی‌ترین اول
+                function next() {
+                    if (i >= list.length) return Promise.resolve();
                     var m = list[i++];
-                    fetch(ingestUrl2(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key }, body: JSON.stringify({ sms: m.body }) })
-                        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); markSmsSynced(m.id); next(); })
-                        .catch(function () { UPL.busy = false; UPL.blockedUntil = Date.now() + 600000; });
-                })();
-            });
-        } catch (e) { UPL.busy = false; }
+                    return fetch(ingestUrl2(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key }, body: JSON.stringify({ sms: m.body }) })
+                        .then(function (r) {
+                            if (r.ok || r.status === 400) { markSmsSynced(m.id); return next(); }   // 400 = پیامک نامعتبر؛ نباید صف را برای همیشه ببندد
+                            throw new Error('http ' + r.status);
+                        });
+                }
+                return next().catch(function () { UPL.blockedUntil = Date.now() + 600000; });
+            }).then(function () { UPL.busy = false; UPL.p = null; }, function () { UPL.busy = false; UPL.p = null; });
+            return UPL.p;
+        } catch (e) { UPL.busy = false; return Promise.resolve(); }
     }
     window.addEventListener('online', function () { UPL.blockedUntil = 0; setTimeout(flushUnsyncedSms, 3000); });
     setInterval(flushUnsyncedSms, 60000);
@@ -2206,7 +2212,7 @@ window.RAYKA_CFG = Object.assign({
     SAFE_MIN_PCT: 20,
     NOMINAL_V: 7.4,
     // لینک اشتراک iCloud شورت‌کات آیفون (پس از یک‌بار ساخت شورت‌کات SAYRA-SMS روی آیفون و Share > Copy iCloud Link، لینک را اینجا قرار دهید تا برای همهٔ کاربران با یک لمس نصب شود)
-    IOS_SHORTCUT_URL: 'https://www.icloud.com/shortcuts/a2be7d95e6a2428684beba4ef0eeec9a',
+    IOS_SHORTCUT_URL: 'https://www.icloud.com/shortcuts/236fa3bf8cee4aaab1e27d4e4195ee7f',
     IOS_SHORTCUT_NAME: 'SAYRA-SMS'
 }, window.RAYKA_CFG || {});
 ;
@@ -3501,7 +3507,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         W.rad = add($('gps-icon'), '<span class="sxc-radar"><b></b><b></b><b></b></span>');
     
     // عنوان کادر باتری حذف و به المان باتری تبدیل می‌شود (بدون نوار پایین)
-    W.batico = add($('battery-icon'), '<span class="sxc-batico"><i></i></span>', 'sxc-batw');
+    W.batico = null; // v4.6: آیکن باتری حذف شد
     ['val-rssi', 'val-satellites', 'val-speed'].forEach(function (id) { var r = $(id) && $(id).closest('.sx-row'); if (r) r.classList.add('sxc-hide'); });
     var mis = document.querySelector('.sx-c-mis .fa-hourglass-half'); if (mis) mis.style.fontSize = '1.25rem';
     var loc = document.querySelector('.sx-bottom-grid .fa-location-dot'); W.pin = add(loc, '<i class="fa-solid fa-location-dot"></i><u></u><u></u>', 'sxc-pin'); if (loc) { W.pinC = col(loc); }
@@ -5007,6 +5013,12 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         try { applyConnectionModeState('online'); } catch (e) {}
         useBackend('real');
         try { await loadFleetFromServer(); } catch (e) {}
+        // ابتدا پیامک‌های ثبت‌شده در حالت آفلاین را به سرور بفرست تا بقیهٔ گوشی‌ها هم ببینند (حداکثر ۸ ثانیه صبر)
+        try {
+            if (window.__raykaWebSms && typeof window.__raykaWebSms.flushUnsynced === 'function') {
+                await Promise.race([window.__raykaWebSms.flushUnsynced(true), new Promise(function (r) { setTimeout(r, 8000); })]);
+            }
+        } catch (e) {}
         try { startTelemetryPipeline(); } catch (e) {}
         syncDirty();
         try { if (typeof syncPendingTelemetryToServer === 'function') syncPendingTelemetryToServer(); } catch (e) {}
