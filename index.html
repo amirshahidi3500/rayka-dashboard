@@ -3447,24 +3447,13 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         // map is currently hidden (e.g. selection was saved from the "My Buoys" section) -
         // in that case it's deferred and applied as soon as the map becomes visible again
         let pendingMapFocus = null;
-        // Safe flyTo: skips buoys without a valid GPS position, and skips a hidden (0x0) map
-        // (e.g. while the login screen is still showing) - Leaflet's flyTo produces NaN there.
-        function safeFlyToBuoy(b) {
-            if (!map || !b) return false;
-            if (b.lat === null || b.lat === undefined || b.lon === null || b.lon === undefined) return false;
-            const lat = Number(b.lat), lon = Number(b.lon);
-            if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) return false;
-            const el = map.getContainer();
-            if (!el || el.clientWidth === 0 || el.clientHeight === 0) return false;
-            map.invalidateSize();
-            map.flyTo([lat, lon], 9, { duration: 0.8 });
-            return true;
-        }
         function focusMapOnBuoy(b) {
             if (!map) return;
             const mapVisible = document.getElementById('sec-recent-data').style.display !== 'none';
 
-            if (mapVisible && safeFlyToBuoy(b)) {
+            if (mapVisible) {
+                map.invalidateSize();
+                map.flyTo([b.lat, b.lon], 9, { duration: 0.8 });
                 pendingMapFocus = null;
             } else {
                 pendingMapFocus = b;
@@ -3579,7 +3568,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
                 setTimeout(() => {
                     map.invalidateSize();
                     const target = pendingMapFocus || buoysFleet.find(x => x.id === appState.buoyId);
-                    if (target) safeFlyToBuoy(target);
+                    if (target) map.flyTo([target.lat, target.lon], 9, { duration: 0.8 });
                     pendingMapFocus = null;
                 }, 300);
             }
@@ -6165,8 +6154,7 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
         }
 
         async function enterApp() {
-            try { await loadFleetFromServer(); }
-            catch (err) { console.error('loadFleetFromServer failed:', err); }
+            await loadFleetFromServer();
             document.getElementById('auth-screen').style.display = 'none'; document.body.classList.remove('sx-login-open');
             document.getElementById('app-shell').style.display = 'block';
             applyRolePermissions();
@@ -6320,6 +6308,6 @@ html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=4.0"></script>
+<script data-cfasync="false" src="app.bundle.js?v=4.1"></script>
 </body>
 </html>

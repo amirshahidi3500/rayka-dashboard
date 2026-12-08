@@ -253,7 +253,7 @@
     }
     function parseSms(raw, senderPhone) {
         if (!raw || typeof raw !== 'string') return null;
-        var trimmed = raw.trim();
+        var trimmed = raw.replace(/§/g, '_').trim();
         var m = trimmed.match(/RA[IY]KA:[^\r\n]*/i);
         var hasPrefix = !!m;
         var line = m ? m[0].trim() : trimmed;
@@ -298,6 +298,11 @@
         if (kv.FAN && /^\d+:\d+:\d+:\d+:\d+$/.test(kv.FAN.trim())) {
             var fp = kv.FAN.trim().split(':').map(function (x) { return parseInt(x, 10); });
             patch.fan = { m: fp[0] ? 1 : 0, a: fp[1] ? 1 : 0, p: Math.max(0, Math.min(100, fp[2] | 0)), l: Math.max(1, Math.min(3, fp[3] | 0)), on: fp[4] ? 1 : 0 };
+            changed.push({ k: 'fan', v: patch.fan });
+        }
+        if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
+            var _i = function (v, d) { var n = parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10); return isFinite(n) ? n : d; };
+            patch.fan = { m: _i(kv.FANM, 0) ? 1 : 0, a: _i(kv.FANA, 1) ? 1 : 0, p: Math.max(0, Math.min(100, _i(kv.FANP, 70))), l: Math.max(1, Math.min(3, _i(kv.FANL, 2))), on: _i(kv.FANON, 0) ? 1 : 0 };
             changed.push({ k: 'fan', v: patch.fan });
         }
         if (kv.INT !== undefined && kv.INT !== '') {
@@ -640,7 +645,7 @@
             var flab = cmdt('fan') + ': ' + (fon ? (m ? (cmdt('fanMan') + ' ' + pc + '%') : cmdt('fanAuto')) : cmdt('off'));
             items.push({
                 dedupKey: 'fan',
-                parts: ['FAN=' + m + ':' + a + ':' + pc + ':' + l + ':' + fon],
+                parts: ['FANM=' + m, 'FANA=' + a, 'FANP=' + pc, 'FANL=' + l, 'FANON=' + fon],
                 patch: { fan: { m: m, a: a, p: pc, l: l, on: fon } },
                 label: flab
             });
@@ -1440,7 +1445,7 @@
     }
 
     function extractRaykaLines(rawText) {
-        var text = String(rawText || '').trim();
+        var text = String(rawText || '').replace(/§/g, '_').trim();
         if (!text) return [];
         var matches = text.match(/RA[IY]KA:[\s\S]*?(?=(?:RA[IY]KA:)|$)/gi);
         if (matches && matches.length) {
@@ -1451,11 +1456,12 @@
 
     function importSms(rawText, sender) {
         var lines = extractRaykaLines(rawText);
-        if (!lines.length) return { ok: false, count: 0, dup: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
+        if (!lines.length) return { ok: false, count: 0, dup: 0, unused: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
 
         var now = Date.now();
         var inbox = jp(lg(INBOX), []);
-        var count = 0, dupSkipped = 0, telem = 0, acks = 0, states = 0, alertsAdded = 0, lastTelRow = null, lastBuoyId = '';
+        var count = 0, dupSkipped = 0, telem = 0, acks = 0, states = 0, alertsAdded = 0, lastTelRow = null, lastBuoyId = '', unused = 0, unusedKeys = '', processed = 0, prevLatest = {};
+        function latestTsOf(id) { var m = 0; cache.telemetry.forEach(function (t) { if (t.buoy_id === id) { var v = Date.parse(t.device_ts) || 0; if (v > m) m = v; } }); return m; }
         var stateUpdates = [], allChanges = [];
 
         lines.forEach(function (line, idx) {
@@ -1465,8 +1471,10 @@
             // پیامکی که قبلاً ثبت شده (مثلاً فایل inbox.txt دوباره خوانده شود) نادیده گرفته می‌شود تا وضعیت قدیمی دوباره اعمال نشود
             var dupInbox = inbox.some(function (m) { return m.body === p.raw; });
             if (dupInbox) { dupSkipped++; return; }
-            count++;
+            var useful = false;
+            processed++;
             lastBuoyId = p.id;
+            if (prevLatest[p.id] === undefined) prevLatest[p.id] = latestTsOf(p.id);
             if (!dupInbox) {
                 inbox.unshift({
                     id: 'in-' + recvMs + '-' + idx,
@@ -1480,7 +1488,7 @@
                 });
             }
 
-            if (processAckNack(p)) acks++;
+            if (processAckNack(p)) { acks++; useful = true; }
 
             if (!p.nack) {
                 var sp = extractStatePatch(p);
@@ -1488,13 +1496,14 @@
                     mergeBuoyMeta(p.id, sp.patch);
                     stateUpdates.push({ id: p.id, patch: sp.patch });
                     allChanges = allChanges.concat(sp.changed);
-                    states++;
+                    states++; useful = true;
                 }
             }
 
             var row = telemetryRowFromParsed(p, recvMs, 'sms-' + recvMs + '-' + idx);
             if (row) {
-                lastTelRow = row;
+                useful = true;
+                if (!lastTelRow || row.device_ts >= lastTelRow.device_ts) lastTelRow = row;
                 var dupTel = cache.telemetry.some(function (t) { return t.buoy_id === row.buoy_id && t.device_ts === row.device_ts; });
                 if (!dupTel) {
                     cache.telemetry.push(row);
@@ -1510,6 +1519,7 @@
 
             var hits = detectAlerts(p);
             if (hits.length) {
+                useful = true;
                 var owner = cache.owner_id || ((typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || 'local');
                 hits.forEach(function (hit) {
                     var aid = 'local-' + recvMs + '-' + hit.kind;
@@ -1531,17 +1541,23 @@
                 });
                 if (cache.alerts.length > 100) cache.alerts = cache.alerts.slice(0, 100);
             }
+            if (useful) count++; else { unused++; unusedKeys = Object.keys(p.kv || {}).join(','); }
         });
 
+        var older = false, latestStr = '';
+        if (lastTelRow) {
+            older = (Date.parse(lastTelRow.device_ts) || 0) < (prevLatest[lastTelRow.buoy_id] || 0);
+            var ld = new Date(lastTelRow.device_ts), z2 = function (n) { return (n < 10 ? '0' : '') + n; };
+            latestStr = [lastTelRow.battery_voltage != null ? lastTelRow.battery_voltage + 'V' : '', lastTelRow.rssi != null ? lastTelRow.rssi + 'dBm' : '', z2(ld.getHours()) + ':' + z2(ld.getMinutes())].filter(Boolean).join(' · ');
+        }
         var summary = formatStateSummary(lastBuoyId, allChanges);
+        if (processed > 0) { ls(INBOX, JSON.stringify(inbox.slice(0, 200))); saveCache(); }
         if (count > 0) {
-            ls(INBOX, JSON.stringify(inbox.slice(0, 200)));
-            saveCache();
-            applyImportedNow(lastTelRow, stateUpdates);
+            applyImportedNow(lastTelRow && !older ? lastTelRow : null, stateUpdates);
             try { window.dispatchEvent(new CustomEvent('rayka-web-sms', { detail: { count: count, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded } })); } catch (e) {}
         }
 
-        return { ok: count > 0, count: count, dup: dupSkipped, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
+        return { ok: count > 0, count: count, dup: dupSkipped, unused: unused, unusedKeys: unusedKeys, older: older, latest: latestStr, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
     }
 
     function applyImportedNow(lastTelRow, stateUpdates) {
@@ -1556,13 +1572,9 @@
                     stateUpdates.forEach(function (u) { applyLivePatchToUi(u.id, u.patch, isOnline); });
                 }
                 if (window.__raykaOnSms) window.__raykaOnSms();
-                // پیامک تله‌متری باید در حالت آفلاین SMS هم روی کارت‌های داشبورد اعمال شود.
-                // فقط همگام‌سازی با سرور به حالت آنلاین و وجود اینترنت محدود می‌ماند.
                 if (lastTelRow && typeof window.applyTelemetryToBuoy === 'function') {
                     window.applyTelemetryToBuoy(lastTelRow, { alreadyOnServer: false });
-                    if (isOnline && navigator.onLine && typeof window.syncPendingTelemetryToServer === 'function') {
-                        window.syncPendingTelemetryToServer();
-                    }
+                    if (navigator.onLine) { setTimeout(flushUnsyncedSms, 500); }
                 }
             } catch (e) {}
         }
@@ -1702,11 +1714,7 @@
 
     function handleImportText(txt, sender) {
         var r = importSms(txt, sender);
-        if (r.ok) {
-            toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('ok').replace('{n}', r.count)), 'ok');
-            try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-        } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
-        else { toast(rtx('bad'), 'err'); }
+        reportImport(r, false);
         return r;
     }
 
@@ -1753,11 +1761,7 @@
             var out = [], left = files.length;
             var finish = function () {
                 var r = importSms(out.join('\n'), 'SMS File');
-                if (r.ok) {
-                    toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('fileOk').replace('{n}', r.count)), 'ok');
-                    try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-                } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
-                else { toast(rtx('fileBad'), 'err'); }
+                reportImport(r, true);
                 inp.remove();
             };
             files.forEach(function (f, i) {
@@ -1827,13 +1831,7 @@
                 history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
             } catch (e) {}
             if (isIOS() && !isStandalone()) { setTimeout(function () { showSafariNotice(q.raw); }, 700); return; }
-            setTimeout(function () {
-                if (r.ok) {
-                    toast(r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : rtx('ok').replace('{n}', r.count)), 'ok');
-                    try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-                } else if (r.dup) { toast(rtx('allDup'), 'ok'); }
-                else { toast(rtx('bad'), 'err'); }
-            }, 900);
+            setTimeout(function () { reportImport(r, false); }, 900);
         } catch (e) {}
     }
 
@@ -1937,7 +1935,73 @@
     window.addEventListener('rayka-web-sms', function () { var f = document.getElementById('sx-sms-fab'); if (f) f.classList.remove('pulse'); });
 
     (function () { try { var o = window.sxConfirmYes; if (typeof o === 'function' && !o.__w) { var w = function () { window.__sxLastConfirm = Date.now(); return o.apply(this, arguments); }; w.__w = 1; window.sxConfirmYes = w; } } catch (e) {} })();
+
+    // ---- گزارش واضح بعد از خواندن پیامک: چه چیزی ثبت شد، یا چرا چیزی تغییر نکرد
+    var IMP_TX = {
+        fa: { unused: 'پیامک بویه شناخته شد ولی چیزی برای نمایش نداشت (کلیدها: {k})', older: 'زمان این پیامک از آخرین داده قدیمی‌تر است' },
+        en: { unused: 'Buoy SMS recognised but had nothing to show (keys: {k})', older: 'This SMS is older than the latest data' },
+        ar: { unused: 'تم التعرف على رسالة العوامة لكن لا تحتوي على ما يُعرض (المفاتيح: {k})', older: 'هذه الرسالة أقدم من آخر البيانات' }
+    };
+    function reportImport(r, fromFile) {
+        var T = IMP_TX[lang()] || IMP_TX.fa, msg, kind = 'ok';
+        if (r.ok) {
+            msg = r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : (fromFile ? rtx('fileOk') : rtx('ok')).replace('{n}', r.count));
+            if (r.latest) msg += ' · ' + r.latest;
+            if (r.older) msg += ' — ' + T.older;
+            try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
+        } else if (r.unused) { msg = T.unused.replace('{k}', r.unusedKeys || '-'); kind = 'err'; }
+        else if (r.dup) { msg = rtx('allDup'); }
+        else { msg = fromFile ? rtx('fileBad') : rtx('bad'); kind = 'err'; }
+        toast(msg, kind);
+    }
+
+    // ---- بعد از اتصال به اینترنت: پیامک‌های ثبت‌شده در حالت آفلاین به سرور می‌روند (از راه ingest-buoy-sms؛ ثبت مستقیم تلمتری توسط RLS برای کاربر بسته است)
+    var UPL = { busy: false, blockedUntil: 0 };
+    function ingestUrl2() {
+        var base = 'https://gyjynftzwdcfjjgyuetr.supabase.co';
+        try { if (typeof SUPABASE_URL === 'string' && SUPABASE_URL) base = SUPABASE_URL; } catch (e) {}
+        return base.replace(/\/+$/, '') + '/functions/v1/ingest-buoy-sms';
+    }
+    function getRelayKeyAsync() {
+        try { if (typeof relayKeyValue === 'string' && relayKeyValue) return Promise.resolve(relayKeyValue); } catch (e) {}
+        try {
+            if (typeof sb !== 'undefined' && sb && sb.rpc && navigator.onLine) {
+                return Promise.resolve(sb.rpc('get_my_relay_key')).then(function (r) { return (r && !r.error && typeof r.data === 'string') ? r.data : ''; }).catch(function () { return ''; });
+            }
+        } catch (e) {}
+        return Promise.resolve('');
+    }
+    function markSmsSynced(id) {
+        var inbox = jp(lg(INBOX), []);
+        inbox.forEach(function (m) { if (m.id === id) m.syncedMain = true; });
+        ls(INBOX, JSON.stringify(inbox));
+    }
+    function flushUnsyncedSms() {
+        try {
+            if (UPL.busy || !navigator.onLine || Date.now() < UPL.blockedUntil) return;
+            if (window.__connMode && window.__connMode !== 'online') return;
+            var pend = jp(lg(INBOX), []).filter(function (m) { return m.syncedMain === false && m.mode === 'pwa_sms'; });
+            if (!pend.length) return;
+            UPL.busy = true;
+            getRelayKeyAsync().then(function (key) {
+                if (!key) { UPL.busy = false; UPL.blockedUntil = Date.now() + 600000; return; }
+                var list = pend.slice().reverse().slice(0, 40), i = 0;     // قدیمی‌ترین اول
+                (function next() {
+                    if (i >= list.length) { UPL.busy = false; return; }
+                    var m = list[i++];
+                    fetch(ingestUrl2(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key }, body: JSON.stringify({ sms: m.body }) })
+                        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); markSmsSynced(m.id); next(); })
+                        .catch(function () { UPL.busy = false; UPL.blockedUntil = Date.now() + 600000; });
+                })();
+            });
+        } catch (e) { UPL.busy = false; }
+    }
+    window.addEventListener('online', function () { UPL.blockedUntil = 0; setTimeout(flushUnsyncedSms, 3000); });
+    setInterval(flushUnsyncedSms, 60000);
+    setTimeout(flushUnsyncedSms, 8000);
+
     window.__raykaWebSms = {
+        flushUnsynced: flushUnsyncedSms,
         clientDelivery: clientDelivery,
         queueServerCommand: queueServerCommand,
         parseSms: parseSms,
