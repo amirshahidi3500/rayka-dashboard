@@ -220,6 +220,16 @@
                 b = list[i];
                 if (b.id.toUpperCase() === up) return b.id;
             }
+            // ۱.۵) تطبیق بدون پیشوند RAYKA-/SAYRA- و بدون حساسیت به _ و - (582134-014 ← RAYKA-582134-014)
+            var normId = function (s) { return String(s || '').toUpperCase().replace(/[\s_]+/g, '-').replace(/^(RAYKA|SAYRA)-?/, ''); };
+            var nUp = normId(up);
+            if (nUp) {
+                for (i = 0; i < list.length; i++) { if (normId(list[i].id) === nUp) return list[i].id; }
+                if (nUp.length >= 3 && !/^\d+$/.test(nUp)) {
+                    var hits = list.filter(function (x) { var nb = normId(x.id); return nb.length > nUp.length && nb.slice(-nUp.length - 1) === '-' + nUp; });
+                    if (hits.length === 1) return hits[0].id;
+                }
+            }
             // ۲) تطبیق با شمارهٔ عددی (1 -> 01 -> RAYKA-01، یا 47 -> RAYKA-47، یا 100 -> RAYKA-100)
             if (/^\d+$/.test(up)) {
                 var nInt = parseInt(up, 10);
@@ -1456,10 +1466,11 @@
 
     function importSms(rawText, sender) {
         var lines = extractRaykaLines(rawText);
-        if (!lines.length) return { ok: false, count: 0, dup: 0, unused: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
+        if (!lines.length) return { ok: false, count: 0, unknown: 0, dup: 0, unused: 0, telem: 0, acks: 0, states: 0, alerts: 0 };
 
         var now = Date.now();
         var inbox = jp(lg(INBOX), []);
+        var unknown = 0, unknownIds = {}, knownIds = allKnownBuoys().map(function (x) { return x.id; });
         var count = 0, dupSkipped = 0, telem = 0, acks = 0, states = 0, alertsAdded = 0, lastTelRow = null, lastBuoyId = '', unused = 0, unusedKeys = '', processed = 0, prevLatest = {};
         function latestTsOf(id) { var m = 0; cache.telemetry.forEach(function (t) { if (t.buoy_id === id) { var v = Date.parse(t.device_ts) || 0; if (v > m) m = v; } }); return m; }
         var stateUpdates = [], allChanges = [];
@@ -1467,6 +1478,7 @@
         lines.forEach(function (line, idx) {
             var p = parseSms(line, sender);
             if (!p) return;
+            if (knownIds.length > 0 && !findBuoy(p.id)) { unknown++; unknownIds[p.id] = 1; return; }
             var recvMs = now + idx;
             // پیامکی که قبلاً ثبت شده (مثلاً فایل inbox.txt دوباره خوانده شود) نادیده گرفته می‌شود تا وضعیت قدیمی دوباره اعمال نشود
             var dupInbox = inbox.some(function (m) { return m.body === p.raw; });
@@ -1557,7 +1569,7 @@
             try { window.dispatchEvent(new CustomEvent('rayka-web-sms', { detail: { count: count, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded } })); } catch (e) {}
         }
 
-        return { ok: count > 0, count: count, dup: dupSkipped, unused: unused, unusedKeys: unusedKeys, older: older, latest: latestStr, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
+        return { ok: count > 0, count: count, unknown: unknown, unknownIds: Object.keys(unknownIds).join(', '), known: knownIds.join(', '), dup: dupSkipped, unused: unused, unusedKeys: unusedKeys, older: older, latest: latestStr, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded };
     }
 
     function applyImportedNow(lastTelRow, stateUpdates) {
@@ -1938,9 +1950,9 @@
 
     // ---- گزارش واضح بعد از خواندن پیامک: چه چیزی ثبت شد، یا چرا چیزی تغییر نکرد
     var IMP_TX = {
-        fa: { unused: 'پیامک بویه شناخته شد ولی چیزی برای نمایش نداشت (کلیدها: {k})', older: 'زمان این پیامک از آخرین داده قدیمی‌تر است' },
-        en: { unused: 'Buoy SMS recognised but had nothing to show (keys: {k})', older: 'This SMS is older than the latest data' },
-        ar: { unused: 'تم التعرف على رسالة العوامة لكن لا تحتوي على ما يُعرض (المفاتيح: {k})', older: 'هذه الرسالة أقدم من آخر البيانات' }
+        fa: { unknownId: 'شناسهٔ «{id}» با هیچ‌کدام از بویه‌های شما نمی‌خواند (بویه‌های شما: {k})', unkn: '{n} پیامک برای بویهٔ ناشناس نادیده گرفته شد', unused: 'پیامک بویه شناخته شد ولی چیزی برای نمایش نداشت (کلیدها: {k})', older: 'زمان این پیامک از آخرین داده قدیمی‌تر است' },
+        en: { unknownId: 'ID “{id}” matches none of your buoys (yours: {k})', unkn: '{n} SMS for an unknown buoy were ignored', unused: 'Buoy SMS recognised but had nothing to show (keys: {k})', older: 'This SMS is older than the latest data' },
+        ar: { unknownId: 'المعرّف «{id}» لا يطابق أي عوامة لديك (عوامتك: {k})', unkn: 'تم تجاهل {n} رسالة لعوامة غير معروفة', unused: 'تم التعرف على رسالة العوامة لكن لا تحتوي على ما يُعرض (المفاتيح: {k})', older: 'هذه الرسالة أقدم من آخر البيانات' }
     };
     function reportImport(r, fromFile) {
         var T = IMP_TX[lang()] || IMP_TX.fa, msg, kind = 'ok';
@@ -1948,8 +1960,10 @@
             msg = r.summary ? r.summary : (r.acks > 0 && r.telem === 0 ? rtx('ackOk') : (fromFile ? rtx('fileOk') : rtx('ok')).replace('{n}', r.count));
             if (r.latest) msg += ' · ' + r.latest;
             if (r.older) msg += ' — ' + T.older;
+            if (r.unknown) msg += ' · ' + T.unkn.replace('{n}', r.unknown);
             try { if (typeof sxFeedback === 'function') sxFeedback('success'); } catch (e) {}
-        } else if (r.unused) { msg = T.unused.replace('{k}', r.unusedKeys || '-'); kind = 'err'; }
+        } else if (r.unknown) { msg = T.unknownId.replace('{id}', r.unknownIds || '?').replace('{k}', r.known || '-'); kind = 'err'; }
+        else if (r.unused) { msg = T.unused.replace('{k}', r.unusedKeys || '-'); kind = 'err'; }
         else if (r.dup) { msg = rtx('allDup'); }
         else { msg = fromFile ? rtx('fileBad') : rtx('bad'); kind = 'err'; }
         toast(msg, kind);
