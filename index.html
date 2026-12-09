@@ -1192,29 +1192,6 @@ html[data-bs-theme="light"] .offcanvas.offcanvas-start{background:rgba(255,255,2
 html[data-bs-theme="light"] .btn-close-white{filter:none;opacity:.6}
 </style>
 </link><link href="skin/local-theme.css" rel="stylesheet">
-<style id="sx-v46">
-/* v4.6 */
-.offline-banner,.offline-banner.show{display:none!important}
-.sx-cell[hidden]{display:none!important}
-.sx-top-grid{gap:.35rem!important;grid-auto-rows:108px!important}
-@media (min-width:576px){.sx-top-grid{grid-auto-rows:122px!important}}
-.sx-bottom-grid{gap:.35rem!important;grid-auto-rows:auto!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
-html body .sx-bottom-grid .sx-box{height:auto;min-height:112px!important}
-html body .sx-top-grid .sx-box{padding:.7rem .75rem!important}
-html body .sx-c-gsm .sx-box>.d-flex:first-child,html body .sx-c-gps .sx-box>.d-flex:first-child{flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:center!important;gap:8px!important}
-html body .sx-c-gsm .sx-box>.d-flex:first-child>:first-child,html body .sx-c-gps .sx-box>.d-flex:first-child>:first-child{flex:0 1 auto!important;min-width:0}
-html body .sx-c-gsm .sx-box,html body .sx-c-gps .sx-box,html body .sx-c-bat .sx-box{justify-content:center!important}
-#val-gsm-status,#val-gps-status{display:none!important}
-.sx-c-bat .battery-icon-wrap,.sx-c-bat .sxc-ico{display:none!important}
-.sx-coords-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px 8px;direction:ltr;font-variant-numeric:tabular-nums}
-.sx-coords-line #val-gps-coords{font-size:.85rem;font-weight:700;color:var(--accent,#3b82f6)}
-.sx-coords-line .sx-copy-btn{margin-inline-start:auto}
-html[data-bs-theme=light] .sx-ctl .sx-ctl-row,html[data-bs-theme=light] .sx-ctl .sxl,html[data-bs-theme=light] .sx-ctl .form-switch{box-shadow:none!important;background:none!important;border-radius:0!important}
-html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
-/* نوار شناور: لبهٔ بالا زیر ناحیهٔ وضعیت گوشی نرود */
-.sx-island-wrap{position:sticky!important;top:0!important;z-index:1030;margin:-.5rem -.5rem 6px!important;padding:calc(env(safe-area-inset-top,0px) + 6px) .5rem 6px!important;background:linear-gradient(to bottom,var(--bg-main) 82%,transparent)}
-@media (min-width:768px){.sx-island-wrap{margin:-1.5rem -1.5rem 6px!important;padding:calc(env(safe-area-inset-top,0px) + 6px) 1.5rem 6px!important}}
-</style>
 </head>
 <body class="p-2 p-md-4 sx-login-open">
 <div id="auth-screen">
@@ -1457,7 +1434,7 @@ html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
 <i class="fa-solid fa-battery-full text-success" id="battery-icon"></i>
 </span>
 </div>
-<div class="metric-val status-ok mt-2"><span id="val-soc" hidden>92</span><span id="val-bat">12.6</span><small class="text-muted"> V</small></div>
+<div class="metric-val status-ok mt-2"><span id="val-soc">92</span>٪ <small class="text-muted">·</small> <span id="val-bat">12.6</span><small class="text-muted"> V</small></div>
 <div class="status-block-value mt-1" id="val-bat-status">متصل</div>
 </div></div>
 <div class="sx-cell sx-c-gsm"><div class="card p-3 sx-box"><div class="d-flex justify-content-between align-items-center"><span class="text-muted small" id="txt-gsm-label">وضعیت GSM</span><i class="fa-solid fa-signal fa-lg text-success" id="gsm-icon"></i></div>
@@ -1520,17 +1497,18 @@ html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
 </div>
 </div>
 </div>
-<div class="sx-coords-line">
-<i class="fa-solid fa-location-dot text-primary"></i>
-<span class="sx-sub" id="txt-lbl-gps">موقعیت دقیق GPS</span>
-<span id="val-gps-coords">28.9712 N, 50.8361 E</span>
-<button aria-label="کپی مختصات" class="sx-copy-btn" id="btn-copy-coords" onclick="copyCoords()" title="کپی مختصات" type="button"><i class="fa-regular fa-copy"></i></button>
-</div>
 </div>
 </div>
 </div>
 <div class="sx-bottom-grid">
-<div class="sx-cell" hidden><div class="card p-3 sx-box" id="leak-card">
+<div class="sx-cell "><div class="card p-3 sx-box">
+<div class="d-flex justify-content-between align-items-center">
+<span class="text-muted small" id="txt-lbl-gps">موقعیت دقیق GPS</span>
+<i class="fa-solid fa-location-dot text-primary"></i>
+</div>
+<div class="metric-val text-primary mt-2 fs-6" id="val-gps-coords">28.9712 N, 50.8361 E</div>
+<div class="sx-copy-row"><button aria-label="کپی مختصات" class="sx-copy-btn" id="btn-copy-coords" onclick="copyCoords()" title="کپی مختصات" type="button"><i class="fa-regular fa-copy"></i></button></div></div></div>
+<div class="sx-cell "><div class="card p-3 sx-box" id="leak-card">
 <div class="d-flex justify-content-between align-items-center">
 <span class="text-muted small" id="txt-lbl-leak">سنسور نشتی آب</span>
 <i class="fa-solid fa-droplet text-info" id="leak-icon"></i>
@@ -6504,6 +6482,6 @@ html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=4.6"></script>
+<script data-cfasync="false" src="app.bundle.js?v=4.7"></script>
 </body>
 </html>
