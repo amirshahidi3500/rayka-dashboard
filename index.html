@@ -2317,18 +2317,15 @@ html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
                     if (!rec.raw_sms) continue;                       // بدون متن پیامک نمی‌شود به تابع سرور داد
                     const m = inboxByBody[rec.raw_sms];
                     if (m) { if (m.syncedMain) await markTelemetrySynced(rec.local_id); continue; }
-                    let r, txt = '';
-                    const body = (window.__raykaWebSms && window.__raykaWebSms.canonicalSms) ? window.__raykaWebSms.canonicalSms(rec.raw_sms, '') : rec.raw_sms;
+                    let r;
                     try {
                         r = await fetch(SUPABASE_URL + '/functions/v1/ingest-buoy-sms', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key },
-                            body: JSON.stringify({ sms: body })
+                            body: JSON.stringify({ sms: rec.raw_sms })
                         });
-                        txt = await r.text();
                     } catch (e) { console.warn('همگام‌سازی رکورد آفلاین (شبکه/CORS):', e.message); return; }
-                    if (r.status === 200 || r.status === 400) await markTelemetrySynced(rec.local_id);
-                    else if (r.status === 202) { if (!/waiting for buoy pairing/i.test(txt)) { console.warn('رکورد آفلاین پذیرفته نشد:', txt); await markTelemetrySynced(rec.local_id); } }
+                    if (r.ok || r.status === 400) await markTelemetrySynced(rec.local_id);
                     else { console.warn('همگام‌سازی رکورد آفلاین: http ' + r.status); return; }
                 }
             } finally { telSyncBusy = false; }
@@ -6507,6 +6504,6 @@ html[data-bs-theme=light] .sx-ctl .sx-ctl-row{margin-top:0!important}
             });
         }
     </script>
-<script data-cfasync="false" src="app.bundle.js?v=4.7"></script>
+<script data-cfasync="false" src="app.bundle.js?v=4.6"></script>
 </body>
 </html>
