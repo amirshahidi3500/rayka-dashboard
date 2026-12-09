@@ -1563,18 +1563,7 @@
             latestStr = [lastTelRow.battery_voltage != null ? lastTelRow.battery_voltage + 'V' : '', lastTelRow.rssi != null ? lastTelRow.rssi + 'dBm' : '', z2(ld.getHours()) + ':' + z2(ld.getMinutes())].filter(Boolean).join(' · ');
         }
         var summary = formatStateSummary(lastBuoyId, allChanges);
-        if (processed > 0) {
-            // پیامکی که هنوز به سرور نرفته هرگز حذف نمی‌شود (حتی بیش از ۲۰۰ تا)؛ فقط پیامک‌های ارسال‌شدهٔ قدیمی کوتاه می‌شوند
-            var keptSynced = 0, keep = [];
-            for (var ti = 0; ti < inbox.length; ti++) {
-                var tm = inbox[ti];
-                if (tm.syncedMain === false && tm.mode === 'pwa_sms') keep.push(tm);
-                else if (keptSynced < 200) { keptSynced++; keep.push(tm); }
-            }
-            inbox = keep.slice(0, 3000);
-            ls(INBOX, JSON.stringify(inbox));
-            saveCache();
-        }
+        if (processed > 0) { ls(INBOX, JSON.stringify(inbox.slice(0, 200))); saveCache(); }
         if (count > 0) {
             applyImportedNow(lastTelRow && !older ? lastTelRow : null, stateUpdates);
             try { window.dispatchEvent(new CustomEvent('rayka-web-sms', { detail: { count: count, telem: telem, acks: acks, states: states, buoyId: lastBuoyId, summary: summary, alerts: alertsAdded } })); } catch (e) {}
@@ -1996,61 +1985,111 @@
         } catch (e) {}
         return Promise.resolve('');
     }
-    function uploadBody(raw) {
-        var s = String(raw || '');
-        try {
-            var p = parseSms(s);
-            if (p && p.id) s = s.replace(/(^|[:,])\s*ID\s*=\s*[^,]*/i, function (_, pre) { return pre + 'ID=' + p.id; });
-        } catch (e) {}
-        return s;
-    }
-    function markSmsSynced(id, note) {
+    function markSmsSynced(id) {
         var inbox = jp(lg(INBOX), []);
-        inbox.forEach(function (m) { if (m.id === id) { m.syncedMain = true; if (note) m.syncNote = note; } });
+        inbox.forEach(function (m) { if (m.id === id) { m.syncedMain = true; m.syncedAt = Date.now(); delete m.syncErr; delete m.syncSkip; } });
         ls(INBOX, JSON.stringify(inbox));
     }
+    // سرور پیامک را دید ولی نپذیرفت (مثلاً بویه برای این حساب پیدا نشد): علت ذخیره می‌شود و بی‌نهایت تکرار نمی‌شود
+    function markSmsFailed(id, reason) {
+        var inbox = jp(lg(INBOX), []);
+        inbox.forEach(function (m) { if (m.id === id) { m.syncedMain = false; m.syncSkip = true; m.syncErr = String(reason || '').slice(0, 160); } });
+        ls(INBOX, JSON.stringify(inbox));
+    }
+    // شناسهٔ بویه را همان‌طور که اپ تشخیص داده (مثلاً ID=14 یا 582134-014) به شناسهٔ دقیق بویه تبدیل می‌کند؛ سرور فقط شناسهٔ دقیق را می‌پذیرد
+    function canonicalSms(body, sender) {
+        try {
+            var p = parseSms(body, sender);
+            if (!p || !p.id || !findBuoy(p.id)) return String(body || '');
+            var line = String(p.raw);
+            if (/(^|[:,])\s*ID\s*=/i.test(line)) return line.replace(/(^|[:,])(\s*)ID\s*=\s*[^,]*/i, function (m, a, sp) { return a + sp + 'ID=' + p.id; });
+            return line.replace(/^(RA[IY]KA:)/i, '$1ID=' + p.id + ',');
+        } catch (e) { return String(body || ''); }
+    }
+    function senderForServer(s) { var d = String(s || '').replace(/\D/g, ''); return d.length >= 7 ? String(s) : undefined; }
+    var UP_TX = {
+        fa: { sent: '{n} پیامک ثبت‌شده در حالت آفلاین به سرور ارسال شد', bad: '{n} پیامک به سرور رسید ولی پذیرفته نشد (بویه برای این حساب پیدا نشد یا هنوز تأیید نشده)', key: 'کلید واسط نامعتبر است؛ دوباره وارد شوید یا کلید جدید بگیرید' },
+        en: { sent: '{n} offline message(s) uploaded to the server', bad: '{n} message(s) reached the server but were not accepted (buoy not found for this account or not confirmed)', key: 'Relay key is invalid; sign in again or get a new key' },
+        ar: { sent: 'تم رفع {n} رسالة مسجّلة دون اتصال إلى الخادم', bad: 'وصلت {n} رسالة إلى الخادم لكن لم تُقبل (العوامة غير موجودة لهذا الحساب أو غير مؤكدة)', key: 'مفتاح الوسيط غير صالح؛ سجّل الدخول مجدداً أو احصل على مفتاح جديد' }
+    };
+    function upt(k) { var l = 'fa'; try { l = lang(); } catch (e) {} return (UP_TX[l] || UP_TX.fa)[k]; }
+    function freshRelayKey() {
+        try {
+            if (typeof sb !== 'undefined' && sb && sb.rpc && navigator.onLine) {
+                return Promise.resolve(sb.rpc('get_my_relay_key')).then(function (r) { return (r && !r.error && typeof r.data === 'string') ? r.data : ''; }).catch(function () { return ''; });
+            }
+        } catch (e) {}
+        return Promise.resolve('');
+    }
+    // یک‌بار: پیامک‌هایی که قبلاً اشتباهاً «ارسال‌شده» علامت خورده بودند (سرور ۲۰۲/نادیده گرفته بود) دوباره در صف قرار می‌گیرند
+    (function migrateInbox47() {
+        try {
+            if (lg('rayka_mig_v47') === '1') return;
+            var inbox = jp(lg(INBOX), []), lim = Date.now() - 7 * 86400000;
+            inbox.forEach(function (m) {
+                if (m && m.mode === 'pwa_sms' && m.syncedMain === true && !m.syncedAt && (m.receivedAt || 0) > lim && !/ALERT\s*=|LEAK\s*=\s*1/i.test(m.body || '')) m.syncedMain = false;
+            });
+            ls(INBOX, JSON.stringify(inbox));
+            ls('rayka_mig_v47', '1');
+        } catch (e) {}
+    })();
     function flushUnsyncedSms(force) {
         try {
             if (force === true) UPL.blockedUntil = 0;
             if (UPL.busy) return UPL.p || Promise.resolve();
             if (!navigator.onLine || Date.now() < UPL.blockedUntil) return Promise.resolve();
             if (window.__connMode && window.__connMode !== 'online') return Promise.resolve();
-            var pend = jp(lg(INBOX), []).filter(function (m) { return m.syncedMain === false && m.mode === 'pwa_sms'; });
+            var pend = jp(lg(INBOX), []).filter(function (m) { return m.syncedMain === false && m.mode === 'pwa_sms' && !m.syncSkip; });
             if (!pend.length) return Promise.resolve();
             UPL.busy = true;
+            var sent = 0, rejected = 0, keyBad = false;
             UPL.p = getRelayKeyAsync().then(function (key) {
                 if (!key) { UPL.blockedUntil = Date.now() + 600000; return; }
-                var list = pend.slice().reverse().slice(0, 1000), i = 0;     // قدیمی‌ترین اول
+                var list = pend.slice().reverse().slice(0, 200), i = 0, retriedKey = false;     // قدیمی‌ترین اول
                 function next() {
                     if (i >= list.length) return Promise.resolve();
                     var m = list[i++];
-                    return fetch(ingestUrl2(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key }, body: JSON.stringify({ sms: uploadBody(m.body) }) })
+                    var payload = { sms: canonicalSms(m.body, m.sender) };
+                    var snd = senderForServer(m.sender); if (snd) payload.sender = snd;
+                    return fetch(ingestUrl2(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Key': key }, body: JSON.stringify(payload) })
                         .then(function (r) {
-                            return r.text().then(function (t) {
-                                if (r.status === 200) { markSmsSynced(m.id); return next(); }
-                                if (r.status === 400) { markSmsSynced(m.id, 'invalid'); return next(); }   // پیامک نامعتبر؛ صف را برای همیشه نمی‌بندد
+                            return r.text().then(function (txt) {
+                                if (r.status === 200) { markSmsSynced(m.id); sent++; return next(); }
                                 if (r.status === 202) {
-                                    // سرور پذیرفت ولی ذخیره نکرد: بویهٔ ناشناس برای این کلید → دوباره تلاش بی‌فایده است؛ منتظر تأیید/اتصال → بماند
-                                    if (/unknown buoy/i.test(t)) { UPL.ignored = (UPL.ignored || 0) + 1; markSmsSynced(m.id, 'unknown-buoy'); return next(); }
-                                    throw new Error('waiting: ' + t);
+                                    if (/waiting for buoy pairing/i.test(txt)) return next();                // بویه هنوز اتصال را تأیید نکرده؛ بعداً دوباره
+                                    markSmsFailed(m.id, txt); rejected++; return next();                    // نادیده گرفته شد؛ علت ذخیره شد
+                                }
+                                if (r.status === 400) { markSmsFailed(m.id, txt || 'invalid'); rejected++; return next(); }
+                                if (r.status === 401) {
+                                    if (!retriedKey) {                                                       // کلید قدیمی/عوض‌شده؟ یک‌بار کلید تازه بگیر
+                                        retriedKey = true;
+                                        return freshRelayKey().then(function (k2) { if (k2 && k2 !== key) { key = k2; i--; return next(); } keyBad = true; throw new Error('http 401'); });
+                                    }
+                                    keyBad = true; throw new Error('http 401');
                                 }
                                 throw new Error('http ' + r.status);
                             });
                         });
                 }
-                return next().catch(function () { UPL.blockedUntil = Date.now() + 600000; }).then(function () {
-                    if (UPL.ignored) { var n = UPL.ignored; UPL.ignored = 0; try { toast(n + ' پیامک توسط سرور برای «بویهٔ ناشناس» نادیده گرفته شد؛ شناسهٔ ID داخل پیامک را بررسی کنید', 'err'); } catch (e) {} }
-                });
-            }).then(function () { UPL.busy = false; UPL.p = null; }, function () { UPL.busy = false; UPL.p = null; });
+                return next().catch(function () { UPL.blockedUntil = Date.now() + 600000; });
+            }).then(function () {
+                UPL.busy = false; UPL.p = null;
+                if (sent > 0) toast(upt('sent').replace('{n}', sent), 'ok');
+                if (rejected > 0) toast(upt('bad').replace('{n}', rejected), 'err');
+                if (keyBad) toast(upt('key'), 'err');
+            }, function () { UPL.busy = false; UPL.p = null; });
             return UPL.p;
         } catch (e) { UPL.busy = false; return Promise.resolve(); }
     }
     window.addEventListener('online', function () { UPL.blockedUntil = 0; setTimeout(flushUnsyncedSms, 3000); });
     setInterval(flushUnsyncedSms, 60000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(flushUnsyncedSms, 1200); });
+    window.addEventListener('pageshow', function () { setTimeout(flushUnsyncedSms, 1500); });
     setTimeout(flushUnsyncedSms, 8000);
 
     window.__raykaWebSms = {
         flushUnsynced: flushUnsyncedSms,
+        canonicalSms: canonicalSms,
         clientDelivery: clientDelivery,
         queueServerCommand: queueServerCommand,
         parseSms: parseSms,
@@ -3536,7 +3575,7 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         W.rad = add($('gps-icon'), '<span class="sxc-radar"><b></b><b></b><b></b></span>');
     
     // عنوان کادر باتری حذف و به المان باتری تبدیل می‌شود (بدون نوار پایین)
-    W.batico = add($('battery-icon'), '<span class="sxc-batico"><i></i></span>', 'sxc-batw');
+    W.batico = null; // v4.6: آیکن باتری حذف شد
     ['val-rssi', 'val-satellites', 'val-speed'].forEach(function (id) { var r = $(id) && $(id).closest('.sx-row'); if (r) r.classList.add('sxc-hide'); });
     var mis = document.querySelector('.sx-c-mis .fa-hourglass-half'); if (mis) mis.style.fontSize = '1.25rem';
     var loc = document.querySelector('.sx-bottom-grid .fa-location-dot'); W.pin = add(loc, '<i class="fa-solid fa-location-dot"></i><u></u><u></u>', 'sxc-pin'); if (loc) { W.pinC = col(loc); }
@@ -4969,6 +5008,8 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
             var r = _apply.apply(this, arguments);
             try {
                 if (t && t.buoy_id) {
+                    var _pv = lastInfo[t.buoy_id], _pm = _pv ? (Date.parse(_pv.device_ts) || 0) : 0, _nm = Date.parse(t.device_ts) || 0;
+                    if (_pv && _nm && _nm < _pm) return r;           // ردیف قدیمی‌تر از آنچه ذخیره شده است: نادیده بگیر
                     lastInfo[t.buoy_id] = t;
                     if (!liTimer) liTimer = setTimeout(function () { liTimer = null; fset('lastinfo.json', JSON.stringify(lastInfo)); }, 4000);
                 }
@@ -4983,6 +5024,19 @@ window.SAYRA_MAP={"region":[42.0,20.0,66.0,41.0],"S":10000,"world":[[-3,-714990,
         try { for (var id in li) { try { await window.applyTelemetryToBuoy(li[id], { alreadyOnServer: true }); } catch (e) {} } }
         finally { window.cacheTelemetryLocally = real; }
     }
+
+    // ورود آنلاین: اگر آخرین اطلاعات ذخیره‌شده (مثلاً از پیامک آفلاین) از سرور جدیدتر است، همان نشان داده شود و به سرور فرستاده شود
+    (function hookEnterApp47() {
+        var _e = window.enterApp;
+        if (typeof _e !== 'function' || _e.__v47) return;
+        window.enterApp = async function () {
+            var r = await _e.apply(this, arguments);
+            try { if (backend === 'real') { await restoreLastInfo(); } } catch (e) {}
+            try { setTimeout(function () { if (window.__raykaWebSms && window.__raykaWebSms.flushUnsynced) window.__raykaWebSms.flushUnsynced(true); }, 1500); } catch (e) {}
+            return r;
+        };
+        window.enterApp.__v47 = true;
+    })();
 
     // ====================================================================== ۳) فایل ورود و ورود آفلاین (فقط اپ)
     var LOGIN = 'login.json';
