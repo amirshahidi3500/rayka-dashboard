@@ -15,8 +15,8 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.1">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.99ed9272">
+  <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
 
@@ -984,20 +984,28 @@
     </div>
   </div></div>
 
-  <!-- Scripts: libs (Chart.js + Leaflet + Supabase) + jsQR + XLSX -> offline map + QR -> Backend Sync + App -->
-  <script data-cfasync="false" src="libs.js"></script>
-  <script data-cfasync="false" src="lib/jsQR.js"></script>
-  <script data-cfasync="false" src="lib/xlsx.full.min.js"></script>
-  <script data-cfasync="false" src="skin/qr.js"></script>
-  <script data-cfasync="false" src="skin/local-map.js"></script>
-  <script data-cfasync="false" src="sayra-sync.js?v=5.0"></script>
-  <script data-cfasync="false" src="sayra-app.js?v=5.0"></script>
+  <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.99ed9272"></script>
   <script data-cfasync="false">
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
-      });
-    }
+    setTimeout(function () {
+      if (typeof window.selectRole === 'function') return;
+      try {
+        if (sessionStorage.getItem('sx_retry')) return;
+        sessionStorage.setItem('sx_retry', '1');
+        var jobs = [];
+        if (window.caches && caches.keys) {
+          jobs.push(caches.keys().then(function (ks) {
+            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          }));
+        }
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          }));
+        }
+        Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+      } catch (e) {}
+    }, 15000);
   </script>
 </body>
 </html>

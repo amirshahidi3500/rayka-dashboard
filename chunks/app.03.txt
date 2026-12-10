@@ -1,0 +1,595 @@
+state === 'suspended') au.resume();
+      oct = buildOcean(au, au.destination, 0.085);
+      if ($('oc')) $('oc').classList.remove('off');
+    } catch (e) {}
+  }
+
+  var lastWarnedBatTs = {};
+  function maybeWarnLowBat(b, vbat, tsMs, notifyUser) {
+    if (!b || vbat === null || vbat === undefined || !(Number(vbat) > 0)) return;
+    var tier = S.batAlertTier ? S.batAlertTier(vbat) : 'none';
+    if (tier !== 'low' && tier !== 'cutoff') return;
+    if (!notifyUser) return;
+    var stamp = String(b.id) + '@' + String(tsMs || 0);
+    if (lastWarnedBatTs[b.id] === stamp) return;
+    lastWarnedBatTs[b.id] = stamp;
+    toast(T(tier === 'cutoff' ? 'batWarnCutoff' : 'batWarnLow') + ' (' + F(vbat, 2) + ' V)', 'err');
+  }
+
+  var locNameTried = new Set();
+  async function autoNameLocation(b) {
+    if (!b || !isFinite(Number(b.lat)) || !isFinite(Number(b.lon))) return;
+    var cur = String(b.place || '').trim();
+    var auto = !cur || cur === '—' || /^[\d.\-°NSEW, ]+$/.test(cur);
+    if (!auto || locNameTried.has(b.id)) return;
+    locNameTried.add(b.id);
+    b.place = Math.abs(b.lat).toFixed(2) + '° ' + (b.lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(b.lon).toFixed(2) + '° ' + (b.lon >= 0 ? 'E' : 'W');
+    if (navigator.onLine !== false) {
+      try {
+        var r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=' + lang + '&lat=' + b.lat + '&lon=' + b.lon);
+        var j = await r.json(), a = (j && j.address) || {};
+        var nm = a.city || a.town || a.village || a.county || a.state || a.state_district;
+        if (nm) b.place = a.country ? (nm + '، ' + a.country) : nm;
+      } catch (e) {}
+    }
+    if (S.sb && S.ready && role === 'host' && connMode === 'online' && navigator.onLine !== false) {
+      try { await S.sb.from('buoys').update({ location_name: b.place }).eq('id', b.id); } catch (e) {}
+    } else if (S.markBuoyDirty && role === 'host') {
+      S.markBuoyDirty(b.id, { location_name: b.place }, {});
+    }
+    persistBuoySnapshot();
+    renderFleet();
+    if (b.id === activeBuoyId) applyBuoy(b.id);
+  }
+
+  function applyTelemetryRecord(t, opts) {
+    opts = opts || {};
+    if (!t || !t.buoy_id) return false;
+    var b = buoys.find(function (x) { return x.id === t.buoy_id; });
+    if (!b) return false;
+    if (b.pairStatus && b.pairStatus !== 'connected' && b.pairStatus !== 'has_data' && !opts.allowPending) return false;
+
+    var tsMs = t.device_ts ? Date.parse(t.device_ts) : Date.now();
+    if (isNaN(tsMs)) tsMs = Date.now();
+    if (opts.alreadyOnServer && b.hasData && b.lastTelTs && tsMs < b.lastTelTs) return false;
+    var isNewPacket = !b.lastTelTs || tsMs > b.lastTelTs;
+
+    if (t.lat !== null && t.lat !== undefined) b.lat = Number(t.lat);
+    if (t.lon !== null && t.lon !== undefined) b.lon = Number(t.lon);
+    if (t.battery_voltage !== null && t.battery_voltage !== undefined) {
+      b.vbat = Number(t.battery_voltage);
+      b.soc = S.estimateSocFromVoltage ? S.estimateSocFromVoltage(b.vbat) : Math.max(0, Math.min(100, Math.round(((b.vbat - 6.0) / 2.0) * 100)));
+    }
+    if (t.temp_in !== null && t.temp_in !== undefined) b.ti = Number(t.temp_in);
+    if (t.temp_ext !== null && t.temp_ext !== undefined) b.to = Number(t.temp_ext);
+    if (t.hum_int !== null && t.hum_int !== undefined) b.rh = Number(t.hum_int);
+    if (t.current_ma !== null && t.current_ma !== undefined) b.curr = Number(t.current_ma);
+    if (t.rssi !== null && t.rssi !== undefined) { b.rssi = Number(t.rssi); b.gsm = 1; }
+    if (t.sat !== null && t.sat !== undefined) { b.sat = Number(t.sat); }
+    if (t.gps_fix !== null && t.gps_fix !== undefined) { b.gpsFix = t.gps_fix; b.gps = (t.gps_fix && t.gps_fix !== '0') ? 1 : b.gps; }
+    else if (t.lat !== null && t.lon !== null) { b.gps = 1; }
+    if (t.leak !== null && t.leak !== undefined) { b.leak = t.leak ? 'WET' : 'DRY'; }
+
+    b.lastUpdate = t.device_ts || new Date(tsMs).toISOString();
+    b.lastTelTs = Math.max(b.lastTelTs || 0, tsMs);
+    b.hasData = true;
+    b.meta = b.meta || {};
+    if (b.meta.status !== 'has_data') {
+      b.meta.status = 'has_data';
+      b.pairStatus = 'has_data';
+      if (role === 'host') saveBuoyMeta(b);
+    }
+    if (S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
+    if (isNewPacket && t.battery_voltage !== null && t.battery_voltage !== undefined) {
+      maybeWarnLowBat(b, t.battery_voltage, tsMs, !opts.silent);
+    }
+    if (!opts.skipLoc) autoNameLocation(b);
+    persistBuoySnapshot();
+
+    if (b.id === activeBuoyId) applyBuoy(b.id);
+    if (curSection === 'buoy-detail' && b.id === detailBuoyId) renderDetailAll(false);
+    renderFleet();
+    return true;
+  }
+
+  function applyBuoyRowState(row) {
+    if (!row || !row.id) return false;
+    var b = buoys.find(function (x) { return x.id === row.id; });
+    if (!b) return false;
+    var dirty = (S.getDirtyMap && S.getDirtyMap()[b.id]) || null;
+    var sMeta = (row.meta && typeof row.meta === 'object') ? row.meta : {};
+    var sTs = Number(sMeta._metaTs || (sMeta.updatedAt ? Date.parse(sMeta.updatedAt) : 0) || 0);
+    // Keep newer local offline edits until synced
+    if (dirty && dirty.updatedAt && dirty.updatedAt > sTs) return false;
+
+    if (row.name) b.name = row.name;
+    if (row.location_name && row.location_name !== '—') b.place = row.location_name;
+    if (row.pair_status) b.pairStatus = (row.pair_status === 'connected' && b.hasData) ? 'has_data' : row.pair_status;
+    if ('pair_error' in row) b.pairError = row.pair_error || null;
+    if (row.relay_phone) b.relay = row.relay_phone;
+    if (row.sim_number) b.sim = row.sim_number;
+    b.meta = Object.assign({}, b.meta || {}, sMeta);
+    if (typeof b.meta.rs485 === 'boolean') b.sw.sr = b.meta.rs485;
+    if (typeof b.meta.display === 'boolean') b.sw.sd = b.meta.display;
+    if (typeof b.meta.robot === 'boolean') b.sw.sp = b.meta.robot;
+    if (typeof b.meta.wifi === 'boolean') b.sw.swf = b.meta.wifi;
+    if (b.meta.fan && typeof b.meta.fan === 'object') b.fan = Object.assign({}, b.fan, b.meta.fan);
+    if (b.meta.intervalSeconds) b.intervalSec = Number(b.meta.intervalSeconds);
+    if (b.meta.missionStart) b.msStart = String(b.meta.missionStart).slice(0, 16);
+    if (b.meta.missionEnd) b.msEnd = String(b.meta.missionEnd).slice(0, 16);
+    if (typeof b.meta.missionOn === 'boolean') b.missionOn = b.meta.missionOn;
+    if (Array.isArray(b.meta.recipients)) b.recipients = b.meta.recipients.slice();
+    if (typeof b.meta.mainIdx === 'number') b.mainIdx = b.meta.mainIdx;
+    if (b.meta.robotWeightKg != null) b.robotW = b.meta.robotWeightKg;
+    if (b.meta.anchorLengthM != null) b.ancLen = b.meta.anchorLengthM;
+    if (b.meta.anchorWeightKg != null) b.ancW = b.meta.anchorWeightKg;
+    if (b.meta.powerCapacityMah != null) b.batCap = b.meta.powerCapacityMah;
+    b.day = calcMissionDay(b.msStart, b.msEnd);
+    persistBuoySnapshot();
+    if (b.id === activeBuoyId) applyBuoy(b.id);
+    if (curSection === 'buoy-settings' && $('bsBuoySelect') && $('bsBuoySelect').value === b.id) {
+      var ae = document.activeElement;
+      if (!(ae && $('sec-buoy-settings').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) loadBuoySettingsForm();
+    }
+    renderFleet();
+    return true;
+  }
+
+  async function loadFleetFromServer() {
+    if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) return;
+    var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
+    if (!ownerId) return;
+    try {
+      var res = await S.sb.from('buoys').select('*').eq('owner_id', ownerId);
+      if (res.error || !Array.isArray(res.data)) return;
+      var prevById = {};
+      buoys.forEach(function (x) { prevById[x.id] = x; });
+      var list = res.data;
+      if (!list.length && buoys.length && connMode !== 'online') return;
+
+      buoys = list.map(function (row) {
+        var old = prevById[row.id];
+        var nb = makeEmptyBuoy(row);
+        if (old && old.hasData) {
+          ['lat', 'lon', 'vbat', 'soc', 'ti', 'to', 'rh', 'curr', 'rssi', 'sat', 'gsm', 'gps', 'leak', 'lastUpdate', 'lastTelTs', 'hasData'].forEach(function (k) {
+            if (old[k] !== null && old[k] !== undefined) nb[k] = old[k];
+          });
+          if (nb.pairStatus === 'connected') nb.pairStatus = 'has_data';
+        }
+        return nb;
+      });
+      if (!buoys.some(function (x) { return x.id === activeBuoyId; })) {
+        activeBuoyId = buoys[0] ? buoys[0].id : null;
+        pendingBuoyId = activeBuoyId;
+        detailBuoyId = activeBuoyId;
+      }
+      persistBuoySnapshot();
+      applyBuoy(activeBuoyId);
+      renderFleet();
+      startPairPoll();
+    } catch (e) {}
+  }
+
+  async function fetchLatestTelemetryForAllBuoys() {
+    if (!S.sb || !S.ready || !buoys.length || navigator.onLine === false) return;
+    try {
+      var ids = buoys.map(function (b) { return b.id; });
+      var res = await S.sb.from('telemetry').select('*').in('buoy_id', ids)
+        .order('device_ts', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false }).limit(200);
+      if (res.error || !Array.isArray(res.data)) return;
+      var seen = {};
+      res.data.forEach(function (r) {
+        if (seen[r.buoy_id]) return;
+        seen[r.buoy_id] = true;
+        applyTelemetryRecord(r, { alreadyOnServer: true, silent: true });
+      });
+    } catch (e) {}
+  }
+
+  async function syncBuoyStatesFromBackend() {
+    if (!S.sb || !S.ready || !currentUser || !buoys.length || navigator.onLine === false) return;
+    try {
+      var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
+      var res = await S.sb.from('buoys').select('id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number').eq('owner_id', ownerId);
+      if (!res.error && Array.isArray(res.data)) res.data.forEach(applyBuoyRowState);
+    } catch (e) {}
+  }
+
+  async function loadRelayKey() {
+    if (role !== 'host' || !S.sb || !S.ready || navigator.onLine === false) return;
+    try {
+      var res = await S.sb.rpc('get_my_relay_key');
+      if (!res.error && typeof res.data === 'string' && res.data) {
+        relayKeyValue = res.data;
+        if (S.setRelayKeyCached) S.setRelayKeyCached(relayKeyValue);
+        if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;
+      }
+    } catch (e) {}
+  }
+
+  async function startGuestSession(name, mobile, referral) {
+    if (!S.sb || !S.ready) return;
+    try {
+      var r = await S.sb.rpc('guest_session_start', {
+        p_mobile: mobile, p_referral: referral, p_name: name, p_user_agent: (navigator.userAgent || '').slice(0, 200)
+      });
+      if (!r.error && r.data) {
+        guestSessionId = r.data;
+        clearInterval(guestPingTimer);
+        guestPingTimer = setInterval(function () { if (guestSessionId && S.sb) S.sb.rpc('guest_session_ping', { p_id: guestSessionId }); }, 60000);
+      }
+    } catch (e) {}
+  }
+
+  window.loadGuestSessions = async function (showToast) {
+    if (role !== 'host' || !S.sb || !S.ready || navigator.onLine === false) return;
+    try {
+      var res = await S.sb.from('guest_sessions').select('*').order('login_at', { ascending: false }).limit(500);
+      if (res.error || !Array.isArray(res.data)) return;
+      guestLog = res.data;
+      renderGuestTable();
+      persistBuoySnapshot();
+      if (showToast) toastKey('guestsRefreshed', 'info');
+    } catch (e) {}
+  };
+
+  async function saveBuoyMeta(b, colPatch) {
+    if (!b) return;
+    b.meta = b.meta || {};
+    b.meta._metaTs = Date.now();
+    persistBuoySnapshot();
+    if (connMode === 'sms' && smsReceiver === 'proxy' && S.sendReceiverCommand) {
+      // Proxy server will also accept buoy updates when supported
+    }
+    if (S.sb && S.ready && role === 'host' && connMode === 'online' && navigator.onLine !== false) {
+      try {
+        var upd = Object.assign({ meta: b.meta }, colPatch || {});
+        var r = await S.sb.from('buoys').update(upd).eq('id', b.id);
+        if (!r.error) return;
+      } catch (e) {}
+    }
+    if (S.markBuoyDirty && role === 'host') S.markBuoyDirty(b.id, colPatch || {}, b.meta);
+  }
+
+  function enterApp(r) {
+    role = (currentUser && currentUser.role) || r || role || 'host';
+    $('authScreen').classList.add('hidden');
+    $('appShell').style.display = 'block';
+    startOceanAuto();
+    var isHost = role === 'host';
+    $('userRoleBadge').textContent = T(isHost ? 'roleHostLabel' : 'roleGuestLabel');
+    $('userRoleBadge').classList.toggle('guest', !isHost);
+    [].forEach.call(document.querySelectorAll('[data-host-only="1"]'), function (el) { el.style.display = isHost ? '' : 'none'; });
+    if ($('sysTabGuestsBtn')) $('sysTabGuestsBtn').style.display = isHost ? '' : 'none';
+    $('ctlLockBadge').style.display = isHost ? 'none' : '';
+    if ($('btnOnlineSmsRead')) $('btnOnlineSmsRead').style.display = isHost ? '' : 'none';
+    if ($('refCodeTxt')) $('refCodeTxt').textContent = (currentUser && currentUser.referralCode) || '—';
+    if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue || '—';
+
+    showSection('recent-data');
+    setConnMode(connMode);
+    initLiveMap();
+    applyBuoy(activeBuoyId);
+    renderFleet();
+    renderSupport();
+    renderGuestTable();
+    renderSmsLists();
+    updateFanUI();
+    updWifiSms();
+    if (liveMap) setTimeout(function () { liveMap.invalidateSize(); focusLiveBuoy(curB()); }, 80);
+    if (!window.SAYRA_MAP && window.__sayraEnsure) {
+      window.__sayraEnsure('map').then(function () { try { window.dispatchEvent(new Event('sayra-map-ready')); } catch (e) {} }).catch(function () {});
+    }
+    lastClkSec = -1; tickClk(true);
+
+    if (S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+      if (isHost) {
+        loadRelayKey();
+        if (S.SecurityService) S.SecurityService.syncFromServer(false, currentUser && currentUser.uid);
+        startAlertWatch();
+        if ('Notification' in window && Notification.permission === 'granted' && S.ensurePushSubscription) {
+          S.ensurePushSubscription(false, role).then(updatePushStatusText);
+        }
+      }
+      Promise.resolve(S.syncAllToCloud ? S.syncAllToCloud({ connMode: connMode, role: role }) : null)
+        .then(function () { return loadFleetFromServer(); })
+        .then(function () { return fetchLatestTelemetryForAllBuoys(); })
+        .then(function () { return isHost ? loadGuestSessions(false) : null; });
+    }
+    toast(lang === 'en' ? (isHost ? 'Signed in as Host' : 'Signed in as Guest') : lang === 'ar' ? (isHost ? 'تم الدخول كمضيف' : 'تم الدخول كضيف') : (isHost ? 'با دسترسی میزبان وارد شدید' : 'با دسترسی مهمان وارد شدید'), 'info');
+  }
+  window.demoEnter = enterApp;
+
+  window.appLogout = async function () {
+    dr(false);
+    lockAllSensitive();
+    clearInterval(onlinePollTimer); onlinePollTimer = null;
+    clearInterval(localPollTimer); localPollTimer = null;
+    clearInterval(alertPollTimer); alertPollTimer = null;
+    clearInterval(pairPollTimer); pairPollTimer = null;
+    clearInterval(gsTimer); gsTimer = null;
+    if (S.unsubscribeRealtime) S.unsubscribeRealtime();
+    stopSirenLoop();
+    try { if (S.removeThisDevicePush) await Promise.race([S.removeThisDevicePush(), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
+    if (guestSessionId && S.sb) {
+      var sid = guestSessionId; guestSessionId = null; clearInterval(guestPingTimer);
+      try { await Promise.race([S.sb.rpc('guest_session_end', { p_id: sid }), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
+    }
+    if (S.sb) try { await S.sb.auth.signOut(); } catch (e) {}
+    currentUser = null;
+    $('appShell').style.display = 'none';
+    $('authScreen').classList.remove('hidden');
+    syncSmsFab();
+  };
+  window.demoLogout = window.appLogout;
+
+  function lockAllSensitive(exceptSec) {
+    if (exceptSec !== 'buoy-settings' && exceptSec !== 'buoy') {
+      bsUnlocked = false;
+      if ($('bsProtected')) $('bsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'guests') {
+      guestsUnlocked = false;
+      if ($('guestsProtected')) $('guestsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'relay-settings' && exceptSec !== 'smsSecrets') {
+      smsSecretsUnlocked = false;
+      if ($('smsSecretsProtected')) $('smsSecretsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'smsHistory') {
+      smsHistoryUnlocked = false;
+      if ($('smsHistoryProtected')) $('smsHistoryProtected').classList.remove('open');
+    }
+  }
+
+  /* ---------------- Navigation & Drawer + Auto Re-Lock ---------------- */
+  window.dr = function (open) { $('dr').classList.toggle('s', open); $('sc').classList.toggle('s', open); tone(open ? 580 : 420, 0.12); };
+
+  window.showSection = function (sec) {
+    if (role !== 'host' && sec !== 'recent-data' && sec !== 'buoy-detail') sec = 'recent-data';
+    /* Immediate PIN/Password re-lock whenever user leaves ANY section and enters/returns */
+    if (curSection !== sec) lockAllSensitive(null);
+    curSection = sec;
+    var mapSec = {
+      'recent-data': 'sec-recent-data', 'fleet': 'sec-fleet', 'buoy-detail': 'sec-buoy-detail',
+      'settings': 'sec-settings', 'buoy-settings': 'sec-buoy-settings', 'anchor-setup': 'sec-anchor',
+      'relay-settings': 'sec-relay-settings', 'support': 'sec-support'
+    };
+    Object.keys(mapSec).forEach(function (k) {
+      var el = $(mapSec[k]); if (el) el.classList.toggle('on', k === sec);
+    });
+    [].forEach.call(document.querySelectorAll('.nl[data-sec]'), function (btn) {
+      btn.classList.toggle('on', btn.dataset.sec === sec || (sec === 'anchor-setup' && btn.dataset.sec === 'buoy-settings'));
+    });
+    dr(false);
+    if (sec === 'recent-data' && liveMap) setTimeout(function () { liveMap.invalidateSize(); focusLiveBuoy(curB()); }, 160);
+    if (sec === 'buoy-detail') renderDetailPage();
+    if (sec === 'buoy-settings') loadBuoySettingsForm();
+    if (sec === 'settings') updWifiSms();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function stopOnlinePipeline() {
+    clearInterval(onlinePollTimer); onlinePollTimer = null;
+    if (S.unsubscribeRealtime) S.unsubscribeRealtime();
+  }
+  function stopLocalPolling() {
+    clearInterval(localPollTimer); localPollTimer = null;
+  }
+
+  async function pollLocalNetwork() {
+    if (connMode === 'esp' && S.pollNearEsp) {
+      var st = await S.pollNearEsp('http://192.168.4.1');
+      if (st && st.buoy_id) applyTelemetryRecord(st, { alreadyOnServer: false });
+      return;
+    }
+    if (connMode === 'sms' && smsReceiver === 'proxy' && S.pollReceiverServer) {
+      var data = await S.pollReceiverServer(localServerUrl);
+      if (!data) return;
+      if (Array.isArray(data)) {
+        data.forEach(function (it) {
+          var raw = typeof it === 'string' ? it : (it && it.sms);
+          var p = raw && S.parseRaykaSms ? S.parseRaykaSms(raw, buoys) : null;
+          if (p && p.telemetry) applyTelemetryRecord(p.telemetry, { alreadyOnServer: false });
+        });
+      } else {
+        if (Array.isArray(data.buoys)) {
+          data.buoys.forEach(function (row) {
+            if (!buoys.some(function (x) { return x.id === row.id; })) buoys.push(makeEmptyBuoy(row));
+            applyBuoyRowState(row);
+          });
+        }
+        if (Array.isArray(data.telemetry)) {
+          data.telemetry.forEach(function (row) { applyTelemetryRecord(row, { alreadyOnServer: false }); });
+        }
+        if (Array.isArray(data.alerts) && role === 'host') {
+          alertRows = data.alerts.filter(function (a) { return !a.acked_at; });
+          renderAlertOverlay();
+        }
+      }
+      updateCloudStatusBar(true);
+    }
+  }
+
+  function startTelemetryPipeline() {
+    stopOnlinePipeline();
+    stopLocalPolling();
+    if (connMode === 'online') {
+      if (S.subscribeRealtime && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+        S.subscribeRealtime(currentUser && currentUser.uid, {
+          isHost: role === 'host',
+          onTelemetry: function (row) { applyTelemetryRecord(row, { alreadyOnServer: true }); },
+          onBuoy: function (row) { applyBuoyRowState(row); },
+          onAlert: function () { fetchAlerts(); }
+        });
+      }
+      onlinePollTimer = setInterval(function () {
+        if (connMode !== 'online' || document.hidden || navigator.onLine === false) return;
+        syncBuoyStatesFromBackend();
+        fetchLatestTelemetryForAllBuoys();
+        if (role === 'host' && S.syncAllToCloud) S.syncAllToCloud({ connMode: connMode, role: role });
+      }, 20000);
+    } else if (connMode === 'esp' || (connMode === 'sms' && smsReceiver === 'proxy')) {
+      pollLocalNetwork();
+      localPollTimer = setInterval(pollLocalNetwork, connMode === 'esp' ? 5000 : 2500);
+    }
+  }
+
+  /* ---------------- Connection Mode & Offline SMS Read FAB ---------------- */
+  function syncSmsFab() {
+    var fab = $('sxReadFab'); if (!fab) return;
+    var show = $('authScreen').classList.contains('hidden') && connMode === 'sms' && smsReceiver === 'self' && role === 'host';
+    fab.classList.toggle('show', !!show);
+  }
+  window.setConnMode = function (m, rec) {
+    var prevMode = connMode;
+    connMode = m;
+    if (rec) smsReceiver = rec;
+    else if (m === 'sms' && !smsReceiver) smsReceiver = 'self';
+    document.body.classList.toggle('sx-map-online', m === 'online');
+    document.body.classList.toggle('sx-map-offline', m !== 'online');
+    var tag = $('connTag'), txt = $('connTagTxt'), sub = $('connTagSub');
+    tag.className = 'conn-tag' + (m === 'sms' ? ' sms' : m === 'esp' ? ' esp' : '');
+    txt.textContent = T(m === 'online' ? 'online' : 'offline');
+    sub.textContent = m === 'esp' ? T('subEsp') : m === 'sms' ? (smsReceiver === 'proxy' ? ' · Hotspot' : T('subSms')) : '';
+    if ($('hdrChipTxt')) $('hdrChipTxt').textContent = T(m === 'online' ? 'connOnlineChip' : (m === 'esp' ? 'connEspChip' : 'connSmsChip'));
+    if ($('hdrLed')) $('hdrLed').style.setProperty('--c', m === 'online' ? 'var(--gr)' : (m === 'esp' ? 'var(--bl)' : 'var(--am)'));
+    if ($('btnModeOn')) $('btnModeOn').classList.toggle('on', m === 'online');
+    if ($('btnModeOff')) $('btnModeOff').classList.toggle('on', m !== 'online');
+    updateCloudStatusBar();
+    syncSmsFab();
+    startTelemetryPipeline();
+    if (m === 'online' && prevMode !== 'online' && currentUser && navigator.onLine !== false && S.syncAllToCloud) {
+      S.syncAllToCloud({ connMode: 'online', role: role, force: true }).then(function () {
+        return loadFleetFromServer();
+      }).then(function () {
+        return fetchLatestTelemetryForAllBuoys();
+      }).then(function () {
+        if (role === 'host') fetchAlerts();
+      });
+    }
+    if (liveMap) setTimeout(function () { liveMap.invalidateSize(); }, 80);
+    if (detMap) setTimeout(function () { detMap.invalidateSize(); }, 80);
+  };
+
+  function updateCloudStatusBar(proxyActive) {
+    var row = $('cloudSyncRow'), led = $('cloudSyncLed'), txt = $('cloudSyncTxt');
+    if (!row || !txt) return;
+    if (proxyActive && connMode === 'sms' && smsReceiver === 'proxy') {
+      row.style.color = 'var(--bl)';
+      if (led) led.style.setProperty('--c', 'var(--bl)');
+      txt.textContent = lang === 'en' ? 'Offline · Connected to receiver hotspot' : 'آفلاین · متصل به هات‌اسپات گوشی گیرنده';
+      return;
+    }
+    var ok = navigator.onLine !== false && connMode === 'online';
+    row.style.color = ok ? 'var(--gr)' : 'var(--am)';
+    if (led) led.style.setProperty('--c', ok ? 'var(--gr)' : 'var(--am)');
+    txt.textContent = ok ? T('cloudOk') : T('cloudOffline');
+  }
+  window.dismissNetOffer = function () {
+    var el = $('sxNetOffer');
+    if (el) el.setAttribute('hidden', '');
+  };
+  window.showNetOffer = function (kind) {
+    var el = $('sxNetOffer'); if (!el) return;
+    var isOff = kind === 'offline';
+    el.innerHTML =
+      '<div class="no-tx"><b>' + esc(T(isOff ? 'netOffT' : 'netBackT')) + '</b>' + esc(T(isOff ? 'netOffQ' : 'netBackQ')) + '</div>' +
+      '<div class="no-ac">' +
+        '<button type="button" class="btn btn-sm btn-pri" id="netOfferYes">' + esc(T('yesBtn')) + '</button>' +
+        '<button type="button" class="btn btn-sm" onclick="dismissNetOffer()">' + esc(T('noBtn')) + '</button>' +
+      '</div>';
+    el.removeAttribute('hidden');
+    $('netOfferYes').onclick = function () {
+      dismissNetOffer();
+      if (isOff) openModeSheet({ reason: 'nonet' });
+      else { setConnMode('online'); toastKey('backOnline'); }
+    };
+  };
+  window.__raykaOffer = {
+    offline: function () { showNetOffer('offline'); },
+    online: function () { showNetOffer('online'); }
+  };
+  window.addEventListener('offline', function () {
+    updateCloudStatusBar();
+    if (connMode === 'online') showNetOffer('offline');
+  });
+  window.addEventListener('online', function () {
+    updateCloudStatusBar();
+    if (connMode !== 'online' && currentUser) showNetOffer('online');
+    else {
+      dismissNetOffer();
+      if (currentUser && S.syncAllToCloud) {
+        S.syncAllToCloud({ connMode: 'online', role: role, force: true }).then(function () {
+          loadFleetFromServer();
+          fetchLatestTelemetryForAllBuoys();
+          if (role === 'host') fetchAlerts();
+        });
+      }
+    }
+  });
+  function onResumeForeground() {
+    if (document.hidden || !currentUser) return;
+    if (connMode === 'online' && navigator.onLine !== false) {
+      syncBuoyStatesFromBackend();
+      fetchLatestTelemetryForAllBuoys();
+      if (role === 'host') fetchAlerts();
+      if (S.syncAllToCloud) S.syncAllToCloud({ connMode: 'online', role: role });
+    } else if (connMode !== 'online') {
+      pollLocalNetwork();
+    }
+  }
+  document.addEventListener('visibilitychange', onResumeForeground);
+  window.addEventListener('focus', onResumeForeground);
+  window.addEventListener('pageshow', onResumeForeground);
+
+  /* ---------------- Home Dashboard Rendering ---------------- */
+  function setPill(id, ok, val, barsN) {
+    var e = $(id); if (!e) return;
+    e.dataset.st = ok ? 'ok' : 'wait';
+    var v = e.querySelector('.val'); if (v) v.textContent = val || '';
+    if (barsN !== undefined) {
+      [].forEach.call(e.querySelectorAll('.bars i'), function (b, idx) { b.classList.toggle('on', idx < barsN); });
+    }
+  }
+  function spark(id, seed, col) {
+    var el = $(id); if (!el) return;
+    if (el.dataset.seed === String(seed)) return;
+    el.dataset.seed = String(seed);
+    var p = [], y = 15;
+    for (var i = 0; i <= 24; i++) {
+      y += Math.sin(i * 0.7 + seed) * 3.2 + Math.cos(i * 1.5 + seed * 2) * 2;
+      y = Math.max(4, Math.min(26, y));
+      p.push((i * 5) + ' ' + y.toFixed(1));
+    }
+    el.innerHTML = '<path d="M' + p.join(' L') + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round"/>';
+  }
+  function fmtIsoDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return d.toLocaleDateString(dateLocale());
+  }
+
+  window.applyBuoy = function (id) {
+    if (id) { activeBuoyId = id; pendingBuoyId = id; detailBuoyId = id; }
+    var b = curB();
+    if (!b) {
+      $('cb').textContent = T('buoyPrefix') + ': —';
+      $('ibn').textContent = '—'; $('ibf').style.width = '0%'; $('ib').title = '—';
+      setPill('bgsm', 0, '—', 0); setPill('bgps', 0, '—'); setPill('bcore', 0, '');
+      $('valBat').textContent = '—';
+      if ($('valBatPct')) $('valBatPct').textContent = '—';
+      if ($('batWarnPill')) $('batWarnPill').style.display = 'none';
+      $('valBatStatus').textContent = T('stDisconnected');
+      $('qb').innerHTML = I('an', 15) + '<span>—</span>';
+      $('mn2').innerHTML = '';
+      syncCommandLockState();
+      return;
+    }
+    var hasBat = b.vbat !== null && b.vbat !== undefined && isFinite(Number(b.vbat));
+    var soc = hasBat ? (b.soc != null ? b.soc : S.estimateSocFromVoltage(b.vbat)) : null;
+    $('cb').textContent = T('buoyPrefix') + ': ' + b.id + ' (' + bName(b) + ')';
+    // Island Battery (%)
+    $('ibn').textContent = so

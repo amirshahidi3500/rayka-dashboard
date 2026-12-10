@@ -1,0 +1,463 @@
+.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function detailWindowRange() {
+    var tf = ($('dTimeFrom') && $('dTimeFrom').value) || '00:00';
+    var tt = ($('dTimeTo') && $('dTimeTo').value) || '23:59';
+    if (detailMode === 'live') {
+      var to0 = new Date();
+      return { from: new Date(to0.getTime() - 7 * 864e5), to: to0 };
+    }
+    var from = new Date(calFrom.getFullYear(), calFrom.getMonth(), calFrom.getDate(), +tf.split(':')[0] || 0, +tf.split(':')[1] || 0, 0);
+    var to = new Date(calTo.getFullYear(), calTo.getMonth(), calTo.getDate(), +tt.split(':')[0] || 23, +tt.split(':')[1] || 59, 59);
+    if (to < from) { var tmp = from; from = to; to = tmp; }
+    return { from: from, to: to };
+  }
+
+  function normalizeDetailRows(rawRows, b) {
+    if (!Array.isArray(rawRows) || !rawRows.length) return [];
+    var baseLat = null, baseLon = null;
+    rawRows.forEach(function (r) {
+      if (baseLat === null && r.lat != null && r.lon != null) { baseLat = Number(r.lat); baseLon = Number(r.lon); }
+    });
+    if (baseLat === null && b && b.lat != null && b.lon != null) { baseLat = Number(b.lat); baseLon = Number(b.lon); }
+    var span = rawRows.length > 1 ? Math.abs(Date.parse(rawRows[rawRows.length - 1].device_ts || rawRows[rawRows.length - 1].cached_at) - Date.parse(rawRows[0].device_ts || rawRows[0].cached_at)) : 0;
+    return rawRows.map(function (r) {
+      var t = new Date(r.device_ts || r.cached_at || Date.now());
+      var hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+      var la = r.lat != null ? Number(r.lat) : null, lo = r.lon != null ? Number(r.lon) : null;
+      return {
+        t: t,
+        lbl: span > 26 * 3600000 ? ((t.getMonth() + 1) + '/' + t.getDate() + ' ' + hm) : hm,
+        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
+        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
+        curr: r.current_ma != null ? Number(r.current_ma) : null,
+        rssi: r.rssi != null ? Number(r.rssi) : null,
+        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
+        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
+        rh: r.hum_int != null ? Number(r.hum_int) : null,
+        to: r.temp_ext != null ? Number(r.temp_ext) : null,
+        lat: la,
+        lon: lo
+      };
+    });
+  }
+
+  function getFilteredDetailRows(b) {
+    b = b || detB();
+    if (!b) return [];
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (seriesCache.key === ck) return seriesCache.rows;
+    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
+  }
+
+  var detailFetchBusy = false;
+  async function loadDetailData(forceRefetch) {
+    var b = detB(); if (!b) return;
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
+      renderDetailAll();
+      return;
+    }
+    if (detailFetchBusy) return;
+    detailFetchBusy = true;
+    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
+    var rowsRaw = null;
+    try {
+      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+        try {
+          var PAGE = 1000, cols = 'device_ts,lat,lon,battery_voltage,solar_voltage,current_ma,temp_ext,hum_int,leak,gps_fix,rssi';
+          var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+            .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
+          if (!r0.error && Array.isArray(r0.data)) {
+            rowsRaw = r0.data;
+            var p = 1;
+            while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
+              var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+                .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
+              if (!rn.error && Array.isArray(rn.data) && rn.data.length) rowsRaw = rowsRaw.concat(rn.data);
+              else break;
+              if (rn.data.length < PAGE) break;
+              p++;
+            }
+          }
+        } catch (e) { rowsRaw = null; }
+      }
+      if (!rowsRaw || !rowsRaw.length) {
+        if (S.getBuoyHistoryFromCache) rowsRaw = await S.getBuoyHistoryFromCache(b.id, fromIso, toIso);
+      }
+      var norm = normalizeDetailRows(rowsRaw || [], b);
+      seriesCache = { key: ck, buoyId: b.id, rows: norm, at: Date.now() };
+      renderDetailAll();
+    } finally {
+      detailFetchBusy = false;
+    }
+  }
+
+  function detailDefs(b, s, rows) {
+    s = s || {};
+    var socS = s.vbat != null ? S.estimateSocFromVoltage(s.vbat) : (b && b.soc);
+    return [
+      { id: 'bat', ic: 'bat', col: '#10b981', title: lang === 'en' ? 'Battery & Charge' : lang === 'ar' ? 'البطارية والشحن' : 'باتری و شارژ', val: s.vbat != null ? (F(s.vbat, 2) + ' V · ' + F(socS) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.vbat; }), lbl: 'Voltage (V)', colHead: 'Battery Voltage (V)' },
+      { id: 'solar', ic: 'sun', col: '#f59e0b', title: lang === 'en' ? 'Solar Panel' : lang === 'ar' ? 'الألواح الشمسية' : 'پنل خورشیدی', val: T('dSoon'), soon: true },
+      { id: 'curr', ic: 'bolt', col: '#06b6d4', title: lang === 'en' ? 'Current Draw' : lang === 'ar' ? 'التيار المستهلك' : 'جریان مصرفی', val: s.curr != null ? (F(s.curr) + ' mA') : '—', data: rows.map(function (r) { return r.curr; }), lbl: 'mA', colHead: 'Current (mA)' },
+      { id: 'gsm', ic: 'sig', col: '#64748b', title: lang === 'en' ? 'GSM RSSI' : lang === 'ar' ? 'قوة إشارة GSM' : 'قدرت سیگنال GSM', val: s.rssi != null ? (s.rssi + ' dBm') : '—', data: rows.map(function (r) { return r.rssi; }), lbl: 'RSSI (dBm)', colHead: 'GSM RSSI (dBm)' },
+      { id: 'pos', ic: 'map', col: '#ef4444', title: lang === 'en' ? 'GPS Position & Drift' : lang === 'ar' ? 'موقع GPS والانحراف' : 'موقعیت و جابجایی GPS', val: (s.lat != null && s.lon != null) ? (s.lat.toFixed(4) + '°, ' + s.lon.toFixed(4) + '°') : '—', data: rows.map(function (r) { return r.drift; }), lbl: 'Drift (m)', colHead: 'Drift (m)' },
+      { id: 'tin', ic: 'th', col: '#8b5cf6', title: lang === 'en' ? 'Inside Temperature' : lang === 'ar' ? 'الحرارة الداخلية' : 'دمای داخل', val: s.ti != null ? (F(s.ti, 1) + ' °C') : '—', data: rows.map(function (r) { return r.ti; }), lbl: '°C', colHead: 'Inside Temp (C)' },
+      { id: 'hin', ic: 'wave', col: '#06b6d4', title: lang === 'en' ? 'Inside Humidity' : lang === 'ar' ? 'الرطوبة الداخلية' : 'رطوبت داخل', val: s.rh != null ? (F(s.rh) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.rh; }), lbl: '%', colHead: 'Inside RH (%)' },
+      { id: 'tout', ic: 'wave', col: '#f97316', title: lang === 'en' ? 'Outside Temp (Sea)' : lang === 'ar' ? 'الحرارة الخارجية (البحر)' : 'دمای بیرون (دریا)', val: s.to != null ? (F(s.to, 1) + ' °C') : '—', data: rows.map(function (r) { return r.to; }), lbl: '°C', colHead: 'Outside Temp (C)' },
+      { id: 'hout', ic: 'wave', col: '#64748b', title: lang === 'en' ? 'Outside Humidity' : lang === 'ar' ? 'الرطوبة الخارجية' : 'رطوبت بیرون', val: '—', soon: true }
+    ];
+  }
+
+  /* Chart.js Plugin: Vertical Crosshair + Battery 6.0V Warning & 5.8V ESP32 Cutoff Reference Lines */
+  var detailCursorPlugin = {
+    id: 'sxDetailCursor',
+    afterDatasetsDraw: function (chart) {
+      var a = chart.chartArea;
+      var ctx = chart.ctx;
+      if (a && chart.config && chart.config._isBatChart && chart.scales && chart.scales.y) {
+        var drawRef = function (val, col, label) {
+          var y = chart.scales.y.getPixelForValue(val);
+          if (!(y >= a.top && y <= a.bottom)) return;
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.font = 'bold 10px Vazirmatn, sans-serif';
+          ctx.fillText(label, a.left + 6, Math.max(a.top + 11, y - 4));
+          ctx.restore();
+        };
+        drawRef(6.0, 'rgba(245,158,11,.9)', '6.0V Warn');
+        drawRef(5.8, 'rgba(239,68,68,.95)', '5.8V ESP32 Cutoff');
+      }
+      if (detailSelIdx === null || !chart.scales || !chart.scales.x) return;
+      var x = chart.scales.x.getPixelForValue(detailSelIdx);
+      if (!a || !(x >= a.left - 1 && x <= a.right + 1)) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239,68,68,.92)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  function pickDetailSample(idx) {
+    var b = detB(), rows = getFilteredDetailRows(b);
+    if (!rows.length) return;
+    if (idx !== null && (idx < 0 || idx >= rows.length)) idx = null;
+    detailSelIdx = (detailSelIdx === idx) ? null : idx;
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    detailDefs(b, s, rows).forEach(function (d) {
+      var v = $('accHeadVal-' + d.id);
+      if (v) v.textContent = d.val;
+    });
+    renderDetailMap(b, rows);
+    Object.keys(detailCharts).forEach(function (k) {
+      if (detailCharts[k]) detailCharts[k].draw();
+    });
+  }
+
+  function renderDetailPage() {
+    var sel = $('detailBuoySelect');
+    sel.innerHTML = buoys.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === detailBuoyId ? ' selected' : '') + '>' + b.id + ' — ' + esc(bName(b)) + '</option>';
+    }).join('');
+    loadDetailData(true);
+  }
+  window.selectDetailBuoy = function (id) { detailBuoyId = id; detailSelIdx = null; loadDetailData(true); };
+  window.resetDetailLive = function () { detailMode = 'live'; detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true); };
+  window.onDetailFilterChange = function () { detailMode = 'range'; detailSelIdx = null; loadDetailData(true); };
+  window.clearDetailSample = function () { detailSelIdx = null; pickDetailSample(null); renderDetailAll(); };
+
+  window.shiftCalMonth = function (delta) { calOffset += delta; renderCal(); };
+  window.resetCalMonth = function () { calOffset = 0; renderCal(); };
+  window.toggleCal = function (which) {
+    if (calOpen && calPick === which) { calOpen = false; $('detailCal').setAttribute('hidden', ''); return; }
+    calOpen = true; calPick = which; detailMode = 'range';
+    $('detailCal').removeAttribute('hidden');
+    renderCal();
+  };
+  function renderCal() {
+    var base = new Date();
+    var monthHtml = function (offset) {
+      var d = new Date(base.getFullYear(), base.getMonth() + calOffset + offset, 1);
+      var mName = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
+      var first = d.getDay(), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      var cells = '';
+      for (var e = 0; e < first; e++) cells += '<span></span>';
+      for (var day = 1; day <= days; day++) {
+        var cur = new Date(d.getFullYear(), d.getMonth(), day);
+        var cls = 'cal-day';
+        if (fmtYMD(cur) === fmtYMD(calFrom) || fmtYMD(cur) === fmtYMD(calTo)) cls += ' sel';
+        else if (cur > calFrom && cur < calTo) cls += ' in';
+        cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(day) + '</button>';
+      }
+      return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
+    };
+    var pLbls = lang === 'en' ? ['24h', '3d', '7d', '14d'] : lang === 'ar' ? ['٢٤ ساعة', '٣ أيام', '٧ أيام', '١٤ يوماً'] : ['۲۴ ساعت', '۳ روز', '۷ روز', '۱۴ روز'];
+    $('detailCal').innerHTML =
+      '<div class="cal-hdr">' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
+        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
+      '</div>' +
+      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
+      '<div class="cal-presets">' +
+        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
+      '</div>';
+  }
+  window.pickCalDay = function (ms) {
+    var d = new Date(ms);
+    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
+    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal').setAttribute('hidden', ''); }
+    detailSelIdx = null; renderCal(); loadDetailData(true);
+  };
+  window.presetRange = function (days) {
+    calTo = new Date(); calFrom = new Date(Date.now() - days * 864e5); detailMode = 'range';
+    detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true);
+  };
+
+  window.renderDetailAll = function () {
+    var b = detB();
+    if (!b) return;
+    var rows = getFilteredDetailRows(b);
+    if (detailSelIdx !== null && detailSelIdx >= rows.length) detailSelIdx = null;
+    $('dStartBtn').textContent = fmtShortDate(calFrom);
+    $('dEndBtn').textContent = fmtShortDate(calTo);
+    $('dLiveBtn').classList.toggle('on', detailMode === 'live');
+    $('dStartBtn').classList.toggle('on', calOpen && calPick === 'start');
+    $('dEndBtn').classList.toggle('on', calOpen && calPick === 'end');
+    if ($('xlAllScopeNote')) {
+      var fromTxt = detailMode === 'live' ? T('last24h') : (fmtShortDate(calFrom) + ' ' + ($('dTimeFrom').value || '00:00'));
+      var toTxt = detailMode === 'live' ? (lang === 'en' ? 'Now' : 'الان') : (fmtShortDate(calTo) + ' ' + ($('dTimeTo').value || '23:59'));
+      $('xlAllScopeNote').textContent = T('xlAllScope', { from: fromTxt, to: toTxt });
+    }
+
+    var msStartMs = b.msStart ? Date.parse(b.msStart) : Date.now();
+    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : (msStartMs + 14 * 864e5);
+    var pwrP = S.powerParams ? S.powerParams(b) : { cap: b.batCap || 5000, per: 3, standby: 0, startAt: null };
+    var pwr = S.powerModel ? S.powerModel(pwrP, b.intervalSec || 900, pwrP.startAt || msStartMs, msEndMs, Date.now()) : { sends: 0, remSends: 0, estV: 7.5, remainingPct: 75, needed: 0, enough: true };
+    var leftDays = Math.max(0, Math.ceil((msEndMs - Date.now()) / 864e5));
+    var leftHrs = Math.max(0, Math.round((msEndMs - Date.now()) / 3600000));
+
+    $('detMisCountdown').textContent = T('dDaysLeft', { n: F(leftDays) });
+    $('detMisStats').innerHTML = [
+      [T('misStartShort'), fmtIsoDate(b.msStart)],
+      [T('misEndShort'), fmtIsoDate(b.msEnd)],
+      [lang === 'en' ? 'Sends Done' : lang === 'ar' ? 'الإرسالات المنجزة' : 'ارسال‌های انجام‌شده', F(pwr.sends)],
+      [lang === 'en' ? 'Sends Left' : lang === 'ar' ? 'الإرسالات المتبقية' : 'ارسال‌های باقی‌مانده', F(pwr.remSends)],
+      [lang === 'en' ? 'Send Interval' : lang === 'ar' ? 'الفاصل الزمني' : 'زمان ثابت ارسال', F(Math.round((b.intervalSec || 900) / 60)) + (lang === 'en' ? 'm' : ' د')],
+      [T('misLeftHrsShort'), F(leftHrs) + ' ' + T('hourUnit')]
+    ].map(function (x) { return '<div class="stat-tile"><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('');
+
+    var enough = !!pwr.enough;
+    $('pwBadge').textContent = T(enough ? 'pwEnough' : 'pwNotEnough');
+    $('pwBadge').style.setProperty('--c', enough ? 'var(--gr)' : 'var(--rd)');
+    $('pwBarFill').style.width = Math.max(2, Math.min(100, pwr.remainingPct)).toFixed(1) + '%';
+    $('pwBarFill').style.background = enough ? 'linear-gradient(90deg,var(--gr),var(--aq))' : 'linear-gradient(90deg,var(--rd),var(--am))';
+    $('pwTiles').innerHTML = [
+      ['', T('batTitle'), b.vbat != null ? (F(b.vbat, 2) + ' V') : '—', b.soc != null ? (F(b.soc) + (lang === 'en' ? '%' : '٪')) : '—'],
+      ['', lang === 'en' ? 'Total Sends' : 'ارسال‌ها', F(pwr.sends), F(pwr.totalPlanned || pwr.sends)],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Est. Battery V' : 'ولتاژ تخمینی', F(pwr.estV, 2) + ' V', F(pwr.remainingPct, 0) + '%'],
+      ['', lang === 'en' ? 'Remaining' : 'باقی‌مانده', F(pwr.remSends), T('sendBtn')],
+      ['', lang === 'en' ? 'Needed' : 'نیاز تا پایان', F(Math.round(pwr.needed)) + ' mAh', F(pwr.cap || pwrP.cap) + ' mAh'],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Threshold' : 'وضعیت حدنصاب', enough ? 'OK' : 'Low', '6.0–8.0V (5.8V Cut)']
+    ].map(function (t) { return '<div class="pw-t ' + t[0] + '"><small>' + t[1] + '</small><b>' + t[2] + '</b><span>' + t[3] + '</span></div>'; }).join('');
+    $('pwFirstCapBox').style.display = (!b.batCap && role === 'host') ? 'block' : 'none';
+
+    $('detHeaderCard').innerHTML =
+      '<div class="specs3">' +
+        '<div class="spec-b">' + I('an') + '<div><small>' + T('bsAnchorLen') + '</small><b>' + (b.ancLen != null ? (F(b.ancLen) + ' m') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('life') + '<div><small>' + T('bsAnchorW') + '</small><b>' + (b.ancW != null ? (F(b.ancW) + ' kg') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('chip') + '<div><small>' + T('bsRobotW') + '</small><b>' + (b.robotW != null ? (F(b.robotW) + ' kg') : '—') + '</b></div></div>' +
+      '</div>' +
+      '<div class="info-rows">' +
+        '<div><span>' + (lang === 'en' ? 'Location' : lang === 'ar' ? 'الموقع' : 'محل استقرار') + '</span><b>' + esc(bPlace(b)) + '</b></div>' +
+        '<div><span>ID</span><b class="ltr">' + esc(b.id) + '</b></div>' +
+        '<div><span>' + (lang === 'en' ? 'Window Points' : lang === 'ar' ? 'عدد النقاط' : 'نقاط بازه انتخابی') + '</span><b>' + F(rows.length) + '</b></div>' +
+      '</div>';
+
+    renderDetailBoxes(rows);
+    renderDetailMap(b, rows);
+  };
+
+  window.saveDetCap = function () {
+    var v = parseFloat($('pwCapInp').value);
+    if (!(v > 0)) return;
+    var b = detB(); if (!b) return;
+    b.batCap = v;
+    b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+    saveBuoyMeta(b);
+    renderDetailAll();
+    toastKey('saved');
+  };
+
+  function mountDetailChartCanvas(d, rows) {
+    var body = $('accB-' + d.id); if (!body) return;
+    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
+    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
+    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
+    if (typeof Chart === 'undefined') return;
+    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
+    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
+    if (d.id === 'bat') {
+      yScale.suggestedMin = 5.8;
+      yScale.suggestedMax = 8.0;
+    }
+    var cfg = {
+      type: 'line',
+      _isBatChart: d.id === 'bat',
+      plugins: [detailCursorPlugin],
+      data: {
+        labels: rows.map(function (r) { return r.lbl; }),
+        datasets: [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
+        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
+      }
+    };
+    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
+  }
+
+  var chartIo = null;
+  function renderDetailBoxes(rows) {
+    var b = detB();
+    rows = rows || getFilteredDetailRows(b);
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
+    detailCharts = {};
+    if (chartIo) { chartIo.disconnect(); chartIo = null; }
+
+    var defs = detailDefs(b, s, rows);
+    $('detailBoxes').innerHTML = defs.map(function (d) {
+      var open = detailOpen.has(d.id);
+      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
+        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
+          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
+          '<span>' + esc(d.title) + '</span>' +
+          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
+          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
+        '</button>' +
+        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
+      '</div>';
+    }).join('');
+
+    /* Lazy-draw opened charts only when visible / scrolled into view */
+    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
+    if ('IntersectionObserver' in window) {
+      chartIo = new IntersectionObserver(function (entries) {
+        entries.forEach(function (ent) {
+          if (!ent.isIntersecting) return;
+          var id = ent.target.getAttribute('data-did');
+          var d = defs.find(function (x) { return x.id === id; });
+          if (d) drawDef(d);
+          chartIo.unobserve(ent.target);
+        });
+      }, { rootMargin: '120px' });
+      defs.forEach(function (d) {
+        if (detailOpen.has(d.id)) {
+          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
+          if (box) chartIo.observe(box);
+        }
+      });
+    } else {
+      defs.forEach(drawDef);
+    }
+    $('detailNote').textContent = F(rows.length) + ' ' + (lang === 'en' ? 'records loaded — click any point to sync all charts & map.' : lang === 'ar' ? 'سجلاً محملاً — انقر على أي نقطة لمزامنة الرسوم والخريطة.' : 'رکورد بارگذاری شد — با زدن روی هر نقطه، خط فرضی روی همه نمودارها و نقشه هماهنگ می‌شود.');
+  }
+  window.toggleDetAcc = function (id) {
+    if (detailOpen.has(id)) detailOpen.delete(id); else detailOpen.add(id);
+    renderDetailBoxes();
+  };
+
+  /* ---------------- Date/Time Filtered Excel Downloads (Single & Global All-Charts) ---------------- */
+  async function writeExcelWorkbook(sheets, fileBase) {
+    try {
+      if (typeof window.XLSX === 'undefined' && window.__sayraEnsure) {
+        toast(lang === 'en' ? 'Preparing Excel engine...' : 'در حال آماده‌سازی خروجی اکسل...', 'info');
+        await window.__sayraEnsure('xlsx');
+      }
+      if (typeof window.XLSX !== 'undefined') {
+        var wb = window.XLSX.utils.book_new();
+        sheets.forEach(function (sh) {
+          var ws = window.XLSX.utils.aoa_to_sheet(sh.aoa);
+          window.XLSX.utils.book_append_sheet(wb, ws, String(sh.name).slice(0, 31));
+        });
+        window.XLSX.writeFile(wb, fileBase + '.xlsx');
+        toastKey('xlReady');
+        return;
+      }
+    } catch (e) {}
+    var aoa = sheets[0].aoa;
+    var csv = '\ufeff' + aoa.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = fileBase + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toastKey('xlCsvFallback');
+  }
+
+  window.exportChartExcel = function (defId) {
+    var b = detB(), rows = getFilteredDetailRows(b);
+    if (!rows.length) { toastKey('xlNoData', 'err'); return; }
+    var def = detailDefs(b, rows[rows.length - 1], rows).find(function (d) { return d.id === defId; });
+    if (!def || def.soon) return;
+    var head = ['Timestamp', def.colHead].concat(defId === 'pos' ? ['Latitude', 'Longitude'] : []);
+    var aoa = [head].concat(rows.map(function (r, idx) {
+      var base = [r.t.toISOString().replace('T', ' ').slice(0, 19), def.data[idx]];
+      return defId === 'pos' ? base.concat([r.lat, r.lon]) : base;
+    }));
+    writeExcelWorkbook([{ name: defId.toUpperCase(), aoa: aoa }], b.id + '-' + defId + '-' + fmtYMD(calFrom));
+  };
+
+  window.exportAllDetailExcel = function () {
+    var b = detB(), rows = getFilteredDetailRows(b);
+    if (!rows.length) { toastKey('xlNoData', 'err'); return; }
+    var allAoa = [['Timestamp', 'Battery (V)', 'Current (mA)', 'GSM (dBm)', 'Inside Temp (C)', 'Inside RH (%)', 'Outside Temp (C)', 'Drift (m)', 'Lat', 'Lon']]
+      .concat(rows.map(function (r) { return [r.t.toISOString().replace('T', ' ').slice(0, 19), r.vbat, r.curr, r.rssi, r.ti, r.rh, r.to, r.drift, r.lat, r.lon]; }));
+    var defs = detailDefs(b, rows[rows.length - 1], rows).filter(function (d) { return !d.soon; });
+    var sheets = [{ name: 'All_Telemetry', aoa: allAoa }].concat(defs.map(function (d) {
+      return {
+        name: d.id.toUpperCase(),
+        aoa: [['Timestamp', d.colHead]].concat(rows.map(function (r, i) { return [r.t.toISOString().replace('T', ' ').slice(0, 19), d.data[i]]; }))
+      };
+    }));
+    writeExcelWorkbook(sheets, b.id + '-ALL-' + fmtYMD(calFrom));
+  };
+
+  window.exportGuestExcel = function () {
+    var aoa = [[T('gsName'), T('gsIn'), T('gsOut'), T('gsDur')]].concat(guestLog.map(function (g) {
+      if (g && g.guest_name) {
+        var inn = new Date(g.login_at), outDate = g.logout_at ? new Date(g.logout_at) : (Date.now() - new Date(g.last_seen).getTime() <= 180000 ? null : new Date(g.last_seen));
+        return [g.guest_name, inn.toLocaleString(dateLocale()), outDate ? outDate.toLocaleString(dateLocale()) : T('online'), fmtDur(((outDate ? outDate.getTime() : Date.now()) - inn.getTime()))];
+      }
+      return [(g.name && (g.name[lang] || g.name.fa)) || '', g.inAt || '', g.outAt === 'online' ? T('online') : (g.outAt || ''), (g.dur && (g.dur[lang] || g.dur.fa)) || ''];
+    }));
+    writeExcelWorkbook([{ name: 'Guests', aoa: aoa }], 'sayra-guests');
+  };
+
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return [h, m, x].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+  }
+
+  function renderDetailMap(b, rows) {
+    var gpsRows = (rows || []).filter(function (r) { return r.lat != null && r.lon != null && isFinite(r.lat) && isFinite(r.lon); });
+    var s = (detailSelIdx !== null && rows[detailSelIdx] && rows[detailSelIdx].lat != null) ? rows[detailSelIdx] : (gpsRows[gpsRows.length - 1] || null);
+    var cLat = s ? s.lat : (b && b.lat != null ? b.lat : null), cLon = s ? s.lon : (b && b.lon != null ? b.lon : null);
+    $('detLocCoords').textContent = (cLat != null && cLon != null) ? (Number(cLat).toFixed(5) + ' N, ' + Number(cLon).toFixed(5) + ' E') : '—';
+    $('detLocTime').textContent = s ? (detailSelIdx !== null ? T('dSelSampleAt', { dt: s.dtLbl }) : T('dLastSample')) : '—';
+    $('detClearSel').style.display = detailSelIdx !== null ? ''

@@ -1,4 +1,4 @@
-@font-face{font-family:"Vazirmatn";src:url("fonts/Vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
+/* Vazirmatn font loaded asynchronously in chunks by sayra-boot.js via FontFace API */
 :root{
   --bg:#cfe2ec;--bg2:#bdd6e3;--sf:rgba(255,255,255,.94);--sf2:#e5f1f6;--sf3:rgba(255,255,255,.98);
   --st:rgba(12,62,82,.19);--st2:rgba(12,62,82,.32);--tx:#0b2430;--mu:#435f6e;

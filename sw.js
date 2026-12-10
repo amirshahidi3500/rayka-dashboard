@@ -1,74 +1,96 @@
-const CACHE_NAME = 'sayra-pwa-v5.0.0';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'sayra-pwa-v5.2.99ed9272';
+const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './sayra-sync.js',
-  './sayra-app.js',
-  './libs.js',
-  './skin/sayra-glass.css',
-  './skin/qr.js',
-  './skin/local-map.js',
-  './skin/fonts/Vazirmatn.woff2',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-192-dark.png',
-  './icon-512-dark.png',
+  './sayra-boot.js?v=5.2.99ed9272',
+  './sayra-sync.js?v=5.2.99ed9272',
+  './skin/qr.js?v=5.2.99ed9272',
+  './skin/sayra-glass.css?v=5.2.99ed9272',
   './lib/leaflet/leaflet.css',
-  './lib/leaflet/images/layers.png',
-  './lib/leaflet/images/layers-2x.png',
-  './lib/leaflet/images/marker-icon.png',
-  './lib/leaflet/images/marker-icon-2x.png',
-  './lib/leaflet/images/marker-shadow.png',
-  './lib/fontawesome/css/all.min.css',
-  './lib/fontawesome/webfonts/fa-solid-900.woff2',
-  './lib/fontawesome/webfonts/fa-regular-400.woff2',
-  './lib/fontawesome/webfonts/fa-brands-400.woff2',
-  './lib/fontawesome/webfonts/fa-v4compatibility.woff2',
-  './lib/jsQR.js',
-  './lib/xlsx.full.min.js',
-  './guide/ios-auto-1.webp',
-  './guide/ios-auto-2.webp',
-  './guide/ios-auto-3.webp',
-  './guide/ios-auto-4.webp',
-  './guide/ios-auto-5.webp',
-  './guide/ios-auto-6.webp',
-  './guide/ios-auto-7.webp',
-  './guide/ios-auto-8.webp',
-  './guide/ios-auto-9.webp'
+  './icon-192.png',
+  './icon-192-dark.png'
 ];
 
+function fetchTimed(req, ms, extraOpts) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 8500) : null;
+  const opts = Object.assign({}, extraOpts || {}, ctrl ? { signal: ctrl.signal } : {});
+  return fetch(req, opts).then((res) => {
+    if (timer) clearTimeout(timer);
+    return res;
+  }).catch((err) => {
+    if (timer) clearTimeout(timer);
+    throw err;
+  });
+}
+
+async function preCacheGently(cache, urls) {
+  for (let i = 0; i < urls.length; i += 2) {
+    const pair = urls.slice(i, i + 2);
+    await Promise.allSettled(pair.map(async (u) => {
+      try {
+        const res = await fetchTimed(u, 8500, { cache: 'no-cache' });
+        if (res && res.status === 200) await cache.put(u, res);
+      } catch (e) {}
+    }));
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(ASSETS_TO_CACHE.map((url) => cache.add(url)))
-    )
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await preCacheGently(cache, CORE_ASSETS);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.map((k) => (k !== CACHE_NAME ? caches.delete(k) : null)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => (k === CACHE_NAME ? Promise.resolve() : caches.delete(k))));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('supabase.co') || event.request.url.startsWith('wss://')) return;
-  if (new URL(event.request.url).origin !== self.location.origin) return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.searchParams.get('reset') === '1') return;
+
+  const isChunk = url.pathname.includes('/chunks/') && url.searchParams.has('v');
+
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    if (isChunk) {
+      const exactHit = await cache.match(event.request);
+      if (exactHit) return exactHit;
+      try {
+        const netRes = await fetchTimed(event.request, 8500);
+        if (netRes && netRes.status === 200) cache.put(event.request, netRes.clone()).catch(() => {});
+        return netRes;
+      } catch (e) {
+        return (await cache.match(event.request, { ignoreSearch: true })) || Response.error();
+      }
+    }
+
     try {
-      const res = await fetch(event.request, { cache: 'no-cache' });
+      const res = await fetchTimed(event.request, 8500, { cache: 'no-cache' });
       if (res && res.status === 200) cache.put(event.request, res.clone()).catch(() => {});
       return res;
     } catch (e) {
-      return (await cache.match(event.request, { ignoreSearch: true })) ||
-        (event.request.mode === 'navigate' ? (await cache.match('./index.html')) : Response.error());
+      const hit = await cache.match(event.request, { ignoreSearch: true });
+      if (hit) return hit;
+      if (event.request.mode === 'navigate') {
+        const idxHit = await cache.match('./index.html') || await cache.match('./');
+        if (idxHit) return idxHit;
+      }
+      return Response.error();
     }
   })());
 });
