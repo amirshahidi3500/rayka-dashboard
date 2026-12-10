@@ -17,14 +17,14 @@
   ],
   "start_url": "./",
   "scope": "./",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#06121b",
+  "theme_color": "#06121b",
   "display": "standalone",
   "orientation": "portrait",
   "media_overrides": {
     "(prefers-color-scheme: dark)": {
-      "theme_color": "#000000",
-      "background_color": "#000000",
+      "theme_color": "#06121b",
+      "background_color": "#06121b",
       "icons": [
         {
           "src": "./icon-192-dark.png",
