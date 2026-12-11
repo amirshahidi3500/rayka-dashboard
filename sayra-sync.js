@@ -19,8 +19,11 @@
     INBOX: 'rayka_web_inbox_v1',
     OUTBOX: 'rayka_web_outbox_v1',
     DIRTY: 'rayka_dirty_v2',
+    CMD_Q: 'rayka_offline_cmds_v1',
     OFF_ACK: 'rayka_offline_ack_at',
     LOGIN_OFF: 'rayka_offline_login_v2',
+    VAULT_HOSTS: 'sayra_vault_hosts_v1',
+    GUEST_OFF: 'rayka_offline_guest_v1',
     RELAY_KEY: 'sayra_relay_key_v1',
     LOCAL_URL: 'rayka_local_server_url',
     SC_NAME: 'sayra_read_shortcut_name',
@@ -30,11 +33,15 @@
 
   var IDB_NAME = 'rayka-telemetry-cache';
   var IDB_STORE = 'telemetry';
+  var IDB_KV = 'kv_mirror';
+  var IDB_VKEYS = 'vault_keys';
 
   var sb = null;
   var supabaseReady = false;
   var realtimeChannel = null;
   var alertChannel = null;
+  var cmdChannel = null;
+  var hostChannel = null;
   var syncBusy = false;
 
   try {
@@ -164,54 +171,312 @@
     return 'ok';
   }
 
-  /* ---------------- Offline Host Login Cache ---------------- */
-  function saveOfflineLogin(user, plainPassword) {
+  /* ---------------- Offline Host & Guest Login Cache + Cloud Health Probe ---------------- */
+  function checkCloudReachable(timeoutMs) {
+    if (navigator.onLine === false) return Promise.resolve(false);
+    var ms = timeoutMs || 3500;
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms) : null;
+    return fetch(SUPABASE_URL + '/auth/v1/health', {
+      cache: 'no-store',
+      headers: { apikey: SUPABASE_ANON_KEY },
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (timer) clearTimeout(timer);
+      return r.ok || r.status < 500;
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      return false;
+    });
+  }
+
+  function idbKvSet(k, valStr) {
+    return openTelemetryDB().then(function (db) {
+      if (!db.objectStoreNames.contains(IDB_KV)) return;
+      return new Promise(function (resolve) {
+        var tx = db.transaction(IDB_KV, 'readwrite');
+        tx.objectStore(IDB_KV).put({ k: k, v: String(valStr || '') });
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    }).catch(function () {});
+  }
+
+  function idbKvGet(k) {
+    return openTelemetryDB().then(function (db) {
+      if (!db.objectStoreNames.contains(IDB_KV)) return null;
+      return new Promise(function (resolve) {
+        var req = db.transaction(IDB_KV, 'readonly').objectStore(IDB_KV).get(k);
+        req.onsuccess = function () { resolve(req.result ? req.result.v : null); };
+        req.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+
+  function saveOfflineLogin(user, plainPassword, rememberCred) {
     if (!user || user.role !== 'host' || !user.email || !plainPassword) return;
+    var em = String(user.email).trim().toLowerCase();
     var salt = randomHex(16);
     var hash = sha256Hex(salt + '|' + String(plainPassword));
-    lsSet(KEYS.LOGIN_OFF, JSON.stringify({
+    var raw = JSON.stringify({
       uid: user.uid,
       username: user.username || '',
-      email: String(user.email).trim().toLowerCase(),
+      email: em,
       mobile: user.mobile || '',
       referralCode: user.referralCode || '',
       salt: salt,
       hash: hash,
       savedAt: Date.now()
-    }));
+    });
+    lsSet(KEYS.LOGIN_OFF, raw);
+    idbKvSet(KEYS.LOGIN_OFF, raw);
+    try { if (window.RaykaNative && window.RaykaNative.fileSet) window.RaykaNative.fileSet('login.json', raw); } catch (e) {}
+
+    if (rememberCred !== false) {
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+      try {
+        if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+          navigator.credentials.store(new window.PasswordCredential({
+            id: em,
+            name: user.username || em,
+            password: String(plainPassword)
+          })).catch(function () {});
+        }
+      } catch (e) {}
+      return saveHostVaultEntry(em, String(plainPassword), {
+        username: user.username || '', uid: user.uid, mobile: user.mobile || '',
+        referralCode: user.referralCode || '', salt: salt, hash: hash
+      });
+    }
+    return Promise.resolve(false);
+  }
+
+  /* ---------------- WebCrypto AES-GCM Persistent Host Credential Vault (iPhone PWA + Web) ---------------- */
+  function bytesToB64(u8) {
+    var bin = '';
+    for (var i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin);
+  }
+  function b64ToBytes(b64) {
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function getOrCreateVaultAesKey() {
+    if (!window.crypto || !window.crypto.subtle) return Promise.resolve(null);
+    return openTelemetryDB().then(function (db) {
+      if (!db.objectStoreNames.contains(IDB_VKEYS)) return null;
+      return new Promise(function (resolve) {
+        var req = db.transaction(IDB_VKEYS, 'readonly').objectStore(IDB_VKEYS).get('host_aes_v1');
+        req.onsuccess = function () { resolve(req.result ? req.result.key : null); };
+        req.onerror = function () { resolve(null); };
+      }).then(function (existing) {
+        if (existing) return existing;
+        return window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']).then(function (key) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(IDB_VKEYS, 'readwrite');
+            tx.objectStore(IDB_VKEYS).put({ k: 'host_aes_v1', key: key });
+            tx.oncomplete = function () { resolve(key); };
+            tx.onerror = function () { resolve(key); };
+          });
+        });
+      });
+    }).catch(function () { return null; });
+  }
+  function readVaultList() {
+    var list = jsonParse(lsGet(KEYS.VAULT_HOSTS), null);
+    if (!Array.isArray(list) && window.RaykaNative && window.RaykaNative.fileGet) {
+      try { list = jsonParse(window.RaykaNative.fileGet('credvault.json'), null); } catch (e) {}
+    }
+    return Array.isArray(list) ? list : [];
+  }
+  function writeVaultList(list) {
+    var raw = JSON.stringify((list || []).slice(0, 6));
+    lsSet(KEYS.VAULT_HOSTS, raw);
+    idbKvSet(KEYS.VAULT_HOSTS, raw);
+    try { if (window.RaykaNative && window.RaykaNative.fileSet) window.RaykaNative.fileSet('credvault.json', raw); } catch (e) {}
+  }
+  function saveHostVaultEntry(email, plainPass, meta) {
+    var em = String(email || '').trim().toLowerCase();
+    if (!em) return Promise.resolve(false);
+    var m = typeof meta === 'string' ? { username: meta } : (meta || {});
+    var existing = readVaultList().find(function (x) { return x && x.email === em; }) || {};
+    var baseEntry = {
+      email: em,
+      username: m.username || existing.username || '',
+      uid: m.uid || existing.uid || '',
+      mobile: m.mobile || existing.mobile || '',
+      referralCode: m.referralCode || existing.referralCode || '',
+      salt: m.salt || existing.salt || '',
+      hash: m.hash || existing.hash || '',
+      iv: existing.iv || '',
+      ct: existing.ct || '',
+      savedAt: Date.now()
+    };
+    var syncList = readVaultList().filter(function (x) { return x && x.email !== em; });
+    syncList.unshift(baseEntry);
+    writeVaultList(syncList);
+
+    return getOrCreateVaultAesKey().then(function (aesKey) {
+      if (!aesKey || !plainPass) return false;
+      var iv = new Uint8Array(12);
+      window.crypto.getRandomValues(iv);
+      var pt = new TextEncoder().encode(String(plainPass));
+      return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aesKey, pt).then(function (buf) {
+        var encList = readVaultList().filter(function (x) { return x && x.email !== em; });
+        encList.unshift(Object.assign({}, baseEntry, {
+          iv: bytesToB64(iv),
+          ct: bytesToB64(new Uint8Array(buf)),
+          savedAt: Date.now()
+        }));
+        writeVaultList(encList);
+        return true;
+      });
+    }).catch(function () { return false; });
+  }
+  function listSavedHostAccounts() {
+    return readVaultList().filter(function (x) { return x && x.email; }).map(function (x) {
+      return { email: x.email, username: x.username || '', hasPwd: !!(x.iv && x.ct), savedAt: x.savedAt || 0 };
+    });
+  }
+  function unlockSavedHostPassword(email) {
+    var em = String(email || '').trim().toLowerCase();
+    var item = readVaultList().find(function (x) { return x && x.email === em; });
+    if (!item || !item.iv || !item.ct) return Promise.resolve({ ok: false, email: em });
+    return getOrCreateVaultAesKey().then(function (aesKey) {
+      if (!aesKey) return { ok: false, email: em };
+      return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(item.iv) }, aesKey, b64ToBytes(item.ct)).then(function (buf) {
+        return { ok: true, email: em, password: new TextDecoder().decode(buf), username: item.username || '' };
+      });
+    }).catch(function () { return { ok: false, email: em }; });
+  }
+  function removeSavedHostAccount(email) {
+    var em = String(email || '').trim().toLowerCase();
+    var list = readVaultList().filter(function (x) { return x && x.email !== em; });
+    writeVaultList(list);
+  }
+  function getOfflineHost() {
+    var rec = jsonParse(lsGet(KEYS.LOGIN_OFF), null);
+    if ((!rec || !rec.uid) && window.RaykaNative && window.RaykaNative.fileGet) {
+      try { rec = jsonParse(window.RaykaNative.fileGet('login.json'), null); } catch (e) {}
+    }
+    return (rec && rec.uid && rec.email) ? rec : null;
+  }
+  function getSavedGuestProfile() {
+    var rec = jsonParse(lsGet(KEYS.GUEST_OFF), null);
+    return (rec && rec.referralCode) ? rec : null;
+  }
+  function getOfflineGuest() {
+    var rec = getSavedGuestProfile();
+    if (!rec) return null;
+    return {
+      uid: rec.uid || rec.hostId || 'offline-guest',
+      hostUid: rec.hostUid || rec.hostId || '',
+      guestName: rec.guestName || 'Guest',
+      hostMobile: rec.mobile || rec.hostMobile || '',
+      referral: rec.referralCode || rec.referral || ''
+    };
   }
 
   function tryOfflineLogin(email, plainPassword) {
-    var rec = jsonParse(lsGet(KEYS.LOGIN_OFF), null);
-    if (!rec || !rec.hash || !rec.salt) return { ok: false, reason: 'no_cache' };
     var em = String(email || '').trim().toLowerCase();
-    if (!em || rec.email !== em) return { ok: false, reason: 'bad_creds' };
-    if (sha256Hex(rec.salt + '|' + String(plainPassword || '')) !== rec.hash) return { ok: false, reason: 'bad_creds' };
+    var rec = jsonParse(lsGet(KEYS.LOGIN_OFF), null);
+    if ((!rec || !rec.hash) && window.RaykaNative && window.RaykaNative.fileGet) {
+      try { rec = jsonParse(window.RaykaNative.fileGet('login.json'), null); } catch (e) {}
+    }
+    var matched = (rec && rec.email === em && rec.salt && rec.hash) ? rec : readVaultList().find(function (x) {
+      return x && x.email === em && x.salt && x.hash;
+    });
+    if (!matched) {
+      var anyCached = (rec && rec.salt && rec.hash) || readVaultList().some(function (x) { return x && x.salt && x.hash; });
+      return { ok: false, reason: anyCached ? 'bad_creds' : 'no_cache' };
+    }
+    if (sha256Hex(matched.salt + '|' + String(plainPassword || '')) !== matched.hash) return { ok: false, reason: 'bad_creds' };
     return {
       ok: true,
       user: {
         role: 'host',
-        uid: rec.uid,
-        username: rec.username,
-        email: rec.email,
-        mobile: rec.mobile,
+        uid: matched.uid,
+        username: matched.username,
+        email: matched.email,
+        mobile: matched.mobile,
+        referralCode: matched.referralCode,
+        offlineRestored: true
+      }
+    };
+  }
+
+  function saveOfflineGuest(hostMobile, referralCode, guestName, hostId) {
+    var obj = (hostMobile && typeof hostMobile === 'object') ? hostMobile : {
+      hostMobile: hostMobile, referral: referralCode, guestName: guestName, hostUid: hostId
+    };
+    var mob = cleanPhone(obj.mobile || obj.hostMobile || '');
+    var ref = String(obj.referralCode || obj.referral || '').trim().toUpperCase();
+    var gName = String(obj.guestName || 'Guest').trim() || 'Guest';
+    var hUid = obj.hostUid || obj.hostId || '';
+    var raw = JSON.stringify({
+      uid: obj.uid || hUid || 'offline-guest',
+      hostId: hUid,
+      hostUid: hUid,
+      mobile: mob,
+      hostMobile: mob,
+      referralCode: ref,
+      referral: ref,
+      guestName: gName,
+      savedAt: Date.now()
+    });
+    lsSet(KEYS.GUEST_OFF, raw);
+    idbKvSet(KEYS.GUEST_OFF, raw);
+  }
+
+  function tryOfflineGuest(hostMobile, referralCode, guestName) {
+    var rec = jsonParse(lsGet(KEYS.GUEST_OFF), null);
+    if (!rec || !rec.referralCode) return { ok: false };
+    var mIn = normPhone10(hostMobile || ''), mSaved = normPhone10(rec.mobile || rec.hostMobile || '');
+    var rIn = String(referralCode || '').trim().toUpperCase();
+    if (mIn && mSaved && mIn !== mSaved) return { ok: false };
+    if (!rIn || rec.referralCode !== rIn) return { ok: false };
+    var gName = String(guestName || rec.guestName || 'Guest').trim();
+    return {
+      ok: true,
+      user: {
+        role: 'guest',
+        uid: rec.uid || rec.hostId || 'offline-guest',
+        hostUid: rec.hostUid || rec.hostId || '',
+        username: gName,
+        name: gName,
+        mobile: rec.mobile || rec.hostMobile || '',
         referralCode: rec.referralCode,
         offlineRestored: true
       }
     };
   }
 
+  function hydrateOfflineCachesFromIdb() {
+    var keysToRestore = [KEYS.LOGIN_OFF, KEYS.VAULT_HOSTS, KEYS.GUEST_OFF, KEYS.CACHE, 'sx_sec_last'];
+    return Promise.all(keysToRestore.map(function (k) {
+      if (lsGet(k)) return Promise.resolve();
+      return idbKvGet(k).then(function (v) { if (v) lsSet(k, v); });
+    })).catch(function () {});
+  }
+
   /* ---------------- IndexedDB Telemetry Cache ---------------- */
   function openTelemetryDB() {
     return new Promise(function (resolve, reject) {
       try {
-        var req = indexedDB.open(IDB_NAME, 1);
+        var req = indexedDB.open(IDB_NAME, 3);
         req.onupgradeneeded = function () {
           var db = req.result;
           if (!db.objectStoreNames.contains(IDB_STORE)) {
             var st = db.createObjectStore(IDB_STORE, { keyPath: 'local_id', autoIncrement: true });
             st.createIndex('by_buoy', 'buoy_id');
             st.createIndex('by_synced', 'synced');
+          }
+          if (!db.objectStoreNames.contains(IDB_KV)) {
+            db.createObjectStore(IDB_KV, { keyPath: 'k' });
+          }
+          if (!db.objectStoreNames.contains(IDB_VKEYS)) {
+            db.createObjectStore(IDB_VKEYS, { keyPath: 'k' });
           }
         };
         req.onsuccess = function () { resolve(req.result); };
@@ -352,14 +617,47 @@
     }
 
     var resolvedId = resolveBuoyId(kv.ID, fleet);
-    var lat = num(kv.LAT), lon = num(kv.LON), bat = num(kv.BAT);
-    var hasTelemetry = (lat !== null || bat !== null || num(kv.TEMP_EXT) !== null || num(kv.HUM_INT) !== null || num(kv.RSSI) !== null);
+    var lat = num(kv.LAT), lon = num(kv.LON), bat = num(kv.BAT !== undefined ? kv.BAT : kv.VBAT);
+    var roll = num(kv.ROLL !== undefined ? kv.ROLL : (kv.ROL !== undefined ? kv.ROL : kv.R));
+    var pitch = num(kv.PITCH !== undefined ? kv.PITCH : (kv.PIT !== undefined ? kv.PIT : kv.P));
+    var yaw = num(kv.YAW !== undefined ? kv.YAW : (kv.HDG !== undefined ? kv.HDG : kv.HEADING));
+    if (kv.ATT && (roll === null || pitch === null || yaw === null)) {
+      var attParts = String(kv.ATT).split(/[\/;|]/);
+      if (roll === null && attParts[0] !== undefined) roll = num(attParts[0]);
+      if (pitch === null && attParts[1] !== undefined) pitch = num(attParts[1]);
+      if (yaw === null && attParts[2] !== undefined) yaw = num(attParts[2]);
+    }
+    var hasTelemetry = (lat !== null || bat !== null || num(kv.TEMP_EXT) !== null || num(kv.HUM_INT) !== null || num(kv.RSSI) !== null || roll !== null || pitch !== null || yaw !== null);
     var ack = (kv.ACK || '').trim().toUpperCase();
     var nack = (kv.NACK || '').trim().toUpperCase();
     var pair = (kv.PAIR || '').trim().toUpperCase();
     var alert = (kv.ALERT || '').trim().toUpperCase();
-    var sat = kv.SAT !== undefined ? num(kv.SAT) : null;
-    var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : kv.TEMP_INT);
+    var sat = kv.SAT !== undefined ? num(kv.SAT) : (kv.SATS !== undefined ? num(kv.SATS) : (kv.NSAT !== undefined ? num(kv.NSAT) : null));
+    var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : (kv.TEMP_INT !== undefined ? kv.TEMP_INT : (kv.TEMPIN !== undefined ? kv.TEMPIN : kv.TIN)));
+
+    var metaPatch = {};
+    var dispFlag = boolFlag(kv.DISP);
+    var sktFlag = boolFlag(kv.SKT);
+    var robotFlag = boolFlag(kv.ROBOT);
+    var wifiFlag = boolFlag(kv.WIFI);
+    var misFlag = boolFlag(kv.MISSION);
+    var intNum = num(kv.INT);
+    if (dispFlag !== null) metaPatch.display = dispFlag;
+    if (sktFlag !== null) metaPatch.rs485 = sktFlag;
+    if (robotFlag !== null) metaPatch.robot = robotFlag;
+    if (wifiFlag !== null) metaPatch.wifiOn = wifiFlag;
+    if (misFlag !== null) metaPatch.missionOn = misFlag;
+    if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
+    if (kv.OP !== undefined) metaPatch.powerOn = String(kv.OP).trim() !== '0';
+    if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
+      metaPatch.fan = {
+        m: kv.FANM !== undefined ? Math.round(num(kv.FANM) || 0) : undefined,
+        a: kv.FANA !== undefined ? Math.round(num(kv.FANA) || 0) : undefined,
+        p: kv.FANP !== undefined ? Math.round(num(kv.FANP) || 70) : undefined,
+        l: kv.FANL !== undefined ? Math.round(num(kv.FANL) || 2) : undefined,
+        on: kv.FANON !== undefined ? Math.round(num(kv.FANON) || 0) : undefined
+      };
+    }
 
     var telemetry = hasTelemetry ? {
       buoy_id: resolvedId,
@@ -369,15 +667,18 @@
       battery_voltage: bat,
       solar_voltage: num(kv.SOLAR),
       current_ma: num(kv.CURR),
-      temp_ext: num(kv.TEMP_EXT),
+      temp_ext: num(kv.TEMP_EXT !== undefined ? kv.TEMP_EXT : kv.TOUT),
       temp_in: tempIn,
-      hum_int: num(kv.HUM_INT),
+      hum_int: num(kv.HUM_INT !== undefined ? kv.HUM_INT : kv.RH),
       leak: boolFlag(kv.LEAK),
       skt: kv.SKT !== undefined ? parseInt(normDigits(kv.SKT), 10) : null,
       op: kv.OP !== undefined ? parseInt(normDigits(kv.OP), 10) : null,
       gps_fix: kv.GPS_FIX || null,
       sat: sat,
       rssi: num(kv.RSSI),
+      roll: roll,
+      pitch: pitch,
+      yaw: yaw,
       device_ts: new Date(tsMs).toISOString(),
       raw_sms: uploadBodyWithFullId(trimmed, resolvedId),
       source: 'pwa_sms'
@@ -398,7 +699,8 @@
       alerts: alerts,
       batTier: batAlertTier(bat),
       tsMs: tsMs,
-      telemetry: telemetry
+      telemetry: telemetry,
+      metaPatch: metaPatch
     };
   }
 
@@ -447,10 +749,59 @@
   /* ---------------- Snapshot Cache (Instant Boot + Offline Persistence) ---------------- */
   function saveOfflineSnapshot(snapshot) {
     if (!snapshot) return;
-    lsSet(KEYS.CACHE, JSON.stringify(Object.assign({}, snapshot, { savedAt: Date.now() })));
+    var raw = JSON.stringify(Object.assign({}, snapshot, { savedAt: Date.now() }));
+    lsSet(KEYS.CACHE, raw);
+    idbKvSet(KEYS.CACHE, raw);
   }
   function loadOfflineSnapshot() {
     return jsonParse(lsGet(KEYS.CACHE), { buoys: [], alerts: [], guests: [], savedAt: 0 });
+  }
+
+  /* ---------------- Offline Command / Op Queue ---------------- */
+  function getOfflineCmdQueue() { return jsonParse(lsGet(KEYS.CMD_Q), []); }
+  function saveOfflineCmdQueue(q) { lsSet(KEYS.CMD_Q, JSON.stringify((q || []).slice(0, 100))); }
+  function enqueueOfflineCommand(op) {
+    var q = getOfflineCmdQueue();
+    q.push(Object.assign({ qid: randomHex(8), createdAt: Date.now() }, op));
+    saveOfflineCmdQueue(q);
+    return q.length;
+  }
+  function flushOfflineCommands() {
+    if (!sb || !supabaseReady || navigator.onLine === false) return Promise.resolve({ flushed: 0 });
+    var q = getOfflineCmdQueue();
+    if (!q.length) return Promise.resolve({ flushed: 0 });
+    var rem = [], flushed = 0, i = 0;
+    function step() {
+      if (i >= q.length) {
+        saveOfflineCmdQueue(rem);
+        return Promise.resolve({ flushed: flushed });
+      }
+      var item = q[i++];
+      if (item.opType === 'create_buoy' && item.rpcParams) {
+        return Promise.resolve(sb.rpc('create_buoy', item.rpcParams)).then(function (r) {
+          if (!r.error) flushed++;
+          else rem.push(item);
+          return step();
+        }).catch(function () { rem.push(item); return step(); });
+      }
+      if (item.opType === 'delete_buoy' && item.id) {
+        return Promise.resolve(sb.rpc('delete_buoy', { p_id: item.id })).then(function (r) {
+          if (!r.error) flushed++;
+          else rem.push(item);
+          return step();
+        }).catch(function () { rem.push(item); return step(); });
+      }
+      if (item.opType === 'buoy_command' && item.body) {
+        return Promise.resolve(sb.functions.invoke('buoy-command', { body: item.body })).then(function (r) {
+          if (!r.error) flushed++;
+          else rem.push(item);
+          return step();
+        }).catch(function () { rem.push(item); return step(); });
+      }
+      flushed++;
+      return step();
+    }
+    return step();
   }
 
   /* ---------------- Bidirectional Dirty Queue (Last-Write-Wins) ---------------- */
@@ -597,7 +948,8 @@
         .then(function () { return flushIdbTelemetry(key); })
         .then(function () { return role === 'host' ? flushOfflineAck() : false; })
         .then(function () { return role === 'host' ? pushDirtyToServer() : { pushed: 0 }; })
-        .then(function () { return role === 'host' ? SecurityService.syncFromServer(false) : null; });
+        .then(function () { return role === 'host' ? flushOfflineCommands() : { flushed: 0 }; })
+        .then(function () { return role === 'host' ? SecurityService.syncFromServer(false, opts.uid) : null; });
     }).then(function () {
       syncBusy = false;
       return { ok: true };
@@ -607,13 +959,16 @@
     });
   }
 
-  /* ---------------- SecurityService (SHA-256 + Supabase hosts lock + Email OTP recovery) ---------------- */
+  /* ---------------- SecurityService (SHA-256 + Supabase hosts lock + Offline + Password separation) ---------------- */
   function readLocalSec(uid) {
     var rec = null;
     if (uid) rec = jsonParse(lsGet('sx_sec_acct_' + uid), null);
     if (!rec || !rec.hash) {
       var last = jsonParse(lsGet('sx_sec_last'), null);
-      if (last && last.hash && (!uid || !last.uid || last.uid === uid || /^local-/.test(uid))) rec = last;
+      if ((!last || !last.hash) && window.RaykaNative && window.RaykaNative.fileGet) {
+        try { last = jsonParse(window.RaykaNative.fileGet('seclock.json'), null); } catch (e) {}
+      }
+      if (last && last.hash && (!uid || !last.uid || last.uid === uid || /^(local-|offline-)/.test(uid))) rec = last;
     }
     return rec;
   }
@@ -622,8 +977,22 @@
     var rec = { uid: uid || '', salt: salt, hash: hash, synced: !!synced, updatedAt: updatedAt || new Date().toISOString() };
     var raw = JSON.stringify(rec);
     lsSet('sx_sec_last', raw);
-    if (uid) lsSet('sx_sec_acct_' + uid, raw);
+    idbKvSet('sx_sec_last', raw);
+    if (uid) { lsSet('sx_sec_acct_' + uid, raw); idbKvSet('sx_sec_acct_' + uid, raw); }
+    try { if (window.RaykaNative && window.RaykaNative.fileSet) window.RaykaNative.fileSet('seclock.json', raw); } catch (e) {}
     return rec;
+  }
+
+  function pinCandidates(pw) {
+    var raw = String(pw == null ? '' : pw);
+    var norm = normDigits(raw);
+    var out = [raw];
+    if (norm !== raw) out.push(norm);
+    var tr = raw.trim();
+    if (out.indexOf(tr) < 0) out.push(tr);
+    var trn = norm.trim();
+    if (out.indexOf(trn) < 0) out.push(trn);
+    return out;
   }
 
   var SecurityService = {
@@ -651,8 +1020,9 @@
       }).catch(function () { return { ok: false }; });
     },
     setPassword: function (pw, uid) {
+      var clean = String(pw == null ? '' : pw).trim();
       var salt = randomHex(16);
-      var hash = sha256Hex(salt + '|' + String(pw || ''));
+      var hash = sha256Hex(salt + '|' + clean);
       writeLocalSec(uid, salt, hash, false);
       if (!sb || !supabaseReady || navigator.onLine === false) return Promise.resolve({ ok: true, synced: false });
       return Promise.resolve(sb.rpc('set_my_security_lock', { p_salt: salt, p_hash: hash })).then(function (res) {
@@ -661,16 +1031,39 @@
       }).catch(function () { return { ok: true, synced: false }; });
     },
     verify: function (pw, uid) {
-      var loc = readLocalSec(uid);
-      if (!loc || !loc.hash) return Promise.resolve({ ok: false, missing: true });
-      var h = sha256Hex((loc.salt || '') + '|' + String(pw || ''));
-      if (h === loc.hash) return Promise.resolve({ ok: true });
-      return Promise.resolve({ ok: false });
+      var checkLocal = function () {
+        var loc = readLocalSec(uid);
+        if (!loc || !loc.hash) return { ok: false, missing: true };
+        var cands = pinCandidates(pw);
+        for (var i = 0; i < cands.length; i++) {
+          if (sha256Hex((loc.salt || '') + '|' + cands[i]) === loc.hash) return { ok: true };
+        }
+        return { ok: false };
+      };
+      var r1 = checkLocal();
+      if (r1.ok) return Promise.resolve(r1);
+      if (sb && supabaseReady && navigator.onLine !== false) {
+        return SecurityService.syncFromServer(true, uid).then(function (sr) {
+          var r2 = checkLocal();
+          if (r2.ok) return r2;
+          return (sr && sr.hasPassword === false && r2.missing) ? { ok: false, missing: true } : { ok: false };
+        }).catch(function () { return r1; });
+      }
+      return Promise.resolve(r1);
     },
     sendEmailOtp: function (email) {
       if (!sb || !supabaseReady || navigator.onLine === false) return Promise.resolve({ ok: false, offline: true });
       return sb.auth.signInWithOtp({ email: String(email || '').trim().toLowerCase(), options: { shouldCreateUser: false } })
-        .then(function (r) { return r.error ? { ok: false, error: r.error.message } : { ok: true }; });
+        .then(function (r) {
+          if (!r.error) return { ok: true };
+          var msg = String(r.error.message || '');
+          var st = r.error.status || 0;
+          var smtp = st >= 500 || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(msg);
+          var rateLimit = st === 429 || /rate|seconds/i.test(msg);
+          return { ok: false, smtp: smtp, rateLimit: rateLimit, status: st, error: msg };
+        }).catch(function (e) {
+          return { ok: false, error: String(e && e.message || e) };
+        });
     },
     confirmEmailOtpAndSetPin: function (email, token, newPin, uid) {
       if (!sb || !supabaseReady || navigator.onLine === false) return Promise.resolve({ ok: false, offline: true });
@@ -679,6 +1072,38 @@
           if (res.error || !res.data || !res.data.user) return { ok: false, error: res.error ? res.error.message : 'invalid_code' };
           return SecurityService.setPassword(newPin, res.data.user.id || uid);
         });
+    },
+    verifyLoginPassword: function (email, loginPass, uid) {
+      var em = String(email || '').trim().toLowerCase();
+      var pw = String(loginPass || '');
+      if (!em || !pw) return Promise.resolve({ ok: false });
+      if (!sb || !supabaseReady || navigator.onLine === false) {
+        var off = tryOfflineLogin(em, pw);
+        return Promise.resolve({ ok: !!(off && off.ok), offline: true });
+      }
+      return sb.auth.signInWithPassword({ email: em, password: pw }).then(function (res) {
+        if (!res.error && res.data && res.data.user) {
+          return { ok: true, uid: res.data.user.id || uid };
+        }
+        return { ok: false, error: res.error && res.error.message };
+      }).catch(function () {
+        var off2 = tryOfflineLogin(em, pw);
+        return { ok: !!(off2 && off2.ok), offline: true };
+      });
+    },
+    changeLoginPassword: function (oldPass, newPass, userObj) {
+      var em = String((userObj && userObj.email) || '').trim().toLowerCase();
+      if (!sb || !supabaseReady || navigator.onLine === false) return Promise.resolve({ ok: false, offline: true });
+      if (!em || !oldPass || !newPass || newPass.length < 6) return Promise.resolve({ ok: false, badParams: true });
+      return SecurityService.verifyLoginPassword(em, oldPass, userObj && userObj.uid).then(function (vr) {
+        if (!vr.ok) return { ok: false, wrongCurrent: true };
+        return sb.auth.updateUser({ password: newPass }).then(function (ur) {
+          var samePw = ur.error && (ur.error.code === 'same_password' || /different from the old/i.test(ur.error.message || ''));
+          if (ur.error && !samePw) return { ok: false, error: ur.error.message };
+          if (userObj) saveOfflineLogin(userObj, newPass);
+          return { ok: true };
+        });
+      });
     }
   };
 
@@ -686,7 +1111,7 @@
   function localToken() {
     try {
       var u = new URLSearchParams(location.search || '');
-      return u.get('k') || (window.__RAYKA_LOCAL && window.__RAYKA_LOCAL.token) || '';
+      return u.get('k') || (window.__RAYKA_LOCAL && (window.__RAYKA_LOCAL.k || window.__RAYKA_LOCAL.token)) || '';
     } catch (e) { return ''; }
   }
 
@@ -715,8 +1140,15 @@
   function sendReceiverCommand(rawUrl, payload) {
     var base = normalizeReceiverBase(rawUrl);
     if (!base) return Promise.resolve({ ok: false, error: 'no_url' });
-    return fetch(base + '/api/fn/buoy-command', {
-      method: 'POST', headers: receiverHeaders(), body: JSON.stringify(payload || {})
+    var body = Object.assign({}, payload || {});
+    if (body.params && typeof body.params === 'object') {
+      Object.assign(body, body.params);
+      delete body.params;
+    }
+    var tk = localToken();
+    var url = base + '/api/fn/buoy-command' + (tk ? ('?k=' + encodeURIComponent(tk)) : '');
+    return fetch(url, {
+      method: 'POST', headers: receiverHeaders(), body: JSON.stringify(body)
     }).then(function (r) { return r.json(); }).catch(function (e) { return { ok: false, error: String(e) }; });
   }
 
@@ -825,12 +1257,20 @@
     try {
       realtimeChannel = sb.channel('sayra-tel-' + (uid || 'user'))
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'telemetry' }, function (p) { handlers.onTelemetry && handlers.onTelemetry(p.new); })
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buoys' }, function (p) { handlers.onBuoy && handlers.onBuoy(p.new); })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'telemetry' }, function (p) { handlers.onTelemetry && handlers.onTelemetry(p.new); })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buoys' }, function (p) { handlers.onBuoy && handlers.onBuoy(p.new); })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buoys' }, function (p) { handlers.onBuoy && handlers.onBuoy(p.new); })
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buoys' }, function (p) { handlers.onBuoyDelete && handlers.onBuoyDelete(p.old); })
         .subscribe();
       if (uid && handlers.isHost) {
         alertChannel = sb.channel('sayra-al-' + uid)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'buoy_alerts', filter: 'owner_id=eq.' + uid }, function () { handlers.onAlert && handlers.onAlert(); })
+          .subscribe();
+        cmdChannel = sb.channel('sayra-cmd-' + uid)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'commands', filter: 'owner_id=eq.' + uid }, function (p) { handlers.onCommand && handlers.onCommand(p.new || p.old); })
+          .subscribe();
+        hostChannel = sb.channel('sayra-host-' + uid)
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'hosts', filter: 'id=eq.' + uid }, function (p) { handlers.onHost && handlers.onHost(p.new); })
           .subscribe();
       }
     } catch (e) {}
@@ -839,8 +1279,12 @@
   function unsubscribeRealtime() {
     try { if (realtimeChannel && sb) sb.removeChannel(realtimeChannel); } catch (e) {}
     try { if (alertChannel && sb) sb.removeChannel(alertChannel); } catch (e) {}
+    try { if (cmdChannel && sb) sb.removeChannel(cmdChannel); } catch (e) {}
+    try { if (hostChannel && sb) sb.removeChannel(hostChannel); } catch (e) {}
     realtimeChannel = null;
     alertChannel = null;
+    cmdChannel = null;
+    hostChannel = null;
   }
 
   function buildSmsHref(phone, message) {
@@ -883,6 +1327,16 @@
     batAlertTier: batAlertTier,
     saveOfflineLogin: saveOfflineLogin,
     tryOfflineLogin: tryOfflineLogin,
+    getOfflineHost: getOfflineHost,
+    listSavedHostAccounts: listSavedHostAccounts,
+    unlockSavedHostPassword: unlockSavedHostPassword,
+    removeSavedHostAccount: removeSavedHostAccount,
+    saveOfflineGuest: saveOfflineGuest,
+    tryOfflineGuest: tryOfflineGuest,
+    getOfflineGuest: getOfflineGuest,
+    getSavedGuestProfile: getSavedGuestProfile,
+    hydrateOfflineCachesFromIdb: hydrateOfflineCachesFromIdb,
+    checkCloudReachable: checkCloudReachable,
     cacheTelemetryLocally: cacheTelemetryLocally,
     getBuoyHistoryFromCache: getBuoyHistoryFromCache,
     getUnsyncedTelemetry: getUnsyncedTelemetry,
@@ -904,6 +1358,9 @@
     loadOfflineSnapshot: loadOfflineSnapshot,
     getDirtyMap: getDirtyMap,
     markBuoyDirty: markBuoyDirty,
+    getOfflineCmdQueue: getOfflineCmdQueue,
+    enqueueOfflineCommand: enqueueOfflineCommand,
+    flushOfflineCommands: flushOfflineCommands,
     markOfflineAck: markOfflineAck,
     syncAllToCloud: syncAllToCloud,
     SecurityService: SecurityService,

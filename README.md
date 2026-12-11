@@ -34,10 +34,11 @@
 - **مدیریت فن خنک‌کننده:** حالت خودکار (متناسب با منحنی دمای داخلی بویه) و حالت دستی سه‌سرعته (کم، متوسط، زیاد).
 
 ### ۴. ایمنی، هشدارهای اضطراری و گزارش‌گیری جامع
-- **تشخیص نشتی آب (`LEAK`) و افت باتری:** آژیر صوتی اضطراری تمام‌صفحه، لرزش لمسی (Haptic) و ارسال **Web Push** حتی هنگام بسته بودن مرورگر یا اپ در آیفون.
-- **اطلاعات جامع و نمودارهای هماهنگ:** تقویم بازه تاریخ و ساعت، نمودارهای تفکیک‌شده (ولتاژ باتری با خطوط مرجع `6.0V` و `5.8V`، جریان مصرفی، قدرت سیگنال `GSM`، جابجایی/دریفت `GPS`، دما و رطوبت داخل و خارج) با قابلیت کلیک روی هر نقطه جهت هماهنگی هم‌زمان نشانگر در تمام نمودارها و مسیر حرکت روی نقشه.
+- **تشخیص نشتی آب (`LEAK`) و افت باتری:** آژیر صوتی اضطراری تمام‌صفحه، لرزش لمسی (Haptic) و ارسال **Web Push** با تکرار **هر ۱۵ ثانیه** برای هشدارهای حیاتی (نشتی و باتری) حتی هنگام بسته بودن مرورگر یا اپ در آیفون.
+- **شاخص وضعیت و افق مصنوعی (`MPU-9250`):** نمایش زنده و هم‌زمان **رول (`Roll`)، پیچ (`Pitch`) و یاو (`Yaw`)** به‌همراه افق مصنوعی هواپیمایی روی صفحه اصلی، نمودار جداگانه در بخش اطلاعات جامع و ستون‌های کامل در خروجی اکسل.
+- **اطلاعات جامع و نمودارهای هماهنگ:** تقویم بازه تاریخ و ساعت، نمودارهای تفکیک‌شده (ولتاژ باتری با خطوط مرجع `6.0V` و `5.8V`، جریان مصرفی، قدرت سیگنال `GSM`، جابجایی/دریفت `GPS`، دما و رطوبت داخل و خارج و وضعیت حرکت `MPU-9250`) با قابلیت کلیک روی هر نقطه جهت هماهنگی هم‌زمان نشانگر در تمام نمودارها و مسیر حرکت روی نقشه.
 - **خروجی اکسل (`.xlsx`):** دانلود تکی برای هر نمودار یا فایل اکسل جامع شامل همه سنسورها مطابق با بازه تاریخ و ساعت انتخاب‌شده.
-- **امنیت چندلایه:** ثبت‌نام میزبان با کد تأیید ایمیل (`OTP`)، اشتراک‌گذاری مهمان با `QR Code` و ثبت گزارش ورود و خروج مهمان‌ها، و قفل **رمز امنیتی یکپارچه (SHA-256)** روی تنظیمات بویه، کلیدهای خصوصی و تاریخچه پیامک‌ها.
+- **امنیت چندلایه و ورود آفلاین سریع:** ذخیره رمزنگاری‌شده حساب‌های میزبان در دستگاه برای انتخاب سریع و ورود بدون نیاز به اینترنت، قفل **رمز امنیتی یکپارچه (SHA-256)** مستقل از رمز عبور ورود (قابل تغییر با رمز ورود، رمز فعلی یا کد ایمیل)، اشتراک‌گذاری مهمان با `QR Code` و ثبت گزارش ورود و خروج مهمان‌ها.
 
 ---
 
@@ -48,4 +49,5 @@
 - **Launch App (PWA):** [https://sayra-buoy.amirsh00.ir/](https://sayra-buoy.amirsh00.ir/)
 - **Battery Architecture (`6.0V–8.0V`):** Calibrated 2S Li-ion telemetry curve (`0%` at `6.0V`, `100%` at `8.0V`), continuous low-battery warnings with telemetry in the **`5.8V–6.0V`** window, and automated **ESP32 protection cutoff below `5.8V`**.
 - **Online + Offline Continuity:** Simultaneous cloud streaming and iPhone Shortcuts (`RAYKA:` SMS inbox/clipboard) ingestion with deduplication, offline near-buoy direct Wi-Fi (`192.168.4.1`), offline receiver-phone hotspot relay, built-in offline vector map, and automatic Last-Write-Wins synchronization upon reconnection.
-- **Export & Safety:** Date/time-scoped multi-sheet Excel (`.xlsx`) reports, Web Push alarms for water leak & critical voltage, interactive synchronized crosshair charts, and unified SHA-256 security locks.
+- **MPU-9250 Artificial Horizon & 15s Critical Alerts:** Live aircraft attitude horizon card (`Roll`, `Pitch`, `Yaw`), synchronized detail charts, and 15-second repeating alarms/Web Push notifications exclusively for water leak and critical voltage thresholds.
+- **Export & Safety:** Date/time-scoped multi-sheet Excel (`.xlsx`) reports, offline saved credential vault & instant offline PWA boot, independent Login Password & SHA-256 Security PIN recovery, and interactive synchronized crosshair charts.

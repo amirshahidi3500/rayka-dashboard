@@ -1,20 +1,45 @@
-const CACHE_NAME = 'sayra-pwa-v5.2.99ed9272';
+const MANIFEST_V = '5.2.a11b80f0';
+const CACHE_NAME = 'sayra-pwa-v' + MANIFEST_V;
+const CHUNK_COUNTS = {
+  libs: 21,
+  app: 11,
+  map: 17,
+  font: 5,
+  jsqr: 10,
+  xlsx: 30
+};
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './sayra-boot.js?v=5.2.99ed9272',
-  './sayra-sync.js?v=5.2.99ed9272',
-  './skin/qr.js?v=5.2.99ed9272',
-  './skin/sayra-glass.css?v=5.2.99ed9272',
+  './sayra-boot.js?v=' + MANIFEST_V,
+  './sayra-sync.js?v=' + MANIFEST_V,
+  './skin/qr.js?v=' + MANIFEST_V,
+  './skin/sayra-glass.css?v=' + MANIFEST_V,
   './lib/leaflet/leaflet.css',
+  './lib/leaflet/images/marker-icon.png',
+  './lib/leaflet/images/marker-icon-2x.png',
+  './lib/leaflet/images/marker-shadow.png',
+  './lib/leaflet/images/layers.png',
   './icon-192.png',
   './icon-192-dark.png'
 ];
+const BG_GUIDE_ASSETS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `./guide/ios-auto-${n}.webp`);
+
+function buildChunkUrls(keys) {
+  const urls = [];
+  for (const key of keys) {
+    const count = CHUNK_COUNTS[key] || 0;
+    for (let i = 0; i < count; i++) {
+      urls.push(`./chunks/${key}.${String(i).padStart(2, '0')}.txt?v=${MANIFEST_V}`);
+    }
+  }
+  return urls;
+}
 
 function fetchTimed(req, ms, extraOpts) {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 8500) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 4500) : null;
   const opts = Object.assign({}, extraOpts || {}, ctrl ? { signal: ctrl.signal } : {});
   return fetch(req, opts).then((res) => {
     if (timer) clearTimeout(timer);
@@ -26,11 +51,12 @@ function fetchTimed(req, ms, extraOpts) {
 }
 
 async function preCacheGently(cache, urls) {
-  for (let i = 0; i < urls.length; i += 2) {
-    const pair = urls.slice(i, i + 2);
-    await Promise.allSettled(pair.map(async (u) => {
+  for (let i = 0; i < urls.length; i += 4) {
+    const batch = urls.slice(i, i + 4);
+    await Promise.allSettled(batch.map(async (u) => {
       try {
-        const res = await fetchTimed(u, 8500, { cache: 'no-cache' });
+        if (await cache.match(u)) return;
+        const res = await fetchTimed(u, 6000);
         if (res && res.status === 200) await cache.put(u, res);
       } catch (e) {}
     }));
@@ -40,7 +66,8 @@ async function preCacheGently(cache, urls) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await preCacheGently(cache, CORE_ASSETS);
+    const bootChunks = buildChunkUrls(['libs', 'app', 'font']);
+    await preCacheGently(cache, CORE_ASSETS.concat(bootChunks));
     await self.skipWaiting();
   })());
 });
@@ -50,6 +77,10 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.map((k) => (k === CACHE_NAME ? Promise.resolve() : caches.delete(k))));
     await self.clients.claim();
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      preCacheGently(cache, buildChunkUrls(['map', 'jsqr', 'xlsx']).concat(BG_GUIDE_ASSETS)).catch(() => {});
+    } catch (e) {}
   })());
 });
 
@@ -63,15 +94,17 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.searchParams.get('reset') === '1') return;
 
-  const isChunk = url.pathname.includes('/chunks/') && url.searchParams.has('v');
+  const isNav = event.request.mode === 'navigate' || url.pathname === '/' || /\/index\.html$/i.test(url.pathname);
+  const isImmutable = url.pathname.includes('/chunks/') || url.searchParams.has('v') || /\.(?:png|webp|woff2|css)$/i.test(url.pathname);
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    if (isChunk) {
+
+    if (isImmutable && !isNav) {
       const exactHit = await cache.match(event.request);
       if (exactHit) return exactHit;
       try {
-        const netRes = await fetchTimed(event.request, 8500);
+        const netRes = await fetchTimed(event.request, 5000);
         if (netRes && netRes.status === 200) cache.put(event.request, netRes.clone()).catch(() => {});
         return netRes;
       } catch (e) {
@@ -80,14 +113,14 @@ self.addEventListener('fetch', (event) => {
     }
 
     try {
-      const res = await fetchTimed(event.request, 8500, { cache: 'no-cache' });
+      const res = await fetchTimed(event.request, isNav ? 1600 : 3000, { cache: 'no-cache' });
       if (res && res.status === 200) cache.put(event.request, res.clone()).catch(() => {});
       return res;
     } catch (e) {
       const hit = await cache.match(event.request, { ignoreSearch: true });
       if (hit) return hit;
-      if (event.request.mode === 'navigate') {
-        const idxHit = await cache.match('./index.html') || await cache.match('./');
+      if (isNav) {
+        const idxHit = (await cache.match('./index.html')) || (await cache.match('./'));
         if (idxHit) return idxHit;
       }
       return Response.error();

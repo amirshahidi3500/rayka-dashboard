@@ -3,9 +3,9 @@
   'use strict';
 
   var MANIFEST = {
-    v: '5.2.99ed9272',
+    v: '5.2.a11b80f0',
     libs: 21,
-    app: 10,
+    app: 11,
     map: 17,
     jsqr: 10,
     xlsx: 30,
@@ -42,15 +42,15 @@
   }
 
   function fetchTextWithRetry(url, tries, timeoutMs) {
-    var attempts = tries || 4;
-    var limit = timeoutMs || 8500;
+    var attempts = tries || 3;
+    var limit = timeoutMs || 4500;
+    var isOff = typeof navigator !== 'undefined' && navigator.onLine === false;
     function run(attempt) {
       var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, limit) : null;
-      return fetch(url, {
-        credentials: 'same-origin',
-        signal: ctrl ? ctrl.signal : undefined
-      }).then(function (res) {
+      var opts = { credentials: 'same-origin', signal: ctrl ? ctrl.signal : undefined };
+      if (isOff || attempt >= 1) opts.cache = 'force-cache';
+      return fetch(url, opts).then(function (res) {
         if (timer) clearTimeout(timer);
         if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
         return res.text();
@@ -58,7 +58,7 @@
         if (timer) clearTimeout(timer);
         if (attempt + 1 < attempts) {
           return new Promise(function (resolve) {
-            setTimeout(resolve, 250 * (attempt + 1));
+            setTimeout(resolve, isOff ? 60 : 200 * (attempt + 1));
           }).then(function () { return run(attempt + 1); });
         }
         throw err;
@@ -136,8 +136,8 @@
     }, 350);
 
     var pLibs = fetchChunksText('libs', 4);
-    var pQr   = fetchTextWithRetry('skin/qr.js?v=' + MANIFEST.v, 4, 8500);
-    var pSync = fetchTextWithRetry('sayra-sync.js?v=' + MANIFEST.v, 4, 8500);
+    var pQr   = fetchTextWithRetry('skin/qr.js?v=' + MANIFEST.v, 3, 4500);
+    var pSync = fetchTextWithRetry('sayra-sync.js?v=' + MANIFEST.v, 3, 4500);
     var pApp  = fetchChunksText('app', 4);
 
     readyPromises.boot = Promise.all([pLibs, pQr, pSync, pApp]).then(function (parts) {
@@ -152,6 +152,12 @@
         root.__sayraEnsure('font');
         root.__sayraEnsure('map').catch(function () {});
       }, 250);
+      setTimeout(function () {
+        if (navigator.onLine !== false) {
+          root.__sayraEnsure('jsqr').catch(function () {});
+          root.__sayraEnsure('xlsx').catch(function () {});
+        }
+      }, 1800);
     }).catch(function (err) {
       clearTimeout(showTimer);
       setBootStatus('خطا در دریافت فایل‌های برنامه — صفحه را رفرش کنید (' + (err && err.message ? err.message : 'network') + ')', true);

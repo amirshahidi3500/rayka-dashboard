@@ -1,4 +1,75 @@
-nd(pct * 14);
+ + '>' + (P[k] || P.info) + '</svg>';
+  };
+
+  /* ---------------- Live Fleet Model & Persistence ---------------- */
+  function makeEmptyBuoy(row) {
+    var m = (row && row.meta && typeof row.meta === 'object') ? row.meta : {};
+    var id = (row && row.id) ? row.id : 'RAYKA-00';
+    var nm = (row && row.name) ? row.name : id;
+    var pl = (row && row.location_name && row.location_name !== '—') ? row.location_name : '';
+    var ms = m.missionStart || new Date().toISOString().slice(0, 16);
+    var me = m.missionEnd || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 16);
+    var recips = Array.isArray(m.recipients) && m.recipients.length ? m.recipients.slice() : ((row && row.relay_phone) ? [row.relay_phone] : []);
+    return {
+      id: id,
+      part: String(id).split('-').pop(),
+      ownerId: (row && row.owner_id) || '',
+      name: nm,
+      place: pl,
+      sim: (row && row.sim_number) || m.buoySim || '',
+      relay: (row && row.relay_phone) || m.relayPhone || '',
+      soc: null,
+      vbat: null,
+      curr: null,
+      ti: null,
+      to: null,
+      rh: null,
+      rssi: null,
+      sat: 0,
+      spd: '—',
+      roll: m.roll != null ? Number(m.roll) : null,
+      pitch: m.pitch != null ? Number(m.pitch) : null,
+      yaw: m.yaw != null ? Number(m.yaw) : null,
+      lat: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lat : null,
+      lon: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lon : null,
+      gsm: 0,
+      gps: 0,
+      hasData: !!(m.status === 'has_data'),
+      lastUpdate: null,
+      lastTelTs: 0,
+      msStart: ms,
+      msEnd: me,
+      day: calcMissionDay(ms, me),
+      pairStatus: (row && row.pair_status) || 'connected',
+      pairError: (row && row.pair_error) || null,
+      robotW: m.robotWeightKg != null ? m.robotWeightKg : null,
+      ancLen: m.anchorLengthM != null ? m.anchorLengthM : null,
+      ancW: m.anchorWeightKg != null ? m.anchorWeightKg : null,
+      batCap: m.powerCapacityMah != null ? m.powerCapacityMah : null,
+      powerPerSendMah: m.powerPerSendMah != null ? m.powerPerSendMah : 3,
+      powerStandbyMa: m.powerStandbyMa != null ? m.powerStandbyMa : 0,
+      powerStartAt: m.powerStartAt || null,
+      missionOn: m.missionOn !== false,
+      intervalSec: m.intervalSeconds || 900,
+      recipients: recips,
+      mainIdx: m.mainIdx || 0,
+      sw: {
+        sp: typeof m.robot === 'boolean' ? m.robot : true,
+        sr: typeof m.rs485 === 'boolean' ? m.rs485 : true,
+        sd: typeof m.display === 'boolean' ? m.display : true,
+        swf: typeof m.wifi === 'boolean' ? m.wifi : false
+      },
+      fan: (m.fan && typeof m.fan === 'object') ? Object.assign({ m: 0, a: 1, p: 60, l: 2, on: 0 }, m.fan) : { m: 0, a: 1, p: 60, l: 2, on: 0 },
+      meta: m
+    };
+  }
+
+  function calcMissionDay(msIso, meIso) {
+    var s = msIso ? Date.parse(msIso) : Date.now();
+    var e = meIso ? Date.parse(meIso) : (s + 14 * 864e5);
+    if (!isFinite(s) || !isFinite(e) || e <= s) return 0;
+    var pct = Math.max(0, Math.min(1, (Date.now() - s) / (e - s)));
+    return Math.round(pct * 14);
   }
 
   var buoys = (S.loadOfflineSnapshot && S.loadOfflineSnapshot().buoys && S.loadOfflineSnapshot().buoys.length)
@@ -240,16 +311,75 @@ nd(pct * 14);
   window.backSignup1 = function () { $('signupStep2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
   window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
 
+  /* ---------------- Saved Account Suggestions (iPhone PWA + Laptop + Android) ---------------- */
+  window.renderSavedLogins = function () {
+    var box = $('savedHostBox'), dl = $('savedHostDatalist');
+    var list = (S.listSavedHostAccounts && S.listSavedHostAccounts()) || [];
+    if (dl) dl.innerHTML = list.map(function (a) { return '<option value="' + esc(a.email) + '">'; }).join('');
+    if (box) {
+      if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; }
+      else {
+        box.style.display = 'flex';
+        box.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedAccountsTitle')) + '</span></div>' +
+          '<div class="saved-accts-list">' + list.map(function (a) {
+            return '<div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedHost(\'' + esc(a.email) + '\')">' +
+              I('shield', 14) + '<span class="ltr">' + esc(a.email) + '</span></button>' +
+              '<button type="button" class="saved-chip-del" aria-label="Remove" onclick="removeSavedHost(\'' + esc(a.email) + '\')">✕</button></div>';
+          }).join('') + '</div>';
+      }
+    }
+    var gBox = $('savedGuestBox'), gp = S.getSavedGuestProfile ? S.getSavedGuestProfile() : null;
+    if (gBox) {
+      if (!gp || !gp.referralCode) { gBox.style.display = 'none'; gBox.innerHTML = ''; }
+      else {
+        gBox.style.display = 'flex';
+        gBox.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedGuestTitle')) + '</span></div>' +
+          '<div class="saved-accts-list"><div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedGuest()">' +
+            I('user', 14) + '<span>' + esc(gp.guestName || 'Guest') + ' · <small class="ltr">' + esc(gp.referralCode) + '</small></span></button></div></div>';
+      }
+    }
+  };
+  window.pickSavedHost = async function (email) {
+    hideAuthError();
+    if ($('hostEmail')) $('hostEmail').value = email;
+    if (!S.unlockSavedHostPassword) return;
+    var r = await S.unlockSavedHostPassword(email);
+    if (r && r.ok && r.password) {
+      if ($('hostPass')) $('hostPass').value = r.password;
+      toast(lang === 'en' ? 'Saved credentials loaded — tap Sign In' : 'اطلاعات ذخیره شده وارد شد — روی ورود بزنید', 'info');
+      if ($('btnHostLoginSubmit')) $('btnHostLoginSubmit').focus();
+    } else if ($('hostPass')) {
+      $('hostPass').focus();
+    }
+  };
+  window.removeSavedHost = function (email) {
+    if (S.removeSavedHostAccount) S.removeSavedHostAccount(email);
+    renderSavedLogins();
+  };
+  window.pickSavedGuest = function () {
+    var gp = S.getSavedGuestProfile ? S.getSavedGuestProfile() : null;
+    if (!gp) return;
+    if ($('guestUser') && gp.guestName) $('guestUser').value = gp.guestName;
+    if ($('guestMobile') && gp.mobile) $('guestMobile').value = gp.mobile;
+    if ($('guestRef') && gp.referralCode) $('guestRef').value = gp.referralCode;
+  };
+
   window.hostLoginSubmit = async function () {
     var email = (($('hostEmail') && $('hostEmail').value) || '').trim().toLowerCase();
     var pass = (($('hostPass') && $('hostPass').value) || '');
+    var remChk = $('remHostChk') ? !!$('remHostChk').checked : true;
     hideAuthError();
     if (!email || !pass) { showAuthError(T('errFillAllFields')); return; }
 
-    if (navigator.onLine === false || !S.sb || !S.ready) {
+    var netOffline = navigator.onLine === false || !S.sb || !S.ready;
+    if (!netOffline && S.checkCloudReachable) {
+      try { if (!(await S.checkCloudReachable(3500))) netOffline = true; } catch (e) {}
+    }
+    if (netOffline) {
       var off = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
-      if (!off.ok) { showAuthError(off.reason === 'bad_creds' ? T('errBadCreds') : T('errNet')); return; }
+      if (!off.ok) { showAuthError(off.reason === 'bad_creds' ? T('errBadCreds') : T('errOfflineNeedCache')); return; }
       currentUser = off.user;
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, remChk);
       connMode = connMode === 'online' ? 'sms' : connMode;
       enterApp();
       return;
@@ -259,7 +389,7 @@ nd(pct * 14);
     try {
       var res = await S.sb.auth.signInWithPassword({ email: email, password: pass });
       if (res.error || !res.data || !res.data.user) {
-        if (/fetch|network/i.test(res.error && res.error.message || '')) {
+        if (/fetch|network|timeout|abort|failed/i.test(res.error && res.error.message || '')) {
           var off2 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
           if (off2.ok) { currentUser = off2.user; connMode = 'sms'; enterApp(); return; }
         }
@@ -274,9 +404,12 @@ nd(pct * 14);
         role: 'host', uid: uid, username: row.username,
         email: row.email, mobile: row.mobile, referralCode: row.referral_code || row.host_code || ''
       };
-      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass);
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, remChk);
+      renderSavedLogins();
       enterApp();
     } catch (e) {
+      var off3 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+      if (off3.ok) { currentUser = off3.user; connMode = 'sms'; enterApp(); return; }
       showAuthError(T('errNet'));
     } finally {
       if (btn) btn.disabled = false;
@@ -374,7 +507,8 @@ nd(pct * 14);
       var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
       if (r.error) {
         var m = String(r.error.message || '').toLowerCase();
-        showAuthError((r.error.status === 429 || m.indexOf('rate') >= 0) ? T('errRateLimit') : T('errBadCreds'));
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
         return;
       }
       pendingReset = { email: em };
@@ -394,166 +528,4 @@ nd(pct * 14);
     if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
     var btn = $('btnConfirmReset'); if (btn) btn.disabled = true;
     try {
-      var v = await S.sb.auth.verifyOtp({ email: pendingReset.email, token: code, type: 'email' });
-      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
-      var u = await S.sb.auth.updateUser({ password: pw });
-      var samePw = u.error && (u.error.code === 'same_password' || /different from the old/i.test(u.error.message || ''));
-      if (u.error && !samePw) { showAuthError(T('errNet')); return; }
-      await S.sb.auth.signOut();
-      var em = pendingReset.email; pendingReset = null;
-      setHostMode('login');
-      if ($('hostEmail')) $('hostEmail').value = em;
-      if ($('hostPass')) $('hostPass').value = '';
-      toastKey('saved');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.guestLoginSubmit = async function () {
-    hideAuthError();
-    var un = (($('guestUser') && $('guestUser').value) || '').trim();
-    var mob = S.cleanPhone ? S.cleanPhone(($('guestMobile') && $('guestMobile').value) || '') : (($('guestMobile') && $('guestMobile').value) || '').trim();
-    var ref = (($('guestRef') && $('guestRef').value) || '').trim();
-    if (!un || !mob || !ref) { showAuthError(T('errFillAllFields')); return; }
-    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
-    var btn = $('btnGuestLoginSubmit'); if (btn) btn.disabled = true;
-    try {
-      var fh = await S.sb.rpc('find_host_by_referral', { p_mobile: mob, p_referral: ref });
-      if (fh.error || !fh.data || !fh.data.length) { showAuthError(T('errHostNotFound')); return; }
-      var host = fh.data[0];
-      var an = await S.sb.auth.signInAnonymously();
-      if (an.error || !an.data || !an.data.user) { showAuthError(T('errHostNotFound')); return; }
-      currentUser = {
-        role: 'guest', uid: an.data.user.id, username: un,
-        hostUid: host.id, hostUsername: host.username, email: '', mobile: ''
-      };
-      startGuestSession(un, mob, ref);
-      enterApp();
-    } catch (e) {
-      showAuthError(T('errHostNotFound'));
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  function applyQrGuestText(text) {
-    var s = String(text || '').trim();
-    if (!s) return false;
-    var ref = '', mob = '';
-    try {
-      var u = new URL(s.replace(/^rayka:\/\/join/i, 'https://sayra.local/join'));
-      ref = u.searchParams.get('ref') || '';
-      mob = u.searchParams.get('hm') || u.searchParams.get('mobile') || '';
-    } catch (e) {}
-    if (!ref) {
-      var mRef = s.match(/(SAYRA-[A-Z0-9-]+)/i);
-      if (mRef) ref = mRef[1].toUpperCase();
-    }
-    if (!mob) {
-      var mMob = s.match(/(?:\+?98|0)9\d{9}/);
-      if (mMob) mob = mMob[0];
-    }
-    if (!ref && !mob) {
-      try { var j = JSON.parse(s); ref = j.ref || j.referralCode || ''; mob = j.hm || j.mobile || ''; } catch (e) {}
-    }
-    if (!ref && !mob) return false;
-    if (mob && $('guestMobile')) $('guestMobile').value = mob;
-    if (ref && $('guestRef')) $('guestRef').value = ref;
-    stopQrScanner();
-    toastKey('scanOk');
-    return true;
-  }
-
-  window.stopQrScanner = function () {
-    if (qrRaf) { cancelAnimationFrame(qrRaf); qrRaf = 0; }
-    qrBusy = false;
-    if (qrStream) {
-      try { qrStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-      qrStream = null;
-    }
-    var v = $('qrScanVideo'); if (v) v.srcObject = null;
-    closeMd('qrScanMd');
-  };
-
-  window.openQrCameraScanner = function () {
-    $('qrScanMd').classList.add('s');
-    var v = $('qrScanVideo'), msg = $('qrScanMsg');
-    msg.textContent = T('scanSearching');
-    if (typeof window.jsQR !== 'function' && window.__sayraEnsure) {
-      window.__sayraEnsure('jsqr').catch(function () {});
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      msg.textContent = T('scanNoCam');
-      return;
-    }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then(function (stream) {
-        qrStream = stream;
-        v.srcObject = stream;
-        return v.play();
-      })
-      .then(function () {
-        var detector = ('BarcodeDetector' in window) ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
-        var cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-        var scanFrame = function () {
-          if (!qrStream) return;
-          if (v.readyState >= 2 && !qrBusy) {
-            qrBusy = true;
-            var checkText = function (txt) {
-              qrBusy = false;
-              if (txt && !applyQrGuestText(txt)) msg.textContent = T('scanBadQr');
-            };
-            if (detector) {
-              detector.detect(v).then(function (res) {
-                checkText(res && res[0] && res[0].rawValue);
-              }).catch(function () { qrBusy = false; });
-            } else if (typeof window.jsQR === 'function') {
-              var w = 480, h = Math.round(w * (v.videoHeight || 360) / (v.videoWidth || 480)) || 360;
-              cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
-              var img = cx.getImageData(0, 0, w, h);
-              var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
-              checkText(code && code.data);
-            } else {
-              qrBusy = false;
-            }
-          }
-          qrRaf = requestAnimationFrame(scanFrame);
-        };
-        qrRaf = requestAnimationFrame(scanFrame);
-      })
-      .catch(function () { msg.textContent = T('scanNoCam'); });
-  };
-
-  window.decodeQrFromFile = function (inp) {
-    var f = inp && inp.files && inp.files[0]; if (!f) return;
-    var url = URL.createObjectURL(f), im = new Image();
-    im.onload = function () {
-      var runDecode = function () {
-        var cv = document.createElement('canvas');
-        cv.width = im.width; cv.height = im.height;
-        var cx = cv.getContext('2d', { willReadFrequently: true });
-        cx.drawImage(im, 0, 0);
-        URL.revokeObjectURL(url);
-        if (typeof window.jsQR === 'function') {
-          var img = cx.getImageData(0, 0, cv.width, cv.height);
-          var code = window.jsQR(img.data, cv.width, cv.height);
-          if (!code || !applyQrGuestText(code.data)) $('qrScanMsg').textContent = T('scanBadQr');
-        } else {
-          $('qrScanMsg').textContent = T('scanBadQr');
-        }
-        inp.value = '';
-      };
-      if (typeof window.jsQR !== 'function' && window.__sayraEnsure) {
-        window.__sayraEnsure('jsqr').then(runDecode).catch(runDecode);
-      } else runDecode();
-    };
-    im.onerror = function () { URL.revokeObjectURL(url); inp.value = ''; };
-    im.src = url;
-  };
-
-  function startOceanAuto() {
-    if (!oceanWantOn || oct) return;
-    try {
-      au = au || new (window.AudioContext || window.webkitAudioContext)();
-      if (au.
+      var v = await S.sb.auth.verifyOtp({ email: 

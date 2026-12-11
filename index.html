@@ -15,7 +15,7 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.99ed9272">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.a11b80f0">
   <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
@@ -110,12 +110,14 @@
         </div>
 
         <!-- Host Login -->
-        <form id="hostLoginForm" class="f-stack" onsubmit="event.preventDefault(); hostLoginSubmit()">
-          <input class="inp" id="hostEmail" type="email" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="email">
+        <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
+          <div id="savedHostBox" class="saved-accts" style="display:none"></div>
+          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username">
           <div class="pw-wrap">
-            <input class="inp" id="hostPass" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
+            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
             <button type="button" class="pw-eye" onclick="toggleEye('hostPass', this)" aria-label="نمایش رمز"></button>
           </div>
+          <label class="rem-row"><input type="checkbox" id="remHostChk" checked><span data-i18n="rememberHostLbl">ذخیره حساب و پیشنهاد در ورود بعدی</span></label>
           <button type="submit" class="btn btn-pri" id="btnHostLoginSubmit" data-i18n="btnHostLogin">ورود به عنوان میزبان</button>
           <div style="text-align:center">
             <button type="button" class="btn-link" onclick="setHostMode('forgot')" data-i18n="linkForgot">فراموشی رمز عبور</button>
@@ -133,7 +135,7 @@
             <p class="note-muted" data-i18n="resetHint">کد بازیابی به ایمیل شما ارسال شد.</p>
             <input class="inp ltr" id="resetCode" type="text" inputmode="numeric" data-i18n-ph="phResetCode" placeholder="کد بازیابی">
             <div class="pw-wrap">
-              <input class="inp" id="resetPass" type="password" data-i18n-ph="phNewPass" placeholder="رمز عبور جدید">
+              <input class="inp" id="resetPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phNewPass" placeholder="رمز عبور جدید">
               <button type="button" class="pw-eye" onclick="toggleEye('resetPass', this)" aria-label="نمایش رمز"></button>
             </div>
             <button type="button" class="btn btn-ok" id="btnConfirmReset" onclick="confirmReset()" data-i18n="btnResetPassword">تغییر رمز عبور</button>
@@ -150,10 +152,10 @@
         <!-- Host Signup -->
         <div id="hostSignupForm" class="f-stack" style="display:none">
           <div id="signupStep1" class="f-stack">
-            <input class="inp" id="suUser" type="text" data-i18n-ph="phUsername" placeholder="نام کاربری">
-            <input class="inp" id="suEmail" type="email" data-i18n-ph="phEmail" placeholder="ایمیل">
+            <input class="inp" id="suUser" name="name" type="text" autocomplete="name" data-i18n-ph="phUsername" placeholder="نام کاربری">
+            <input class="inp" id="suEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" data-i18n-ph="phEmail" placeholder="ایمیل">
             <div class="pw-wrap">
-              <input class="inp" id="suPass" type="password" data-i18n-ph="phPassMin" placeholder="رمز عبور (حداقل ۶ کاراکتر)">
+              <input class="inp" id="suPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phPassMin" placeholder="رمز عبور (حداقل ۶ کاراکتر)">
               <button type="button" class="pw-eye" onclick="toggleEye('suPass', this)" aria-label="نمایش رمز"></button>
             </div>
             <input class="inp ltr" id="suMobile" type="tel" data-i18n-ph="phMobile" placeholder="09xxxxxxxxx">
@@ -172,11 +174,12 @@
       </div>
 
       <!-- GUEST PANEL -->
-      <form id="guestPanel" class="f-stack" style="display:none" onsubmit="event.preventDefault(); guestLoginSubmit()">
+      <form id="guestPanel" class="f-stack" autocomplete="on" style="display:none" onsubmit="event.preventDefault(); guestLoginSubmit()">
+        <div id="savedGuestBox" class="saved-accts" style="display:none"></div>
         <p class="note-muted" data-i18n="guestDesc">اطلاعات میزبان اصلی را برای ورود مهمان وارد کنید.</p>
-        <input class="inp" id="guestUser" type="text" data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
-        <input class="inp ltr" id="guestMobile" type="tel" data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
-        <input class="inp ltr" id="guestRef" type="text" data-i18n-ph="phHostRef" placeholder="کد معرف میزبان">
+        <input class="inp" id="guestUser" name="guest-name" type="text" autocomplete="nickname" data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
+        <input class="inp ltr" id="guestMobile" name="tel" type="tel" autocomplete="tel" data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
+        <input class="inp ltr" id="guestRef" name="referral" type="text" autocapitalize="characters" autocomplete="off" data-i18n-ph="phHostRef" placeholder="کد معرف میزبان">
         <button type="button" class="btn" onclick="openQrCameraScanner()">
           <span id="icScanQr"></span>
           <span data-i18n="btnScanQr">اسکن QR میزبان با دوربین</span>
@@ -303,8 +306,32 @@
             </div>
           </section>
 
-          <!-- Battery Card (v4.6: Voltage only, NO % and NO battery icon inside card; Black->Red->Orange->Green gradient) -->
-          <article class="g c bat in" style="--i:2;--c:var(--gr)">
+          <!-- Mission Card (Full width under Top Controls on Desktop & Mobile) -->
+          <article class="g c mis in" style="--i:2;--c:var(--bl)">
+            <div class="tp"><span data-i18n="missionTitle">وضعیت ماموریت</span><div class="hi" id="hms"></div></div>
+            <div class="mrw">
+              <div class="mr">
+                <svg viewBox="0 0 100 100">
+                  <circle class="rt" cx="50" cy="50" r="40"/>
+                  <circle class="rv2" id="mrv" cx="50" cy="50" r="40"/>
+                </svg>
+                <div class="rcn"><strong id="mdn">۶</strong><small data-i18n="of14Days">از ۱۴ روز</small></div>
+              </div>
+              <div class="mtx">
+                <div class="v" style="font-size:1.02rem" id="valMisState">در حال انجام</div>
+                <div class="mis-grid">
+                  <div class="mis-box-row"><small data-i18n="misStartShort">شروع ماموریت</small><b id="misStartVal">۱۴۰۵/۰۹/۱۲</b></div>
+                  <div class="mis-box-row"><small data-i18n="misEndShort">پایان ماموریت</small><b id="misEndVal">۱۴۰۵/۰۹/۲۶</b></div>
+                  <div class="mis-box-row"><small data-i18n="misLeftHrsShort">تا پایان (ساعت)</small><b id="misLeftHrs" style="color:var(--bl)">۱۹۲ ساعت</b></div>
+                  <div class="mis-box-row"><small data-i18n="nextSendShort">ارسال بعدی</small><b id="nx" style="color:var(--am)">—</b></div>
+                </div>
+                <div class="rw"><b id="now" style="font-weight:500;color:var(--mu);font-size:.66rem">—</b></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Battery Card (6.0-8.0V scale, side-by-side with Attitude Card) -->
+          <article class="g c bat in" style="--i:3;--c:var(--gr)">
             <div class="tp" style="width:100%"><span data-i18n="batTitle">وضعیت باتری</span></div>
             <div class="bat-arc-wrap">
               <svg viewBox="0 0 160 92">
@@ -331,26 +358,42 @@
             <div class="bat-warn-pill" id="batWarnPill" style="display:none"></div>
           </article>
 
-          <!-- Mission Card (Full details: Start Date, End Date, Hours left, Next Send) -->
-          <article class="g c mis in" style="--i:3;--c:var(--bl)">
-            <div class="tp"><span data-i18n="missionTitle">وضعیت ماموریت</span><div class="hi" id="hms"></div></div>
-            <div class="mrw">
-              <div class="mr">
-                <svg viewBox="0 0 100 100">
-                  <circle class="rt" cx="50" cy="50" r="40"/>
-                  <circle class="rv2" id="mrv" cx="50" cy="50" r="40"/>
-                </svg>
-                <div class="rcn"><strong id="mdn">۶</strong><small data-i18n="of14Days">از ۱۴ روز</small></div>
-              </div>
-              <div class="mtx">
-                <div class="v" style="font-size:1.02rem" id="valMisState">در حال انجام</div>
-                <div class="mis-grid">
-                  <div class="mis-box-row"><small data-i18n="misStartShort">شروع ماموریت</small><b id="misStartVal">۱۴۰۵/۰۹/۱۲</b></div>
-                  <div class="mis-box-row"><small data-i18n="misEndShort">پایان ماموریت</small><b id="misEndVal">۱۴۰۵/۰۹/۲۶</b></div>
-                  <div class="mis-box-row"><small data-i18n="misLeftHrsShort">تا پایان (ساعت)</small><b id="misLeftHrs" style="color:var(--bl)">۱۹۲ ساعت</b></div>
-                  <div class="mis-box-row"><small data-i18n="nextSendShort">ارسال بعدی</small><b id="nx" style="color:var(--am)">—</b></div>
+          <!-- Aircraft Artificial Horizon / MPU-9250 Attitude Card (Roll / Pitch / Yaw on ALL devices) -->
+          <article class="g c att in" id="attCard" style="--i:4;--c:var(--bl)">
+            <div class="tp">
+              <span data-i18n="attTitle">افق مصنوعی</span>
+              <span class="pill-badge" id="attStatePill" style="--c:var(--aq)">IMU</span>
+            </div>
+            <div class="att-body">
+              <div class="att-dial-wrap">
+                <div class="att-bezel">
+                  <div class="att-rot" id="attRot">
+                    <div class="att-pitch" id="attPitch">
+                      <div class="att-sky"></div>
+                      <div class="att-earth"></div>
+                      <div class="att-horizon-line"></div>
+                      <svg class="att-ladder" viewBox="0 0 64 110" fill="none" stroke="rgba(255,255,255,.88)" stroke-width="1.5" stroke-linecap="round">
+                        <line x1="20" y1="22" x2="44" y2="22"/><line x1="25" y1="33" x2="39" y2="33"/><line x1="16" y1="44" x2="48" y2="44"/>
+                        <line x1="16" y1="66" x2="48" y2="66"/><line x1="25" y1="77" x2="39" y2="77"/><line x1="20" y1="88" x2="44" y2="88"/>
+                      </svg>
+                    </div>
+                  </div>
+                  <svg class="att-overlay" viewBox="0 0 124 124" fill="none">
+                    <path d="M62 7L59 13H65Z" fill="#facc15"/>
+                    <g stroke="rgba(255,255,255,.78)" stroke-width="1.4" stroke-linecap="round">
+                      <line x1="62" y1="4" x2="62" y2="10"/>
+                      <line x1="33" y1="12" x2="36" y2="17"/><line x1="91" y1="12" x2="88" y2="17"/>
+                      <line x1="18" y1="26" x2="22" y2="30"/><line x1="106" y1="26" x2="102" y2="30"/>
+                    </g>
+                    <path d="M34 62H50L55 68L62 62L69 68L74 62H90" stroke="#facc15" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="62" cy="62" r="2.6" fill="#fff"/>
+                  </svg>
                 </div>
-                <div class="rw"><b id="now" style="font-weight:500;color:var(--mu);font-size:.66rem">—</b></div>
+              </div>
+              <div class="att-vals">
+                <div class="att-tile"><small data-i18n="attRoll">رول (Roll)</small><b id="valRoll">—</b></div>
+                <div class="att-tile"><small data-i18n="attPitch">پیچ (Pitch)</small><b id="valPitch">—</b></div>
+                <div class="att-tile"><small data-i18n="attYaw">یاو / سمت (Yaw)</small><b id="valYaw">—</b></div>
               </div>
             </div>
           </article>
@@ -702,9 +745,12 @@
             </div>
 
             <div class="set-blk">
-              <div class="set-ttl" data-i18n="secTitle">امنیت و رمز حفاظتی</div>
-              <p class="note-muted" data-i18n="secNote">برای تغییر رمز ورود به «تنظیمات بویه‌ها» با تأیید ایمیل اقدام کنید.</p>
-              <button type="button" class="btn btn-sm btn-warn" style="margin-top:8px" onclick="openMailResetSecModal()" data-i18n="secChangeBtn">تغییر رمز با تأیید ایمیل</button>
+              <div class="set-ttl" data-i18n="secTitle">امنیت و رمزهای حساب</div>
+              <p class="note-muted" data-i18n="secNote">رمز امنیتی بخش‌ها از رمز عبور ورود (لاگین) جداست؛ هر دو را می‌توانید مستقل تغییر دهید.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-sm btn-warn" onclick="openMailResetSecModal()" data-i18n="secChangeBtn">تغییر رمز امنیتی</button>
+                <button type="button" class="btn btn-sm" onclick="openChangeLoginPassModal()" data-i18n="loginPassChangeBtn">تغییر رمز عبور ورود</button>
+              </div>
             </div>
 
             <div class="set-blk" style="margin-bottom:0">
@@ -985,10 +1031,10 @@
   </div></div>
 
   <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
-  <script data-cfasync="false" src="sayra-boot.js?v=5.2.99ed9272"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.a11b80f0"></script>
   <script data-cfasync="false">
     setTimeout(function () {
-      if (typeof window.selectRole === 'function') return;
+      if (typeof window.selectRole === 'function' || navigator.onLine === false) return;
       try {
         if (sessionStorage.getItem('sx_retry')) return;
         sessionStorage.setItem('sx_retry', '1');

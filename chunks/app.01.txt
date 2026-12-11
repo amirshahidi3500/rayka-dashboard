@@ -1,4 +1,18 @@
-oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetry records in selected range',
+utoBtn: '2) Copy RAYKA: & Open iPhone Shortcuts', smsCopyKeyBtn: 'Copy RAYKA: Keyword',
+      smsClipBtn: 'Import SMS from Clipboard', smsFileBtn: 'Read SMS File (inbox.txt)',
+      smsIcloudLbl: 'Ready iCloud Shortcut Link (Optional)', smsScNameLbl: 'iPhone Shortcut Name',
+      smsOnceTitle: 'One-Time Setup for 1 to 100+ Buoys', smsCopySrvBtn: 'Copy Server URL',
+      smsOutTitle: 'Sent Commands to Buoy', smsInTitle: 'Received Telemetry SMS', smsClearBtn: 'Clear History',
+      supHeading: 'Support', confirmTitle: 'Confirm Action', ackBtn: 'Acknowledged · Silence Alarm',
+      nbTitle: 'Add Buoy', nbName: 'Buoy Name', nbSim: 'Buoy Mobile SIM', nbRelay: 'Relay Mobile Number', nbRelayNew: 'New number…', nbPass: 'Buoy Password',
+      nbPassHint: 'Factory password supplied with the buoy (4-16 characters).',
+      nbLocHint: 'Location is set automatically from the buoy’s first telemetry fix.',
+      nbSave: 'Save Buoy', nbErrPass: 'Invalid buoy password (4-16 characters).', nbErrSame: 'Buoy SIM and relay number cannot match.',
+      copied: 'Copied', saved: 'Saved', sysSaved: 'System settings saved', codeResent: 'Verification code resent',
+      liteOn: 'Power saving mode enabled', liteOff: 'Normal optimized mode active',
+      hostOnlyErr: 'Host permission required', scInstalled: 'SAYRA-SMS Shortcut installer ready',
+      pushOk: 'Notifications enabled', pushTestSent: 'Test alert notification sent', guestsRefreshed: 'Guest list refreshed',
+      xlReady: 'Excel workbook downloaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetry records in selected range',
       smsNoValid: 'No valid SAYRA SMS (RAYKA:...) found', smsImported: 'Imported {n} SMS message(s) into dashboard', smsAllDup: 'All messages in file were already imported',
       yesBtn: 'Yes', noBtn: 'No', cancelBtn: 'Cancel', moreInfo: 'More Info',
       leakTitle: 'Water Leak Alert!', leakMsg: 'Water leak detected inside the buoy hull!',
@@ -24,10 +38,15 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       errBadEmail: 'Please enter a valid email address.',
       errWeakPassword: 'Password must be at least 6 characters.',
       errBadCreds: 'Invalid email or password.',
+      rememberHostLbl: 'Remember login & suggest on next sign-in',
+      savedAccountsTitle: 'Saved Host Accounts (tap to use or type manually)',
+      savedGuestTitle: 'Recent Guest Profile (tap to fill or type manually)',
       errHostNotFound: 'Host not found with that mobile and referral code.',
       errRateLimit: 'Please wait a moment before requesting another code.',
       errWrongCode: 'Invalid or expired verification code.',
       errNet: 'Unable to reach the server; check your connection.',
+      errOfflineNeedCache: 'Sign in online at least once on this device to unlock full offline access.',
+      errSmtpFailed: 'Email SMTP failed on server (check Gmail SMTP App Password in Supabase Auth Settings). Use Login Password or Current PIN verification instead.',
       buoyOffLockNote: 'Buoy is powered OFF — telemetry viewing remains active, command changes disabled until powered back ON.',
       netOffT: 'No internet connection', netOffQ: 'Switch to offline mode?',
       netBackT: 'Internet is back', netBackQ: 'Go back to online mode?', backOnline: 'Internet is back; offline data synced.',
@@ -43,8 +62,8 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       smsPushBody: '{n} new buoy SMS message(s) received and applied.',
       cmdSendConfirm: 'Send command SMS "{lbl}" to the buoy?',
       cmdSentOk: 'Command "{lbl}" queued and SMS dispatched to buoy.',
-      supWork: 'Location', supLeadElec: 'Electrical Lead', supElec: 'Electronics Engineer', supMech: 'Mechanical Engineer',
-      supDev: 'Software & App Developer', supPhone: 'Phone', supGithub: 'GitHub'
+      supWork: 'Location', supLeadElec: 'Electrical Lead', supElec: 'Electrical Engineer', supMech: 'Mechanical Engineer',
+      supDev: 'Software & App Developer', supPhone: 'Phone'
     },
     ar: {
       pageTitle: 'منظومة سايرا | معاينة الواجهة الجديدة (iPhone PWA وسطح المكتب)',
@@ -98,7 +117,8 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       sendBtn: 'إرسال', sendingBtn: 'جارٍ الإرسال…',
       fleetHeading: 'عوامات المستخدم', btnAddBuoy: '+ إضافة عوامة', fleetSub: 'قائمة العوامات النشطة في حسابك. اختر أي عوامة لتفعيلها.', btnSaveFleet: 'حفظ اختيار العوامة',
       fleetGuestLock: 'إضافة أو حذف العوامات متاح للمضيف فقط.',
-      fleetOffLock: 'في وضع عدم الاتصال تتعامل مع العوامات المسجلة فقط.',
+      fleetOffLock: 'في وضع عدم الاتصال تُحفظ التغييرات والعوامات وتُزامن تلقائياً عند عودة الإنترنت.',
+      attTitle: 'الأفق الاصطناعي', attRoll: 'رول (Roll)', attPitch: 'بيتش (Pitch)', attYaw: 'ياو / الاتجاه (Yaw)',
       stHasData: 'يحتوي بيانات', stPendingBuoy: 'بانتظار رسالة الاقتران', stPendingHost: 'بانتظار تأكيد البريد',
       voltageLbl: 'الجهد:', menuPairPass: 'رمز العوامة (إعادة إرسال SMS)', menuVerify: 'تأكيد بريد العوامة', menuEdit: 'تعديل معلومات العوامة', menuDelete: 'حذف العوامة',
       dSelectBuoy: 'اختيار العوامة', dCalendar: 'نطاق التاريخ', dTimeFrom: 'من الساعة', dTimeTo: 'إلى الساعة',
@@ -118,7 +138,11 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       llWifiJoin: 'الاتصال بواي فاي العوامة', wifiSsid: 'اسم الشبكة:', wifiPass: 'الرمز:', llSmsToggle: 'تفعيل واي فاي العوامة عبر SMS',
       llSimLbl: 'رقم الشريحة', llCodeLbl: 'رمز التفعيل', llMinLbl: 'المدة (دقيقة)', llSendOn: 'إرسال رسالة التفعيل', llSendOff: 'إرسال رسالة الإيقاف',
       pushTitle: 'إشعارات التنبيه الطارئ', pushStat: 'الحالة: جاهز للتفعيل في iPhone PWA', pushEnable: 'تفعيل الإشعارات', pushTest: 'إرسال إشعار تجريبي',
-      secTitle: 'الأمان ورمز الحماية', secNote: 'قم بتغيير رمز حماية إعدادات العوامة عبر البريد الإلكتروني.', secChangeBtn: 'تغيير الرمز عبر البريد',
+      secTitle: 'الأمان وكلمات المرور', secNote: 'رمز الأمان منفصل عن كلمة مرور الدخول ويمكن تغيير كل منهما مستقلاً.', secChangeBtn: 'تغيير رمز الأمان', loginPassChangeBtn: 'تغيير كلمة مرور الدخول',
+      secTabPwd: 'بكلمة مرور الدخول', secTabPin: 'برمز الأمان الحالي', secTabOtp: 'عبر البريد',
+      oldLoginPassLbl: 'كلمة مرور الدخول الحالية', newLoginPassLbl: 'كلمة مرور الدخول الجديدة',
+      curSecPinLbl: 'رمز الأمان الحالي', newSecPinLbl: 'رمز الأمان الجديد',
+      pinSameWarn: 'يفضّل أن يختلف رمز الأمان عن كلمة مرور الدخول.',
       cloudTitle: 'حالة الخادم السحابي', cloudOk: 'متصل بالخادم السحابي (المزامنة نشطة)',
       guestsLogTitle: 'سجل دخول وخروج الضيوف', refreshBtn: 'تحديث', xlDownloadSimple: 'تنزيل إكسل',
       gsName: 'الضيف', gsIn: 'الدخول', gsOut: 'الخروج', gsDur: 'المدة',
@@ -128,7 +152,7 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       msTitle: 'المهمة', msToggle: 'تشغيل المهمة', msStart: 'تاريخ ووقت البدء', msEnd: 'تاريخ ووقت الانتهاء',
       intTitle: 'فترة إرسال الرسائل الدورية للشاطئ', intH: 'ساعة', intM: 'دقيقة', intS: 'ثانية',
       phonesTitle: 'أرقام استلام تقارير SMS', phonesNote: 'ترسل العوامة لكل الأرقام المسجلة؛ الرقم النجمي هو الوسيط الرئيسي.', addPhoneBtn: '+ إضافة رقم',
-      lockTitle: 'قسم محمي برمز الأمان', lockSub: 'يُطلب الرمز عند كل دخول لهذه الصفحة (للاختبار: 1234)',
+      lockTitle: 'قسم محمي برمز الأمان', lockSub: 'يُطلب رمز الأمان عند كل دخول لهذه الصفحة.',
       backBtn: 'رجوع', ancSoonNote: 'سيكتمل هذا القسم في التحديث القادم.',
       smsHeading: 'رسائل واختصار آيفون (PWA)', smsTab0: 'الاختصار وربط الرسائل', smsTab1: 'سجل الرسائل',
       smsScTitle: 'إنشاء / تثبيت اختصار آيفون تلقائياً', smsScDesc: 'باختصار واحد يلتقط آيفون رسائل جميع العوامات (١ إلى ١٠٠+) ويدخلها مباشرة إلى اللوحة.',
@@ -172,10 +196,15 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       errBadEmail: 'يرجى إدخال بريد إلكتروني صالح.',
       errWeakPassword: 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.',
       errBadCreds: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+      rememberHostLbl: 'حفظ بيانات الدخول واقتراحها في المرات القادمة',
+      savedAccountsTitle: 'الحسابات المحفوظة (اختر للولوج السريع أو اكتب يدوياً)',
+      savedGuestTitle: 'بيانات الضيف السابقة (اختر أو عدّل يدوياً)',
       errHostNotFound: 'لم يتم العثور على المضيف بهذه البيانات.',
       errRateLimit: 'يرجى الانتظار قليلاً قبل طلب رمز جديد.',
       errWrongCode: 'الرمز غير صحيح أو منتهي الصلاحية.',
       errNet: 'تعذر الاتصال بالخادم؛ تحقق من الإنترنت.',
+      errOfflineNeedCache: 'لتفعيل الدخول دون إنترنت، سجّل الدخول مرة واحدة بوجود الإنترنت على هذا الجهاز.',
+      errSmtpFailed: 'فشل خادم البريد SMTP (تحقق من كلمة مرور تطبيق Gmail في إعدادات Supabase). استخدم التحقق بكلمة المرور أو الرمز الحالي.',
       buoyOffLockNote: 'العوامة متوقفة — العرض متاح فقط، والأوامر معطلة حتى إعادة التشغيل.',
       netOffT: 'لا يوجد اتصال بالإنترنت', netOffQ: 'هل تريد الانتقال إلى وضع عدم الاتصال؟',
       netBackT: 'عاد الإنترنت', netBackQ: 'هل نعود إلى وضع الاتصال؟', backOnline: 'عاد الإنترنت؛ تمت مزامنة بيانات عدم الاتصال.',
@@ -192,7 +221,7 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
       cmdSendConfirm: 'هل تريد إرسال رسالة الأمر «{lbl}» إلى العوامة؟',
       cmdSentOk: 'تم تنفيذ الأمر «{lbl}» وإرسال رسالة SMS للعوامة.',
       supWork: 'مقر العمل', supLeadElec: 'مشرف الفريق والكهرباء', supElec: 'مهندس الكهرباء', supMech: 'مهندس الميكانيك',
-      supDev: 'تطوير الويب والتطبيق', supPhone: 'رقم التواصل', supGithub: 'رابط GitHub'
+      supDev: 'تطوير الويب والتطبيق', supPhone: 'رقم التواصل'
     }
   };
 
@@ -273,72 +302,4 @@ oaded', xlCsvFallback: 'Excel-compatible CSV downloaded', xlNoData: 'No telemetr
     linkOff: '<path d="M9 17H7A5 5 0 017 7h2m6 0h2a5 5 0 014.3 7.5M8 12h4M2 2l20 20"/>'
   };
   var I = function (k, sz) {
-    return '<svg class="ic" viewBox="0 0 24 24"' + (sz ? ' style="width:' + sz + 'px;height:' + sz + 'px"' : '') + '>' + (P[k] || P.info) + '</svg>';
-  };
-
-  /* ---------------- Live Fleet Model & Persistence ---------------- */
-  function makeEmptyBuoy(row) {
-    var m = (row && row.meta && typeof row.meta === 'object') ? row.meta : {};
-    var id = (row && row.id) ? row.id : 'RAYKA-00';
-    var nm = (row && row.name) ? row.name : id;
-    var pl = (row && row.location_name && row.location_name !== '—') ? row.location_name : '';
-    var ms = m.missionStart || new Date().toISOString().slice(0, 16);
-    var me = m.missionEnd || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 16);
-    var recips = Array.isArray(m.recipients) && m.recipients.length ? m.recipients.slice() : ((row && row.relay_phone) ? [row.relay_phone] : []);
-    return {
-      id: id,
-      part: String(id).split('-').pop(),
-      ownerId: (row && row.owner_id) || '',
-      name: nm,
-      place: pl,
-      sim: (row && row.sim_number) || m.buoySim || '',
-      relay: (row && row.relay_phone) || m.relayPhone || '',
-      soc: null,
-      vbat: null,
-      curr: null,
-      ti: null,
-      to: null,
-      rh: null,
-      rssi: null,
-      sat: 0,
-      spd: '—',
-      lat: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lat : null,
-      lon: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lon : null,
-      gsm: 0,
-      gps: 0,
-      hasData: !!(m.status === 'has_data'),
-      lastUpdate: null,
-      lastTelTs: 0,
-      msStart: ms,
-      msEnd: me,
-      day: calcMissionDay(ms, me),
-      pairStatus: (row && row.pair_status) || 'connected',
-      pairError: (row && row.pair_error) || null,
-      robotW: m.robotWeightKg != null ? m.robotWeightKg : null,
-      ancLen: m.anchorLengthM != null ? m.anchorLengthM : null,
-      ancW: m.anchorWeightKg != null ? m.anchorWeightKg : null,
-      batCap: m.powerCapacityMah != null ? m.powerCapacityMah : null,
-      powerPerSendMah: m.powerPerSendMah != null ? m.powerPerSendMah : 3,
-      powerStandbyMa: m.powerStandbyMa != null ? m.powerStandbyMa : 0,
-      powerStartAt: m.powerStartAt || null,
-      missionOn: m.missionOn !== false,
-      intervalSec: m.intervalSeconds || 900,
-      recipients: recips,
-      mainIdx: m.mainIdx || 0,
-      sw: {
-        sp: typeof m.robot === 'boolean' ? m.robot : true,
-        sr: typeof m.rs485 === 'boolean' ? m.rs485 : true,
-        sd: typeof m.display === 'boolean' ? m.display : true,
-        swf: typeof m.wifi === 'boolean' ? m.wifi : false
-      },
-      fan: (m.fan && typeof m.fan === 'object') ? Object.assign({ m: 0, a: 1, p: 60, l: 2, on: 0 }, m.fan) : { m: 0, a: 1, p: 60, l: 2, on: 0 },
-      meta: m
-    };
-  }
-
-  function calcMissionDay(msIso, meIso) {
-    var s = msIso ? Date.parse(msIso) : Date.now();
-    var e = meIso ? Date.parse(meIso) : (s + 14 * 864e5);
-    if (!isFinite(s) || !isFinite(e) || e <= s) return 0;
-    var pct = Math.max(0, Math.min(1, (Date.now() - s) / (e - s)));
-    return Math.rou
+    return '<svg class="ic" viewBox="0 0 24 24"' + (sz ? ' style="width:' + sz + 'px;height:' + sz + 'px"' : '')

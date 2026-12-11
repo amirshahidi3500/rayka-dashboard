@@ -1,4 +1,190 @@
-state === 'suspended') au.resume();
+pendingReset.email, token: code, type: 'email' });
+      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
+      var u = await S.sb.auth.updateUser({ password: pw });
+      var samePw = u.error && (u.error.code === 'same_password' || /different from the old/i.test(u.error.message || ''));
+      if (u.error && !samePw) { showAuthError(T('errNet')); return; }
+      await S.sb.auth.signOut();
+      var em = pendingReset.email; pendingReset = null;
+      if (S.saveOfflineLogin) S.saveOfflineLogin({ role: 'host', uid: (v.data.user && v.data.user.id) || '', email: em }, pw, true);
+      renderSavedLogins();
+      setHostMode('login');
+      if ($('hostEmail')) $('hostEmail').value = em;
+      if ($('hostPass')) $('hostPass').value = pw;
+      toastKey('saved');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.guestLoginSubmit = async function () {
+    hideAuthError();
+    var un = (($('guestUser') && $('guestUser').value) || '').trim();
+    var mob = S.cleanPhone ? S.cleanPhone(($('guestMobile') && $('guestMobile').value) || '') : (($('guestMobile') && $('guestMobile').value) || '').trim();
+    var ref = (($('guestRef') && $('guestRef').value) || '').trim();
+    if (!un || !mob || !ref) { showAuthError(T('errFillAllFields')); return; }
+
+    var netOffline = !S.sb || !S.ready || navigator.onLine === false;
+    if (!netOffline && S.checkCloudReachable) {
+      try { if (!(await S.checkCloudReachable(3500))) netOffline = true; } catch (e) {}
+    }
+    if (netOffline) {
+      var og = S.tryOfflineGuest ? S.tryOfflineGuest(mob, ref, un) : { ok: false };
+      if (!og.ok) { showAuthError(T('errOfflineNeedCache')); return; }
+      currentUser = { role: 'guest', uid: og.user.uid, username: un, hostUid: og.user.uid, offlineRestored: true };
+      connMode = connMode === 'online' ? 'sms' : connMode;
+      enterApp('guest');
+      return;
+    }
+
+    var btn = $('btnGuestLoginSubmit'); if (btn) btn.disabled = true;
+    try {
+      var fh = await S.sb.rpc('find_host_by_referral', { p_mobile: mob, p_referral: ref });
+      if (fh.error || !fh.data || !fh.data.length) { showAuthError(T('errHostNotFound')); return; }
+      var host = fh.data[0];
+      var an = await S.sb.auth.signInAnonymously();
+      if (an.error || !an.data || !an.data.user) { showAuthError(T('errHostNotFound')); return; }
+      currentUser = {
+        role: 'guest', uid: an.data.user.id, username: un,
+        hostUid: host.id, hostUsername: host.username, email: '', mobile: ''
+      };
+      if (S.saveOfflineGuest) S.saveOfflineGuest(mob, ref, un, host.id);
+      renderSavedLogins();
+      startGuestSession(un, mob, ref);
+      enterApp();
+    } catch (e) {
+      var og2 = S.tryOfflineGuest ? S.tryOfflineGuest(mob, ref, un) : { ok: false };
+      if (og2.ok) {
+        currentUser = { role: 'guest', uid: og2.user.uid, username: un, hostUid: og2.user.uid, offlineRestored: true };
+        connMode = 'sms';
+        enterApp('guest');
+        return;
+      }
+      showAuthError(T('errHostNotFound'));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  function applyQrGuestText(text) {
+    var s = String(text || '').trim();
+    if (!s) return false;
+    var ref = '', mob = '';
+    try {
+      var u = new URL(s.replace(/^rayka:\/\/join/i, 'https://sayra.local/join'));
+      ref = u.searchParams.get('ref') || '';
+      mob = u.searchParams.get('hm') || u.searchParams.get('mobile') || '';
+    } catch (e) {}
+    if (!ref) {
+      var mRef = s.match(/(SAYRA-[A-Z0-9-]+)/i);
+      if (mRef) ref = mRef[1].toUpperCase();
+    }
+    if (!mob) {
+      var mMob = s.match(/(?:\+?98|0)9\d{9}/);
+      if (mMob) mob = mMob[0];
+    }
+    if (!ref && !mob) {
+      try { var j = JSON.parse(s); ref = j.ref || j.referralCode || ''; mob = j.hm || j.mobile || ''; } catch (e) {}
+    }
+    if (!ref && !mob) return false;
+    if (mob && $('guestMobile')) $('guestMobile').value = mob;
+    if (ref && $('guestRef')) $('guestRef').value = ref;
+    stopQrScanner();
+    toastKey('scanOk');
+    return true;
+  }
+
+  window.stopQrScanner = function () {
+    if (qrRaf) { cancelAnimationFrame(qrRaf); qrRaf = 0; }
+    qrBusy = false;
+    if (qrStream) {
+      try { qrStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      qrStream = null;
+    }
+    var v = $('qrScanVideo'); if (v) v.srcObject = null;
+    closeMd('qrScanMd');
+  };
+
+  window.openQrCameraScanner = function () {
+    $('qrScanMd').classList.add('s');
+    var v = $('qrScanVideo'), msg = $('qrScanMsg');
+    msg.textContent = T('scanSearching');
+    if (typeof window.jsQR !== 'function' && window.__sayraEnsure) {
+      window.__sayraEnsure('jsqr').catch(function () {});
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      msg.textContent = T('scanNoCam');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then(function (stream) {
+        qrStream = stream;
+        v.srcObject = stream;
+        return v.play();
+      })
+      .then(function () {
+        var detector = ('BarcodeDetector' in window) ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+        var cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+        var scanFrame = function () {
+          if (!qrStream) return;
+          if (v.readyState >= 2 && !qrBusy) {
+            qrBusy = true;
+            var checkText = function (txt) {
+              qrBusy = false;
+              if (txt && !applyQrGuestText(txt)) msg.textContent = T('scanBadQr');
+            };
+            if (detector) {
+              detector.detect(v).then(function (res) {
+                checkText(res && res[0] && res[0].rawValue);
+              }).catch(function () { qrBusy = false; });
+            } else if (typeof window.jsQR === 'function') {
+              var w = 480, h = Math.round(w * (v.videoHeight || 360) / (v.videoWidth || 480)) || 360;
+              cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
+              var img = cx.getImageData(0, 0, w, h);
+              var code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+              checkText(code && code.data);
+            } else {
+              qrBusy = false;
+            }
+          }
+          qrRaf = requestAnimationFrame(scanFrame);
+        };
+        qrRaf = requestAnimationFrame(scanFrame);
+      })
+      .catch(function () { msg.textContent = T('scanNoCam'); });
+  };
+
+  window.decodeQrFromFile = function (inp) {
+    var f = inp && inp.files && inp.files[0]; if (!f) return;
+    var url = URL.createObjectURL(f), im = new Image();
+    im.onload = function () {
+      var runDecode = function () {
+        var cv = document.createElement('canvas');
+        cv.width = im.width; cv.height = im.height;
+        var cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(im, 0, 0);
+        URL.revokeObjectURL(url);
+        if (typeof window.jsQR === 'function') {
+          var img = cx.getImageData(0, 0, cv.width, cv.height);
+          var code = window.jsQR(img.data, cv.width, cv.height);
+          if (!code || !applyQrGuestText(code.data)) $('qrScanMsg').textContent = T('scanBadQr');
+        } else {
+          $('qrScanMsg').textContent = T('scanBadQr');
+        }
+        inp.value = '';
+      };
+      if (typeof window.jsQR !== 'function' && window.__sayraEnsure) {
+        window.__sayraEnsure('jsqr').then(runDecode).catch(runDecode);
+      } else runDecode();
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); inp.value = ''; };
+    im.src = url;
+  };
+
+  function startOceanAuto() {
+    if (!oceanWantOn || oct) return;
+    try {
+      au = au || new (window.AudioContext || window.webkitAudioContext)();
+      if (au.state === 'suspended') au.resume();
       oct = buildOcean(au, au.destination, 0.085);
       if ($('oc')) $('oc').classList.remove('off');
     } catch (e) {}
@@ -66,6 +252,17 @@ state === 'suspended') au.resume();
     if (t.current_ma !== null && t.current_ma !== undefined) b.curr = Number(t.current_ma);
     if (t.rssi !== null && t.rssi !== undefined) { b.rssi = Number(t.rssi); b.gsm = 1; }
     if (t.sat !== null && t.sat !== undefined) { b.sat = Number(t.sat); }
+    if ((t.roll == null || t.pitch == null || t.yaw == null) && t.raw_sms && S.parseRaykaSms) {
+      var fp = S.parseRaykaSms(t.raw_sms, buoys);
+      if (fp && fp.telemetry) {
+        if (t.roll == null && fp.telemetry.roll != null) t.roll = fp.telemetry.roll;
+        if (t.pitch == null && fp.telemetry.pitch != null) t.pitch = fp.telemetry.pitch;
+        if (t.yaw == null && fp.telemetry.yaw != null) t.yaw = fp.telemetry.yaw;
+      }
+    }
+    if (t.roll !== null && t.roll !== undefined && isFinite(Number(t.roll))) { b.roll = Number(t.roll); }
+    if (t.pitch !== null && t.pitch !== undefined && isFinite(Number(t.pitch))) { b.pitch = Number(t.pitch); }
+    if (t.yaw !== null && t.yaw !== undefined && isFinite(Number(t.yaw))) { b.yaw = Number(t.yaw); }
     if (t.gps_fix !== null && t.gps_fix !== undefined) { b.gpsFix = t.gps_fix; b.gps = (t.gps_fix && t.gps_fix !== '0') ? 1 : b.gps; }
     else if (t.lat !== null && t.lon !== null) { b.gps = 1; }
     if (t.leak !== null && t.leak !== undefined) { b.leak = t.leak ? 'WET' : 'DRY'; }
@@ -109,10 +306,15 @@ state === 'suspended') au.resume();
     if (row.relay_phone) b.relay = row.relay_phone;
     if (row.sim_number) b.sim = row.sim_number;
     b.meta = Object.assign({}, b.meta || {}, sMeta);
+    if (b.meta.roll != null && b.roll == null) b.roll = Number(b.meta.roll);
+    if (b.meta.pitch != null && b.pitch == null) b.pitch = Number(b.meta.pitch);
+    if (b.meta.yaw != null && b.yaw == null) b.yaw = Number(b.meta.yaw);
     if (typeof b.meta.rs485 === 'boolean') b.sw.sr = b.meta.rs485;
     if (typeof b.meta.display === 'boolean') b.sw.sd = b.meta.display;
     if (typeof b.meta.robot === 'boolean') b.sw.sp = b.meta.robot;
+    if (typeof b.meta.powerOn === 'boolean') b.sw.sp = b.meta.powerOn;
     if (typeof b.meta.wifi === 'boolean') b.sw.swf = b.meta.wifi;
+    if (typeof b.meta.wifiOn === 'boolean') b.sw.swf = b.meta.wifiOn;
     if (b.meta.fan && typeof b.meta.fan === 'object') b.fan = Object.assign({}, b.fan, b.meta.fan);
     if (b.meta.intervalSeconds) b.intervalSec = Number(b.meta.intervalSeconds);
     if (b.meta.missionStart) b.msStart = String(b.meta.missionStart).slice(0, 16);
@@ -151,7 +353,7 @@ state === 'suspended') au.resume();
         var old = prevById[row.id];
         var nb = makeEmptyBuoy(row);
         if (old && old.hasData) {
-          ['lat', 'lon', 'vbat', 'soc', 'ti', 'to', 'rh', 'curr', 'rssi', 'sat', 'gsm', 'gps', 'leak', 'lastUpdate', 'lastTelTs', 'hasData'].forEach(function (k) {
+          ['lat', 'lon', 'vbat', 'soc', 'ti', 'to', 'rh', 'curr', 'rssi', 'sat', 'roll', 'pitch', 'yaw', 'gsm', 'gps', 'leak', 'lastUpdate', 'lastTelTs', 'hasData'].forEach(function (k) {
             if (old[k] !== null && old[k] !== undefined) nb[k] = old[k];
           });
           if (nb.pairStatus === 'connected') nb.pairStatus = 'has_data';
@@ -239,8 +441,20 @@ state === 'suspended') au.resume();
     b.meta = b.meta || {};
     b.meta._metaTs = Date.now();
     persistBuoySnapshot();
-    if (connMode === 'sms' && smsReceiver === 'proxy' && S.sendReceiverCommand) {
-      // Proxy server will also accept buoy updates when supported
+    if (connMode === 'sms' && smsReceiver === 'proxy' && S.normalizeReceiverBase) {
+      try {
+        var pxBase = S.normalizeReceiverBase(localServerUrl);
+        if (pxBase) {
+          var pxUrl = pxBase + '/api/buoy-update';
+          var tk = (new URLSearchParams(location.search || '').get('k')) || (window.__RAYKA_LOCAL && (window.__RAYKA_LOCAL.k || window.__RAYKA_LOCAL.token)) || '';
+          if (tk) pxUrl += '?k=' + encodeURIComponent(tk);
+          fetch(pxUrl, {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, tk ? { 'X-Local-Token': tk } : {}),
+            body: JSON.stringify(Object.assign({ buoy_id: b.id, meta: b.meta }, colPatch || {}))
+          }).catch(function () {});
+        }
+      } catch (e) {}
     }
     if (S.sb && S.ready && role === 'host' && connMode === 'online' && navigator.onLine !== false) {
       try {
@@ -282,6 +496,7 @@ state === 'suspended') au.resume();
       window.__sayraEnsure('map').then(function () { try { window.dispatchEvent(new Event('sayra-map-ready')); } catch (e) {} }).catch(function () {});
     }
     lastClkSec = -1; tickClk(true);
+    try { localStorage.removeItem('sx_off_logged_out'); } catch (e) {}
 
     if (S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
       if (isHost) {
@@ -317,9 +532,11 @@ state === 'suspended') au.resume();
       try { await Promise.race([S.sb.rpc('guest_session_end', { p_id: sid }), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
     }
     if (S.sb) try { await S.sb.auth.signOut(); } catch (e) {}
+    try { localStorage.setItem('sx_off_logged_out', '1'); } catch (e) {}
     currentUser = null;
     $('appShell').style.display = 'none';
     $('authScreen').classList.remove('hidden');
+    if (window.renderSavedLogins) window.renderSavedLogins();
     syncSmsFab();
   };
   window.demoLogout = window.appLogout;
@@ -374,222 +591,4 @@ state === 'suspended') au.resume();
     clearInterval(onlinePollTimer); onlinePollTimer = null;
     if (S.unsubscribeRealtime) S.unsubscribeRealtime();
   }
-  function stopLocalPolling() {
-    clearInterval(localPollTimer); localPollTimer = null;
-  }
-
-  async function pollLocalNetwork() {
-    if (connMode === 'esp' && S.pollNearEsp) {
-      var st = await S.pollNearEsp('http://192.168.4.1');
-      if (st && st.buoy_id) applyTelemetryRecord(st, { alreadyOnServer: false });
-      return;
-    }
-    if (connMode === 'sms' && smsReceiver === 'proxy' && S.pollReceiverServer) {
-      var data = await S.pollReceiverServer(localServerUrl);
-      if (!data) return;
-      if (Array.isArray(data)) {
-        data.forEach(function (it) {
-          var raw = typeof it === 'string' ? it : (it && it.sms);
-          var p = raw && S.parseRaykaSms ? S.parseRaykaSms(raw, buoys) : null;
-          if (p && p.telemetry) applyTelemetryRecord(p.telemetry, { alreadyOnServer: false });
-        });
-      } else {
-        if (Array.isArray(data.buoys)) {
-          data.buoys.forEach(function (row) {
-            if (!buoys.some(function (x) { return x.id === row.id; })) buoys.push(makeEmptyBuoy(row));
-            applyBuoyRowState(row);
-          });
-        }
-        if (Array.isArray(data.telemetry)) {
-          data.telemetry.forEach(function (row) { applyTelemetryRecord(row, { alreadyOnServer: false }); });
-        }
-        if (Array.isArray(data.alerts) && role === 'host') {
-          alertRows = data.alerts.filter(function (a) { return !a.acked_at; });
-          renderAlertOverlay();
-        }
-      }
-      updateCloudStatusBar(true);
-    }
-  }
-
-  function startTelemetryPipeline() {
-    stopOnlinePipeline();
-    stopLocalPolling();
-    if (connMode === 'online') {
-      if (S.subscribeRealtime && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-        S.subscribeRealtime(currentUser && currentUser.uid, {
-          isHost: role === 'host',
-          onTelemetry: function (row) { applyTelemetryRecord(row, { alreadyOnServer: true }); },
-          onBuoy: function (row) { applyBuoyRowState(row); },
-          onAlert: function () { fetchAlerts(); }
-        });
-      }
-      onlinePollTimer = setInterval(function () {
-        if (connMode !== 'online' || document.hidden || navigator.onLine === false) return;
-        syncBuoyStatesFromBackend();
-        fetchLatestTelemetryForAllBuoys();
-        if (role === 'host' && S.syncAllToCloud) S.syncAllToCloud({ connMode: connMode, role: role });
-      }, 20000);
-    } else if (connMode === 'esp' || (connMode === 'sms' && smsReceiver === 'proxy')) {
-      pollLocalNetwork();
-      localPollTimer = setInterval(pollLocalNetwork, connMode === 'esp' ? 5000 : 2500);
-    }
-  }
-
-  /* ---------------- Connection Mode & Offline SMS Read FAB ---------------- */
-  function syncSmsFab() {
-    var fab = $('sxReadFab'); if (!fab) return;
-    var show = $('authScreen').classList.contains('hidden') && connMode === 'sms' && smsReceiver === 'self' && role === 'host';
-    fab.classList.toggle('show', !!show);
-  }
-  window.setConnMode = function (m, rec) {
-    var prevMode = connMode;
-    connMode = m;
-    if (rec) smsReceiver = rec;
-    else if (m === 'sms' && !smsReceiver) smsReceiver = 'self';
-    document.body.classList.toggle('sx-map-online', m === 'online');
-    document.body.classList.toggle('sx-map-offline', m !== 'online');
-    var tag = $('connTag'), txt = $('connTagTxt'), sub = $('connTagSub');
-    tag.className = 'conn-tag' + (m === 'sms' ? ' sms' : m === 'esp' ? ' esp' : '');
-    txt.textContent = T(m === 'online' ? 'online' : 'offline');
-    sub.textContent = m === 'esp' ? T('subEsp') : m === 'sms' ? (smsReceiver === 'proxy' ? ' · Hotspot' : T('subSms')) : '';
-    if ($('hdrChipTxt')) $('hdrChipTxt').textContent = T(m === 'online' ? 'connOnlineChip' : (m === 'esp' ? 'connEspChip' : 'connSmsChip'));
-    if ($('hdrLed')) $('hdrLed').style.setProperty('--c', m === 'online' ? 'var(--gr)' : (m === 'esp' ? 'var(--bl)' : 'var(--am)'));
-    if ($('btnModeOn')) $('btnModeOn').classList.toggle('on', m === 'online');
-    if ($('btnModeOff')) $('btnModeOff').classList.toggle('on', m !== 'online');
-    updateCloudStatusBar();
-    syncSmsFab();
-    startTelemetryPipeline();
-    if (m === 'online' && prevMode !== 'online' && currentUser && navigator.onLine !== false && S.syncAllToCloud) {
-      S.syncAllToCloud({ connMode: 'online', role: role, force: true }).then(function () {
-        return loadFleetFromServer();
-      }).then(function () {
-        return fetchLatestTelemetryForAllBuoys();
-      }).then(function () {
-        if (role === 'host') fetchAlerts();
-      });
-    }
-    if (liveMap) setTimeout(function () { liveMap.invalidateSize(); }, 80);
-    if (detMap) setTimeout(function () { detMap.invalidateSize(); }, 80);
-  };
-
-  function updateCloudStatusBar(proxyActive) {
-    var row = $('cloudSyncRow'), led = $('cloudSyncLed'), txt = $('cloudSyncTxt');
-    if (!row || !txt) return;
-    if (proxyActive && connMode === 'sms' && smsReceiver === 'proxy') {
-      row.style.color = 'var(--bl)';
-      if (led) led.style.setProperty('--c', 'var(--bl)');
-      txt.textContent = lang === 'en' ? 'Offline · Connected to receiver hotspot' : 'آفلاین · متصل به هات‌اسپات گوشی گیرنده';
-      return;
-    }
-    var ok = navigator.onLine !== false && connMode === 'online';
-    row.style.color = ok ? 'var(--gr)' : 'var(--am)';
-    if (led) led.style.setProperty('--c', ok ? 'var(--gr)' : 'var(--am)');
-    txt.textContent = ok ? T('cloudOk') : T('cloudOffline');
-  }
-  window.dismissNetOffer = function () {
-    var el = $('sxNetOffer');
-    if (el) el.setAttribute('hidden', '');
-  };
-  window.showNetOffer = function (kind) {
-    var el = $('sxNetOffer'); if (!el) return;
-    var isOff = kind === 'offline';
-    el.innerHTML =
-      '<div class="no-tx"><b>' + esc(T(isOff ? 'netOffT' : 'netBackT')) + '</b>' + esc(T(isOff ? 'netOffQ' : 'netBackQ')) + '</div>' +
-      '<div class="no-ac">' +
-        '<button type="button" class="btn btn-sm btn-pri" id="netOfferYes">' + esc(T('yesBtn')) + '</button>' +
-        '<button type="button" class="btn btn-sm" onclick="dismissNetOffer()">' + esc(T('noBtn')) + '</button>' +
-      '</div>';
-    el.removeAttribute('hidden');
-    $('netOfferYes').onclick = function () {
-      dismissNetOffer();
-      if (isOff) openModeSheet({ reason: 'nonet' });
-      else { setConnMode('online'); toastKey('backOnline'); }
-    };
-  };
-  window.__raykaOffer = {
-    offline: function () { showNetOffer('offline'); },
-    online: function () { showNetOffer('online'); }
-  };
-  window.addEventListener('offline', function () {
-    updateCloudStatusBar();
-    if (connMode === 'online') showNetOffer('offline');
-  });
-  window.addEventListener('online', function () {
-    updateCloudStatusBar();
-    if (connMode !== 'online' && currentUser) showNetOffer('online');
-    else {
-      dismissNetOffer();
-      if (currentUser && S.syncAllToCloud) {
-        S.syncAllToCloud({ connMode: 'online', role: role, force: true }).then(function () {
-          loadFleetFromServer();
-          fetchLatestTelemetryForAllBuoys();
-          if (role === 'host') fetchAlerts();
-        });
-      }
-    }
-  });
-  function onResumeForeground() {
-    if (document.hidden || !currentUser) return;
-    if (connMode === 'online' && navigator.onLine !== false) {
-      syncBuoyStatesFromBackend();
-      fetchLatestTelemetryForAllBuoys();
-      if (role === 'host') fetchAlerts();
-      if (S.syncAllToCloud) S.syncAllToCloud({ connMode: 'online', role: role });
-    } else if (connMode !== 'online') {
-      pollLocalNetwork();
-    }
-  }
-  document.addEventListener('visibilitychange', onResumeForeground);
-  window.addEventListener('focus', onResumeForeground);
-  window.addEventListener('pageshow', onResumeForeground);
-
-  /* ---------------- Home Dashboard Rendering ---------------- */
-  function setPill(id, ok, val, barsN) {
-    var e = $(id); if (!e) return;
-    e.dataset.st = ok ? 'ok' : 'wait';
-    var v = e.querySelector('.val'); if (v) v.textContent = val || '';
-    if (barsN !== undefined) {
-      [].forEach.call(e.querySelectorAll('.bars i'), function (b, idx) { b.classList.toggle('on', idx < barsN); });
-    }
-  }
-  function spark(id, seed, col) {
-    var el = $(id); if (!el) return;
-    if (el.dataset.seed === String(seed)) return;
-    el.dataset.seed = String(seed);
-    var p = [], y = 15;
-    for (var i = 0; i <= 24; i++) {
-      y += Math.sin(i * 0.7 + seed) * 3.2 + Math.cos(i * 1.5 + seed * 2) * 2;
-      y = Math.max(4, Math.min(26, y));
-      p.push((i * 5) + ' ' + y.toFixed(1));
-    }
-    el.innerHTML = '<path d="M' + p.join(' L') + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round"/>';
-  }
-  function fmtIsoDate(iso) {
-    if (!iso) return '—';
-    var d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
-    return d.toLocaleDateString(dateLocale());
-  }
-
-  window.applyBuoy = function (id) {
-    if (id) { activeBuoyId = id; pendingBuoyId = id; detailBuoyId = id; }
-    var b = curB();
-    if (!b) {
-      $('cb').textContent = T('buoyPrefix') + ': —';
-      $('ibn').textContent = '—'; $('ibf').style.width = '0%'; $('ib').title = '—';
-      setPill('bgsm', 0, '—', 0); setPill('bgps', 0, '—'); setPill('bcore', 0, '');
-      $('valBat').textContent = '—';
-      if ($('valBatPct')) $('valBatPct').textContent = '—';
-      if ($('batWarnPill')) $('batWarnPill').style.display = 'none';
-      $('valBatStatus').textContent = T('stDisconnected');
-      $('qb').innerHTML = I('an', 15) + '<span>—</span>';
-      $('mn2').innerHTML = '';
-      syncCommandLockState();
-      return;
-    }
-    var hasBat = b.vbat !== null && b.vbat !== undefined && isFinite(Number(b.vbat));
-    var soc = hasBat ? (b.soc != null ? b.soc : S.estimateSocFromVoltage(b.vbat)) : null;
-    $('cb').textContent = T('buoyPrefix') + ': ' + b.id + ' (' + bName(b) + ')';
-    // Island Battery (%)
-    $('ibn').textContent = so
+  f
