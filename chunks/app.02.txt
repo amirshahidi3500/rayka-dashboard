@@ -1,4 +1,13 @@
-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+ 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+    life: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6l3.5 3.5M14.9 14.9l3.5 3.5M18.4 5.6l-3.5 3.5M9.1 14.9l-3.5 3.5"/>',
+    head: '<path d="M3 14v-2a9 9 0 0118 0v2M21 15a2 2 0 01-2 2h-1v-5h3zM3 15a2 2 0 002 2h1v-5H3z"/>',
+    cmp: '<circle cx="12" cy="12" r="9"/><path d="M16 8l-2 6-6 2 2-6z"/>',
+    chart: '<path d="M3 3v18h18M7 14l4-4 3 3 6-6"/>',
+    sms: '<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
+    shield: '<path d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
     chk: '<path d="M20 6L9 17l-5-5"/>',
     send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
@@ -334,19 +343,23 @@
 
   /* ---------------- Saved Account Suggestions (iPhone PWA + Laptop + Android) ---------------- */
   window.renderSavedLogins = function () {
-    var box = $('savedHostBox'), dl = $('savedHostDatalist');
+    var box = $('savedHostBox'), dl = $('savedHostDatalist'), trigRow = $('savedHostTrigRow'), trigBtn = $('btnOpenSavedAccts');
     var list = (S.listSavedHostAccounts && S.listSavedHostAccounts()) || [];
     if (dl) dl.innerHTML = list.map(function (a) { return '<option value="' + esc(a.email) + '">'; }).join('');
+    if (trigBtn) trigBtn.innerHTML = I('shield', 14) + '<span>' + esc(T('savedTriggerLbl')) + ' (' + F(list.length) + ')</span>';
+    if (trigRow) trigRow.style.display = list.length ? 'flex' : 'none';
     if (box) {
       if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; }
       else {
-        box.style.display = 'flex';
-        box.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedAccountsTitle')) + '</span></div>' +
+        box.style.display = 'none';
+        box.innerHTML =
+          '<div class="saved-accts-hdr"><span>' + esc(T('savedAccountsTitle')) + '</span><button type="button" class="saved-close" onclick="closeSavedHostPicker(false)" aria-label="Close">✕</button></div>' +
           '<div class="saved-accts-list">' + list.map(function (a) {
-            return '<div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedHost(\'' + esc(a.email) + '\')">' +
-              I('shield', 14) + '<span class="ltr">' + esc(a.email) + '</span></button>' +
-              '<button type="button" class="saved-chip-del" aria-label="Remove" onclick="removeSavedHost(\'' + esc(a.email) + '\')">✕</button></div>';
-          }).join('') + '</div>';
+            return '<div class="saved-row"><button type="button" class="saved-chip-pick" onclick="pickSavedHost(\'' + esc(a.email) + '\')">' +
+              I('shield', 15) + '<span class="ltr">' + esc(a.email) + '</span>' + (a.username ? '<small>' + esc(a.username) + '</small>' : '') + '</button>' +
+              '<button type="button" class="saved-chip-del" aria-label="Remove" onclick="event.stopPropagation(); removeSavedHost(\'' + esc(a.email) + '\')">✕</button></div>';
+          }).join('') + '</div>' +
+          '<button type="button" class="saved-manual-btn" onclick="closeSavedHostPicker(true)">' + esc(T('savedManualLbl')) + '</button>';
       }
     }
     var gBox = $('savedGuestBox'), gp = S.getSavedGuestProfile ? S.getSavedGuestProfile() : null;
@@ -355,13 +368,32 @@
       else {
         gBox.style.display = 'flex';
         gBox.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedGuestTitle')) + '</span></div>' +
-          '<div class="saved-accts-list"><div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedGuest()">' +
+          '<div class="saved-accts-list"><div class="saved-row"><button type="button" class="saved-chip-pick" onclick="pickSavedGuest()">' +
             I('user', 14) + '<span>' + esc(gp.guestName || 'Guest') + ' · <small class="ltr">' + esc(gp.referralCode) + '</small></span></button></div></div>';
       }
     }
   };
+  window.openSavedHostPicker = function (force) {
+    var box = $('savedHostBox'); if (!box || !box.innerHTML) return;
+    if (force) savedPickerDismissed = false;
+    else {
+      if (savedPickerDismissed) return;
+      var hasTyped = (($('hostEmail') && $('hostEmail').value) || '').trim() && (($('hostPass') && $('hostPass').value) || '').trim();
+      if (hasTyped) return;
+    }
+    box.style.display = 'flex';
+  };
+  window.closeSavedHostPicker = function (manual) {
+    if ($('savedHostBox')) $('savedHostBox').style.display = 'none';
+    if (manual) {
+      savedPickerDismissed = true;
+      if ($('hostEmail')) { $('hostEmail').value = ''; $('hostEmail').focus(); }
+      if ($('hostPass')) $('hostPass').value = '';
+    }
+  };
   window.pickSavedHost = async function (email) {
     hideAuthError();
+    if ($('savedHostBox')) $('savedHostBox').style.display = 'none';
     if ($('hostEmail')) $('hostEmail').value = email;
     if (!S.unlockSavedHostPassword) return;
     var btn = $('btnHostLoginSubmit');
@@ -459,50 +491,4 @@
     }
     if (!u || !em || !pw || !mob) { showAuthError(T('errFillAllFields')); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
-    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
-    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
-
-    pendingSignup = { username: u, email: em, password: pw, mobile: mob };
-    var btn = $('btnSendSignupCode'); if (btn) btn.disabled = true;
-    try {
-      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true } });
-      if (r.error) {
-        var m = String(r.error.message || '').toLowerCase();
-        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
-        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
-        return;
-      }
-      $('signupStep1').style.display = 'none';
-      $('signupStep2').style.display = 'flex';
-      toastKey('codeResent', 'info');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.confirmActivation = async function () {
-    hideAuthError();
-    var code = S.normDigits(($('suCode') && $('suCode').value) || '').trim().replace(/\s+/g, '');
-    if (!pendingSignup || !code) { showAuthError(T('errWrongCode')); return; }
-    var btn = $('btnConfirmSignup'); if (btn) btn.disabled = true;
-    try {
-      var v = await S.sb.auth.verifyOtp({ email: pendingSignup.email, token: code, type: 'email' });
-      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
-      var uid = v.data.user.id;
-      var ex = await S.sb.from('hosts').select('id').eq('id', uid).maybeSingle();
-      if (ex.data) {
-        await S.sb.auth.signOut();
-        pendingSignup = null; backSignup1();
-        showAuthError(lang === 'en' ? 'This email is already registered.' : 'این ایمیل قبلاً ثبت‌نام شده است.');
-        return;
-      }
-      var pwRes = await S.sb.auth.updateUser({ password: pendingSignup.password });
-      var samePw = pwRes.error && (pwRes.error.code === 'same_password' || /different from the old/i.test(pwRes.error.message || ''));
-      if (pwRes.error && !samePw) { showAuthError(T('errWeakPassword')); return; }
-
-      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', row = null, dbErr = null;
-      for (var attempt = 0; attempt < 5; attempt++) {
-        var rc = ''; for (var k = 0; k < 6; k++) rc += chars[Math.floor(Math.random() * chars.length)];
-        var ur = await S.sb.from('hosts').upsert({
-          id: uid, username: pendingSignup.username, email: pendingSignup.email,
-          mobile: pendingSignup.mobil
+    if (pw.length < 6) { showAuthError(T(

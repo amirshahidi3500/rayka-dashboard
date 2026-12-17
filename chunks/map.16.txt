@@ -148,7 +148,7 @@
       ctx.restore();
 
       /* --- شبکهٔ مختصات --- */
-      var steps = [20, 10, 5, 2, 1, .5, .25, .1, .05, .02, .01], gs = steps[steps.length - 1];
+      var steps = [20, 10, 5, 2, 1, .5, .25, .1, .05, .02, .01, .005, .002, .001], gs = steps[steps.length - 1];
       for (var si = 0; si < steps.length; si++) { if (steps[si] * sc / 360 >= 95) gs = steps[si]; else break; }
       var lo0 = (ox) / sc * 360 - 180, lo1 = (ox + w) / sc * 360 - 180;
       function lat(py) { var n = Math.PI - TAU * (py + oy) / sc; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); }
@@ -159,7 +159,7 @@
       for (lt = Math.ceil(la0 / gs) * gs; lt <= la1; lt += gs) { var gy = Math.round(Y(lt)) + .5; ctx.moveTo(0, gy); ctx.lineTo(w, gy); }
       ctx.stroke();
       ctx.font = '600 10px ui-monospace,Menlo,Consolas,monospace'; ctx.fillStyle = P.gratTxt; ctx.textBaseline = 'top'; ctx.direction = 'ltr';
-      var dp = gs >= 1 ? 0 : gs >= .5 ? 1 : 2;
+      var dp = gs >= 1 ? 0 : gs >= .5 ? 1 : gs >= .01 ? 2 : 3;
       for (ln = Math.ceil(lo0 / gs) * gs; ln <= lo1; ln += gs) { ctx.textAlign = 'left'; ctx.fillText(Math.abs(ln).toFixed(dp) + '°' + (ln < 0 ? 'W' : 'E'), X(ln) + 3, h - 14); }
       ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
       for (lt = Math.ceil(la0 / gs) * gs; lt <= la1; lt += gs) { ctx.fillText(Math.abs(lt).toFixed(dp) + '°' + (lt < 0 ? 'S' : 'N'), 4, Y(lt) - 2); }
@@ -212,7 +212,7 @@
     try {
       if (map.__sxm) return; map.__sxm = true;
       var base = new Base(); base.addTo(map);
-      try { map.setMaxZoom(12); map.setMinZoom(3); } catch (e) {}
+      try { map.setMaxZoom(20); map.setMinZoom(3); } catch (e) {}
       L.control.scale({ metric: true, imperial: false, position: 'bottomleft', maxWidth: 110 }).addTo(map);
       var c = map.getContainer();
       if (!c.querySelector('.sxm-tag')) {

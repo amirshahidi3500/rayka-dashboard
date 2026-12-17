@@ -1,4 +1,142 @@
-.start();
+else if (Array.isArray(q.parts)) parts = parts.concat(q.parts);
+          else if (q.body) {
+            var pStr = q.body.replace(/^RA[IY]KA:(SET|CMD),?/i, '').replace(/ID=[^,]+,?/ig, '').replace(/SEQ=[^,]+,?/ig, '');
+            pStr.split(',').forEach(function (p) { if (p.trim()) parts.push(p.trim()); });
+          }
+          if (q.applyFn) q.applyFn();
+          if (q.k) { tb.sw[q.k] = q.to; }
+        });
+        applyBuoy(tb.id);
+        saveBuoyMeta(tb);
+        var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
+        var msg = 'RAYKA:SET,ID=' + tb.id + ',SEQ=' + seq + ',' + parts.join(',');
+        recordOutboxItem(tb.sim, seq, msg, tb.id, 'wait');
+        if (S.openNativeSms && tb.sim) S.openNativeSms(tb.sim, msg);
+        toastKey('cmdSentOk', 'ok', { lbl: grp.map(function (g) { return g.label; }).join(' + ') });
+      });
+    }
+  };
+  document.addEventListener('click', function (e) {
+    if (vibe && e.target && e.target.closest && e.target.closest('button,.sw,.nl,.sh-cd,.buoy-card,.acc-h,.pls')) haptic(12);
+  }, { passive: true });
+  $('fseg').onclick = function (e) {
+    var btn = e.target.closest('button'); if (!btn) return;
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var nextM = +btn.dataset.m;
+    if (b.fan.m === nextM) return;
+    var onVal = nextM === 0 ? 0 : b.fan.on;
+    var parts = ['FANM=' + nextM, 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + onVal];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('fanTitle') + ' · ' + (nextM === 1 ? T('fanManual') : T('fanAuto')), sms, b, function () {
+      b.fan.m = nextM; if (nextM === 0) b.fan.on = 0;
+      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
+      saveBuoyMeta(b);
+      updateFanUI(); tone(560, 0.12);
+    }, null, 'fan', { m: nextM, a: b.fan.a, p: b.fan.p, l: b.fan.l, on: onVal }, parts);
+  };
+  $('fm').onclick = function (e) {
+    var l = e.target.closest('[data-l]'); if (!l) return;
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var nextL = +l.dataset.l;
+    if (!b.fan.on) {
+      b.fan.m = 1; b.fan.l = nextL; updateFanUI(); tone(600, 0.12);
+      return;
+    }
+    if (b.fan.l === nextL) return;
+    var parts = ['FANM=1', 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + nextL, 'FANON=1'];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('fanTitle') + ' · ' + T('fanManual'), sms, b, function () {
+      b.fan.l = nextL; b.fan.m = 1;
+      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
+      saveBuoyMeta(b);
+      updateFanUI(); tone(600, 0.12);
+    }, null, 'fan', { m: 1, a: b.fan.a, p: b.fan.p, l: nextL, on: 1 }, parts);
+  };
+  $('fpw').onclick = function () {
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var nextOn = b.fan.on ? 0 : 1;
+    var parts = ['FANM=1', 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + nextOn];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(nextOn ? T('fanBtnOn') : T('fanBtnOff'), sms, b, function () {
+      b.fan.m = 1; b.fan.on = nextOn;
+      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
+      saveBuoyMeta(b);
+      updateFanUI(); tone(nextOn ? 760 : 430, 0.18);
+    }, null, 'fan', { m: 1, a: b.fan.a, p: b.fan.p, l: b.fan.l, on: nextOn }, parts);
+  };
+  $('fas').onchange = function () {
+    var b = curB(); if (!b) return;
+    var self = this, prevA = b.fan.a, nextA = this.checked ? 1 : 0;
+    if (role !== 'host' || !b.sw.sp) { self.checked = !!prevA; toast(role !== 'host' ? T('hostOnlyErr') : T('buoyOffLockNote'), 'err'); return; }
+    var parts = ['FANM=' + b.fan.m, 'FANA=' + nextA, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + b.fan.on];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('fanAutoSpd'), sms, b, function () {
+      b.fan.a = nextA; b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) }); saveBuoyMeta(b);
+      updateFanUI(); tone(520, 0.12);
+    }, function () {
+      self.checked = !!prevA;
+    }, 'fan', { m: b.fan.m, a: nextA, p: b.fan.p, l: b.fan.l, on: b.fan.on }, parts);
+  };
+  $('frg').oninput = function () {
+    var b = curB();
+    if (role !== 'host' || !(b && b.sw && b.sw.sp)) return;
+    this.style.setProperty('--v', this.value + '%');
+    $('fbig').textContent = F(this.value) + (lang === 'en' ? '%' : '٪');
+  };
+  $('frg').onchange = function () {
+    var b = curB(); if (!b) return;
+    var prevP = b.fan.p, nextP = +this.value;
+    if (role !== 'host' || !b.sw.sp) { this.value = prevP; return; }
+    if (nextP === prevP) return;
+    var parts = ['FANM=' + b.fan.m, 'FANA=' + b.fan.a, 'FANP=' + nextP, 'FANL=' + b.fan.l, 'FANON=' + b.fan.on];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('fanTitle') + ' (' + F(nextP) + (lang === 'en' ? '%' : '٪') + ')', sms, b, function () {
+      b.fan.p = nextP; b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) }); saveBuoyMeta(b);
+      updateFanUI(); tone(620, 0.12);
+    }, function () {
+      updateFanUI();
+    }, 'fan', { m: b.fan.m, a: b.fan.a, p: nextP, l: b.fan.l, on: b.fan.on }, parts);
+  };
+
+  /* Exact v4.6 Two-Layer Stereo Ocean Surf Synthesizer (buildOcean) */
+  function buildOcean(ctx, dest, volume) {
+    var sr = ctx.sampleRate, len = Math.floor(sr * 6), fade = Math.floor(sr * 0.5);
+    var buf = ctx.createBuffer(2, len, sr);
+    for (var ch = 0; ch < 2; ch++) {
+      var out = buf.getChannelData(ch);
+      var raw = new Float32Array(len + fade);
+      var b0 = 0, b1 = 0, b2 = 0;
+      for (var i = 0; i < len + fade; i++) {
+        var w = Math.random() * 2 - 1;
+        b0 = 0.99 * b0 + w * 0.05;
+        b1 = 0.96 * b1 + w * 0.09;
+        b2 = 0.70 * b2 + w * 0.25;
+        raw[i] = (b0 + b1 + b2 * 0.35) * 0.5;
+      }
+      for (var k = 0; k < fade; k++) {
+        var a = Math.sqrt(k / fade), bb = Math.sqrt(1 - k / fade);
+        out[k] = raw[k] * a + raw[len + k] * bb;
+      }
+      for (var j = fade; j < len; j++) out[j] = raw[j];
+    }
+    var master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.01, volume), ctx.currentTime + 3);
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.3;
+    var trim = ctx.createGain(); trim.gain.value = 0.7;
+    master.connect(comp).connect(trim).connect(dest);
+
+    var s1 = ctx.createBufferSource(); s1.buffer = buf; s1.loop = true;
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.7;
+    var swell = ctx.createGain(); swell.gain.value = 1.1;
+    s1.connect(lp).connect(swell).connect(master); s1.start();
 
     var s2 = ctx.createBufferSource(); s2.buffer = buf; s2.loop = true;
     var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.5;

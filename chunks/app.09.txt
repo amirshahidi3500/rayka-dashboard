@@ -1,4 +1,96 @@
-e="' + esc(bName(b)) + '">' +
+al(filmTimers[targetId]); delete filmTimers[targetId]; }
+      if (playing) filmTimers[targetId] = setInterval(function () { if (document.body.contains(host)) draw(cur + 1); else clearInterval(filmTimers[targetId]); }, 3200);
+    };
+    [].forEach.call(dotEls, function (dBtn) { dBtn.onclick = function () { draw(+this.dataset.fi); restartTimer(); }; });
+    $(uid + 'Prev').onclick = function () { draw(cur - 1); restartTimer(); };
+    $(uid + 'Next').onclick = function () { draw(cur + 1); restartTimer(); };
+    $(uid + 'Play').onclick = function () { playing = !playing; this.textContent = playing ? '❚❚' : '▶'; restartTimer(); };
+    $(uid + 'Phone').onclick = function () { this.classList.toggle('zoom'); };
+    draw(0); restartTimer();
+  }
+  window.openIosWizardModal = function () {
+    $('genMdBox').innerHTML =
+      '<div class="md-head"><h4>' + esc(T('smsWizBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack">' +
+        '<button type="button" class="btn btn-pri" onclick="openShortcutInstaller()">' + esc(T('smsScInstallBtn')) + '</button>' +
+        '<div id="wizFilmMount"></div>' +
+        '<button type="button" class="btn btn-sm btn-warn" onclick="copyKeywordAndOpenShortcuts()">' + esc(T('smsOpenAutoBtn')) + '</button>' +
+      '</div>';
+    $('genMd').classList.add('s');
+    mountIosFilmPlayer('wizFilmMount');
+  };
+
+  /* ---------------- Support (Full v4.6 Rows), Fleet Modals & Sheets ---------------- */
+  function renderSupport() {
+    var rows = [
+      ['pin', 'var(--bl)', T('supWork'), { fa: 'یزد / بلوار دانشگاه / دانشگاه یزد', en: 'Yazd / University Blvd / Yazd University', ar: 'يزد / شارع الجامعة / جامعة يزد' }, ''],
+      ['shield', 'var(--vi)', T('supLeadElec'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['bolt', 'var(--am)', T('supElec'), { fa: 'سید امیر حسین محسنی', en: 'Seyed Amir Hossein Mohseni', ar: 'سيد أمير حسين محسني' }, ''],
+      ['gear', 'var(--aq)', T('supMech'), { fa: 'علی فرچ‌نژاد', en: 'Ali Farajnejad', ar: 'علي فرج‌نژاد' }, ''],
+      ['code', 'var(--gr)', T('supDev'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['phone', 'var(--gr)', T('supPhone'), '09135383485', 'tel:09135383485']
+    ];
+    $('supportList').innerHTML = rows.map(function (r) {
+      var val = typeof r[3] === 'object' ? (r[3][lang] || r[3].fa) : r[3];
+      var isLtr = !!r[4];
+      var inner = '<div class="hi" style="--c:' + r[1] + '">' + I(r[0]) + '</div><div><small>' + esc(r[2]) + '</small><b class="' + (isLtr ? 'ltr' : '') + '">' + esc(val) + '</b></div>';
+      return r[4] ? '<a class="sup-row" href="' + r[4] + '"' + (r[4].indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>' : '<div class="sup-row">' + inner + '</div>';
+    }).join('');
+  }
+
+  async function callPair(action, buoyId, extra) {
+    if (!S.sb || !S.ready) return { error: 'no-supabase' };
+    try {
+      var res = await S.sb.functions.invoke('buoy-pair', { body: Object.assign({ action: action, buoy_id: buoyId }, extra || {}) });
+      if (res.error) return { error: res.error.message || 'error' };
+      return res.data || {};
+    } catch (e) { return { error: String(e) }; }
+  }
+
+  function startPairPoll() {
+    clearInterval(pairPollTimer); pairPollTimer = null;
+    if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) return;
+    pairPollTimer = setInterval(async function () {
+      if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
+      var pend = buoys.filter(function (b) { return b.pairStatus === 'pending_buoy'; }).map(function (b) { return b.id; });
+      if (!pend.length) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
+      var res = await S.sb.from('buoys').select('id, pair_status, pair_error').in('id', pend);
+      if (res.error || !res.data) return;
+      var changed = false;
+      res.data.forEach(function (row) {
+        var b = buoys.find(function (x) { return x.id === row.id; }); if (!b) return;
+        if (row.pair_status !== b.pairStatus || (row.pair_error || null) !== (b.pairError || null)) {
+          b.pairStatus = row.pair_status; b.pairError = row.pair_error || null; changed = true;
+          if (row.pair_status === 'connected') toast((b.name || b.id) + ' ✓', 'ok');
+        }
+      });
+      if (changed) { persistBuoySnapshot(); renderFleet(); }
+      if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) { clearInterval(pairPollTimer); pairPollTimer = null; }
+    }, 8000);
+  }
+
+  window.openModal = function (kind, buoyId) {
+    if (kind === 'addBuoyModal') {
+      var rels = Array.from(new Set(buoys.map(function (x) { return x.relay; }).concat([(currentUser && currentUser.mobile) || '']).filter(Boolean)));
+      $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('nbTitle')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+        '<div class="f-stack">' +
+          '<div><label class="df-lbl" for="nbN">' + esc(T('nbName')) + '</label><input class="inp" id="nbN" placeholder="' + esc(T('nbName')) + '"></div>' +
+          '<div><label class="df-lbl" for="nbS">' + esc(T('nbSim')) + '</label><input class="inp ltr" id="nbS" type="tel" inputmode="tel" placeholder="09xxxxxxxxx"></div>' +
+          '<div><label class="df-lbl" for="nbRSel">' + esc(T('nbRelay')) + '</label>' +
+            '<select class="sel ltr" id="nbRSel">' + rels.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('') + '<option value="__new">' + esc(T('nbRelayNew')) + '</option></select>' +
+            '<input class="inp ltr" id="nbR" type="tel" inputmode="tel" placeholder="09xxxxxxxxx" style="display:' + (rels.length ? 'none' : 'block') + ';margin-top:6px">' +
+          '</div>' +
+          '<div><label class="df-lbl" for="nbP">' + esc(T('nbPass')) + '</label><input class="inp ltr" id="nbP" maxlength="16" placeholder="SAYRA123"><p class="note-muted" style="margin-top:4px">' + esc(T('nbPassHint')) + '</p></div>' +
+          '<p class="note-muted">' + esc(T('nbLocHint')) + '</p>' +
+          '<div class="md-acts"><button type="button" class="btn" onclick="closeMd(\'genMd\')">' + esc(T('cancelBtn')) + '</button><button type="button" class="btn btn-ok" id="btnNbSaveReal" onclick="addDemoBuoy()">' + esc(T('nbSave')) + '</button></div>' +
+        '</div>';
+      $('nbRSel').onchange = function () { $('nbR').style.display = this.value === '__new' ? 'block' : 'none'; };
+    } else if (kind === 'editModal') {
+      var b = buoys.find(function (x) { return x.id === buoyId; }) || curB();
+      if (!b) return;
+      $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('menuEdit')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+        '<div class="f-stack"><label class="df-lbl">ID</label><input class="inp ltr" disabled value="' + esc(b.id) + '">' +
+        '<label class="df-lbl">' + esc(T('nbName')) + '</label><input class="inp" id="ebN" value="' + esc(bName(b)) + '">' +
         '<label class="df-lbl">' + esc(T('nbRelay')) + '</label><input class="inp ltr" id="ebR" value="' + esc(b.relay) + '">' +
         '<button type="button" class="btn btn-pri" onclick="saveDemoEdit(\'' + esc(b.id) + '\')">' + esc(T('saveBtn')) + '</button></div>';
     } else if (kind === 'pairPassModal') {
@@ -257,77 +349,4 @@ e="' + esc(bName(b)) + '">' +
       selfN: 'Their mobile number must be added to the buoy relay-number list by a Host. Send this guide:',
       nnN: 'Without internet or proximity, registering their number in the relay list is required:',
       guide: 'To view buoy data offline, give your mobile number to the host to add to the buoy relay-number list.',
-      ios: 'iPhone (PWA): Online link, receiver phone link, buoy Wi-Fi (192.168.4.1), and Offline iPhone Shortcuts SMS are supported.',
-      onS1: 'Scan the QR', onS2: 'The app opens', onS3: 'Sign in as Guest or Host',
-      nrS1: 'Scan buoy Wi-Fi QR and join', nrS2: 'Scan the second App QR', nrS3: 'Buoy dashboard opens locally',
-      hpS1: 'Receiver phone: turn on Hotspot sharing', hpS2: 'Other phone: join that hotspot', hpS3: 'Scan the QR to open dashboard',
-      hoS1: 'Open Share wizard on the receiver phone', hoS2: 'Follow until final QR', hoS3: 'Send the QR or link to them',
-      sfS1: 'Get their mobile number', sfS2: 'Host adds it to relay numbers list', sfS3: 'Buoy sends SMS directly to them too'
-    },
-    ar: {
-      title: 'مشاركة التطبيق ولوحة التحكم', s1: 'لمن؟', s2: 'هل لديه إنترنت؟', s3: 'أين هو؟', s4: 'كيف يستلم رسائل العوامة؟',
-      host: 'مضيف', hostS: 'تحكم كامل', guest: 'ضيف', guestS: 'عرض فقط',
-      online: 'متصل', onlineS: 'عبر الإنترنت والخادم', offline: 'دون اتصال', offlineS: 'بلا إنترنت',
-      near: 'قرب العوامة', nearS: 'واي فاي العوامة', far: 'بعيداً عن العوامة', farS: 'رسائل SMS',
-      fphone: 'الاتصال بهاتف الاستقبال', fphoneS: 'واي فاي هاتف الاستقبال', fself: 'يستقبل الرسائل بنفسه', fselfS: 'شريحته في قائمة العوامة',
-      fnone: 'بعيد عن الجميع', fnoneS: 'لا وصول للعوامة ولا لهاتف الاستقبال',
-      s5: 'أي هاتف يستقبل الرسائل؟', wthis: 'هذا الهاتف', wthisS: 'بناء الرابط من هذا الهاتف', wother: 'هاتف آخر', wotherS: 'هاتف ليس معي الآن',
-      wifiQ: 'واي فاي العوامة', appQ: 'التطبيق / اللوحة', stepsT: 'الخطوات', qrHint: 'امسح هذا الرمز بكاميرا الهاتف.',
-      onlineN: 'يفتح في آيفون كـ PWA أو لوحة الويب.',
-      nearN: 'امسح رمز واي فاي العوامة أولاً ثم رمز التطبيق.',
-      hostPhoneN: 'يجب الاتصال بنقطة اتصال هاتف الاستقبال أولاً ثم مسح الرمز.',
-      hoN: 'افتح المشاركة على الهاتف الآخر لبناء رابطه المحلي.',
-      selfN: 'يجب إضافة رقمه إلى قائمة الأرقام الوسيطة للعوامة بواسطة المضيف:',
-      nnN: 'في هذا الوضع لا يمكن المشاهدة إلا بتسجيل الرقم في قائمة العوامة:',
-      guide: 'لعرض بيانات العوامة دون اتصال، أرسل رقمك للمضيف لإضافته إلى قائمة أرقام العوامة.',
-      ios: 'آيفون (PWA): يدعم الاتصال والواي فاي المحلي واختصار الرسائل.',
-      onS1: 'امسح الرمز', onS2: 'يُفتح التطبيق', onS3: 'سجّل الدخول',
-      nrS1: 'امسح رمز واي فاي العوامة واتصل', nrS2: 'امسح رمز التطبيق', nrS3: 'تفتح اللوحة المحلية',
-      hpS1: 'شغّل نقطة الاتصال على هاتف الاستقبال', hpS2: 'اتصل بها من الهاتف الآخر', hpS3: 'امسح الرمز',
-      hoS1: 'افتح معالج المشاركة على هاتف الاستقبال', hoS2: 'أكمل حتى الرمز النهائي', hoS3: 'أرسل الرابط',
-      sfS1: 'احصل على الرقم', sfS2: 'أضفه لقائمة الأرقام الوسيطة', sfS3: 'ترسل العوامة الرسائل إليه أيضاً'
-    }
-  };
-  function stx(k) { var t = SX_SHARE[lang] || SX_SHARE.fa; return t[k] !== undefined ? t[k] : SX_SHARE.fa[k]; }
-  var shSt = { step: 1, role: 'guest', net: 'online', dist: 'near', far: 'phone', who: '' };
-  var shHist = [];
-  window.openShareSheet = function () {
-    shSt = { step: 1, role: 'guest', net: 'online', dist: 'near', far: 'phone', who: '' };
-    shHist = [];
-    renderShareSheet();
-    $('sxsh').classList.add('show');
-    requestAnimationFrame(function () { requestAnimationFrame(function () { $('sxsh').classList.add('open'); }); });
-  };
-  window.closeShareSheet = function () { $('sxsh').classList.remove('open'); setTimeout(function () { $('sxsh').classList.remove('show'); }, 350); };
-  function shTotalSteps() { return shSt.step >= 3 && shSt.net === 'online' ? 3 : shSt.dist === 'near' && shSt.step >= 4 ? 4 : shSt.far === 'none' && shSt.step >= 5 ? 5 : 6; }
-  function renderShareSheet() {
-    var ico = function (cls, k, sz) { return '<i class="' + cls + '">' + I(k, sz || 22) + '</i>'; };
-    var scene = function (inner) { return '<div class="sh-an shx" style="height:82px;margin-bottom:8px">' + inner + '</div>'; };
-    var stepsHtml = function (keys) {
-      return '<div class="sh-st"><b>' + esc(stx('stepsT')) + '</b><ol style="margin:4px 0 0;padding-inline-start:18px">' +
-        keys.map(function (k) { return '<li>' + esc(stx(k)) + '</li>'; }).join('') + '</ol></div>';
-    };
-    var qbox = function (txt, label, link) {
-      return '<div class="sh-qb"><div class="q">' + (window.sayraQR ? window.sayraQR(txt, 156) : '') + '</div>' +
-        (label ? '<b style="margin-bottom:4px">' + esc(label) + '</b>' : '') +
-        (link ? '<div class="ref-code" style="font-size:.7rem;margin:6px auto">' + esc(link) + '</div><button type="button" class="btn btn-sm" style="margin:4px auto 0" data-copy="' + esc(link) + '">' + esc(T('copyBtn')) + '</button>' : '') + '</div>';
-    };
-    var tot = shTotalSteps(), h = '<div class="gr"></div><h4 style="font-weight:800;margin-bottom:2px;text-align:center">' + esc(stx('title')) + '</h4><div class="sh-dots">';
-    for (var di = 1; di <= tot; di++) h += '<i class="' + (di <= shSt.step ? 'on' : '') + '"></i>';
-    h += '</div>';
-
-    if (shSt.step === 1) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s1')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="role:host"><div class="sh-an shx">' + ico('c3', 'shield', 24) + ico('c1', 'life', 22) + '</div><b>' + esc(stx('host')) + '</b><small>' + esc(stx('hostS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="role:guest"><div class="sh-an shx">' + ico('c2', 'user', 24) + ico('c1', 'eye', 22) + '</div><b>' + esc(stx('guest')) + '</b><small>' + esc(stx('guestS')) + '</small></button></div>';
-    } else if (shSt.step === 2) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s2')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="net:online"><div class="sh-an shx">' + ico('c1', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c2', 'cloud', 22) + '</div><b>' + esc(stx('online')) + '</b><small>' + esc(stx('onlineS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="net:offline"><div class="sh-an shx">' + ico('c3', 'phone', 22) + ico('c4', 'plane', 20) + ico('c3', 'ban', 20) + '</div><b>' + esc(stx('offline')) + '</b><small>' + esc(stx('offlineS')) + '</small></button></div>';
-    } else if (shSt.step === 3 && shSt.net === 'offline') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s3')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="dist:near"><div class="sh-an shx">' + ico('c3', 'life', 23) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22) + '</div><b>' + esc(stx('near')) + '</b><small>' + esc(stx('nearS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="dist:far"><div class="sh-an shx">' + ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'phone', 22) + '</div><b>' + esc(stx('far')) + '</b><small>' + esc(stx('farS')) + '</small></button></div>';
-    } else if (shSt.step === 4 && shSt.net === 'offline' && shSt.dist === 'far') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s4')) + '</p><div class="sh-grid sh-grid-3">' +
-        '<button type="button" class="sh-cd" data-sh="far:phone"><div class="sh-an shx">' + ico('c1', 'phone', 20) + ico('c1 fl', 'wifi', 17)
+      ios: 'iPhone (PWA): Online link, recei

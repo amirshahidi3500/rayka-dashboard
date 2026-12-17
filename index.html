@@ -15,7 +15,7 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.b91a45fc">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.26afb68a">
   <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
@@ -112,10 +112,13 @@
         <!-- Host Login -->
         <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
           <div id="savedHostBox" class="saved-accts" style="display:none"></div>
-          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username">
+          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username" onclick="openSavedHostPicker()">
           <div class="pw-wrap">
-            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
+            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password" onclick="openSavedHostPicker()">
             <button type="button" class="pw-eye" onclick="toggleEye('hostPass', this)" aria-label="نمایش رمز"></button>
+          </div>
+          <div id="savedHostTrigRow" style="display:none;justify-content:space-between;align-items:center">
+            <button type="button" class="saved-trig" onclick="openSavedHostPicker(true)" id="btnOpenSavedAccts"></button>
           </div>
           <label class="rem-row"><input type="checkbox" id="remHostChk" checked><span data-i18n="rememberHostLbl">ذخیره حساب و پیشنهاد در ورود بعدی</span></label>
           <button type="submit" class="btn btn-pri" id="btnHostLoginSubmit" data-i18n="btnHostLogin">ورود به عنوان میزبان</button>
@@ -292,6 +295,7 @@
             <div class="mv" id="mv">
               <button type="button" class="ib fb" id="fs" aria-label="تمام‌صفحه کردن نقشه" title="تمام‌صفحه"></button>
               <div id="gpsMap"></div>
+              <div class="sx-route-bar" id="sxRouteBar"></div>
               <div class="qs">
                 <button type="button" class="qb" id="qb"></button>
                 <div class="mn" id="mn2"></div>
@@ -1012,7 +1016,7 @@
   </div></div>
 
   <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
-  <script data-cfasync="false" src="sayra-boot.js?v=5.2.b91a45fc"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.26afb68a"></script>
   <script data-cfasync="false">
     setTimeout(function () {
       if (typeof window.selectRole === 'function' || navigator.onLine === false) return;

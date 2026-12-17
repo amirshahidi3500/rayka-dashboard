@@ -1,4 +1,115 @@
- p = [];
+ '—';
+    var coordsTxt = (isFinite(Number(b.lat)) && isFinite(Number(b.lon))) ? (Number(b.lat).toFixed(4) + ', ' + Number(b.lon).toFixed(4)) : '—';
+    return '<div class="sx-pop">' +
+      '<div class="sx-pop-head"><span>' + esc(bPlace(b)) + '</span><span class="pill-badge" style="--c:' + col + ';padding:1px 7px;font-size:.58rem">' + esc(T(stKey)) + '</span></div>' +
+      '<div class="sx-pop-title">' +
+        '<span class="sx-pop-dot" style="background:' + col + '">' + I('an', 14) + '</span>' +
+        '<div><div style="font-weight:800;font-size:.82rem">' + esc(bName(b)) + '</div><div class="ltr" style="font-size:.62rem;color:var(--mu)">' + esc(b.id) + '</div></div>' +
+      '</div>' +
+      '<div class="sx-pop-grid">' +
+        '<div class="sx-pop-tile"><small>' + T('batTitle') + '</small><b>' + (hasBat ? (F(b.vbat, 2) + ' V · ' + F(soc) + (lang === 'en' ? '%' : '٪')) : '—') + '</b></div>' +
+        '<div class="sx-pop-tile"><small>' + T('tempInTitle') + '</small><b>' + (b.ti != null ? (F(b.ti, 1) + ' °C') : '—') + (b.rh != null ? (' · ' + F(b.rh) + '%') : '') + '</b></div>' +
+        '<div class="sx-pop-tile"><small>' + T('tempOutLbl') + '</small><b>' + (b.to != null ? (F(b.to, 1) + ' °C') : '—') + '</b></div>' +
+        '<div class="sx-pop-tile"><small>GSM · GPS</small><b>' + (b.rssi != null ? (b.rssi + ' dBm') : '—') + ' · ' + (b.gps && b.sat ? F(b.sat) : '—') + '</b></div>' +
+        '<div class="sx-pop-tile"><small>' + T('missionTitle') + '</small><b>' + F(calcMissionDay(b.msStart, b.msEnd)) + ' ' + T('of14Days') + '</b></div>' +
+        '<div class="sx-pop-tile"><small>MPU R / P</small><b class="ltr">' + imuTxt + '</b></div>' +
+        '<div class="sx-pop-tile" style="grid-column:1/-1"><small>GPS</small><b class="ltr">' + coordsTxt + '</b></div>' +
+      '</div>' +
+      '<div class="sx-pop-actions">' +
+        '<button type="button" class="sx-pop-more" onclick="openBuoyDetail(\'' + esc(b.id) + '\')">' + I('info', 13) + ' <span>' + esc(T('moreInfo')) + '</span></button>' +
+        '<button type="button" class="sx-pop-route" onclick="routeToBuoy(\'' + esc(b.id) + '\')">' + I('map', 13) + ' <span>' + esc(T('routeBtn')) + '</span></button>' +
+      '</div></div>';
+  }
+  function updateLiveMarkers() {
+    if (!liveMap) return;
+    Object.keys(liveMarkers).forEach(function (id) {
+      if (!buoys.some(function (b) { return b.id === id; })) {
+        try { liveMap.removeLayer(liveMarkers[id]); } catch (e) {}
+        delete liveMarkers[id];
+      }
+    });
+    buoys.forEach(function (b) {
+      var hasPos = isFinite(Number(b.lat)) && isFinite(Number(b.lon)) && !(Number(b.lat) === 0 && Number(b.lon) === 0);
+      if (!hasPos) {
+        if (liveMarkers[b.id]) { try { liveMap.removeLayer(liveMarkers[b.id]); } catch (e) {} delete liveMarkers[b.id]; }
+        return;
+      }
+      var col = socToColor(b.soc);
+      var icon = L.divIcon({
+        className: 'custom-buoy-icon' + (b.id === activeBuoyId ? ' active' : ''),
+        html: '<div class="buoy-marker-circle" style="background:' + col + ';box-shadow:0 0 12px ' + col + '">' + I('an', 14) + '</div>',
+        iconSize: [30, 30], iconAnchor: [15, 15]
+      });
+      var existing = liveMarkers[b.id];
+      if (existing) {
+        existing.setLatLng([Number(b.lat), Number(b.lon)]);
+        existing.setIcon(icon);
+        existing.setPopupContent(popupHtml(b));
+      } else {
+        var m = L.marker([Number(b.lat), Number(b.lon)], { icon: icon }).addTo(liveMap);
+        m.bindPopup(popupHtml(b), { className: 'sx-popup', maxWidth: 300, autoPanPaddingTopLeft: L.point(10, 10), autoPanPaddingBottomRight: L.point(10, 14) });
+        m.on('click', function () {
+          applyBuoy(b.id, { skipFocus: true });
+          m.openPopup();
+        });
+        liveMarkers[b.id] = m;
+      }
+    });
+  }
+  function focusLiveBuoy(b) {
+    if (!liveMap || !b || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return;
+    if (!$('sec-recent-data').classList.contains('on')) return;
+    try {
+      liveMap.invalidateSize();
+      var sz = liveMap.getSize();
+      if (!sz || sz.x < 10 || sz.y < 10) return;
+      var z = liveInitialFocusDone ? Math.max(liveMap.getZoom() || 10, 10) : 10;
+      liveInitialFocusDone = true;
+      liveMap.stop();
+      liveMap.setView([b.lat, b.lon], z, { animate: false });
+    } catch (e) {}
+  }
+  window.clearBuoyRoute = function () {
+    liveRouteLayers.forEach(function (l) { try { if (liveMap) liveMap.removeLayer(l); } catch (e) {} });
+    liveRouteLayers = [];
+    if ($('sxRouteBar')) { $('sxRouteBar').classList.remove('show'); $('sxRouteBar').innerHTML = ''; }
+  };
+  window.routeToBuoy = function (id) {
+    var b = buoys.find(function (x) { return x.id === id; }) || curB();
+    if (!b || !isFinite(Number(b.lat)) || !isFinite(Number(b.lon))) return;
+    if (!liveMap || typeof navigator === 'undefined' || !navigator.geolocation) { toast(T('routeNoGps'), 'err'); return; }
+    toast(T('routeLocWait'), 'info');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var uLat = pos.coords.latitude, uLon = pos.coords.longitude;
+      var bLat = Number(b.lat), bLon = Number(b.lon);
+      clearBuoyRoute();
+      var uIcon = L.divIcon({ className: '', html: '<div class="sx-user-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+      liveRouteLayers.push(L.polyline([[uLat, uLon], [bLat, bLon]], { color: '#1d4ed8', weight: 7.5, opacity: 0.34 }).addTo(liveMap));
+      liveRouteLayers.push(L.polyline([[uLat, uLon], [bLat, bLon]], { color: '#3b82f6', weight: 4.2, opacity: 0.96, dashArray: '10 6' }).addTo(liveMap));
+      liveRouteLayers.push(L.marker([uLat, uLon], { icon: uIcon }).addTo(liveMap));
+      if (liveMarkers[b.id]) try { liveMarkers[b.id].closePopup(); } catch (e) {}
+      liveMap.fitBounds([[uLat, uLon], [bLat, bLon]], { padding: [44, 44], maxZoom: 17 });
+      var distKm = haversineM(uLat, uLon, bLat, bLon) / 1000;
+      var distNm = distKm * 0.539957;
+      var y = Math.sin((bLon - uLon) * Math.PI / 180) * Math.cos(bLat * Math.PI / 180);
+      var x = Math.cos(uLat * Math.PI / 180) * Math.sin(bLat * Math.PI / 180) - Math.sin(uLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.cos((bLon - uLon) * Math.PI / 180);
+      var brg = ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+      var gmUrl = 'https://www.google.com/maps/dir/?api=1&origin=' + uLat.toFixed(6) + ',' + uLon.toFixed(6) + '&destination=' + bLat.toFixed(6) + ',' + bLon.toFixed(6);
+      if ($('sxRouteBar')) {
+        $('sxRouteBar').innerHTML =
+          '<span>' + esc(T('routeActiveLbl')) + ': <b class="ltr">' + F(distKm, 1) + ' km (' + F(distNm, 1) + ' NM · ' + F(brg, 0) + '°)</b></span>' +
+          '<a href="' + gmUrl + '" target="_blank" rel="noopener">' + esc(T('gmapsOpen')) + '</a>' +
+          '<button type="button" class="sx-route-clr" onclick="clearBuoyRoute()" aria-label="Clear">✕</button>';
+        $('sxRouteBar').classList.add('show');
+      }
+    }, function () {
+      toast(T('routeNoGps'), 'err');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
+  };
+
+  /* ---------------- Fan Control & Curve SVG ---------------- */
+  function fcurve() {
+    var b = curB(), S = b.fan, Tval = b.ti, p = [];
     var fn = function (t) { return S.a ? (t <= 35 ? 40 : t >= 60 ? 100 : 40 + (t - 35) / 25 * 60) : S.p; };
     var X = function (t) { return 8 + t / 70 * 264; }, Y = function (v) { return 78 - v / 100 * 68; };
     for (var t = 0; t <= 70; t += 5) p.push(X(t).toFixed(1) + ' ' + Y(fn(t)).toFixed(1));
@@ -357,122 +468,4 @@
       var la = r.lat != null ? Number(r.lat) : null, lo = r.lon != null ? Number(r.lon) : null;
       return {
         t: t,
-        lbl: span > 26 * 3600000 ? ((t.getMonth() + 1) + '/' + t.getDate() + ' ' + hm) : hm,
-        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
-        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
-        curr: r.current_ma != null ? Number(r.current_ma) : null,
-        rssi: r.rssi != null ? Number(r.rssi) : null,
-        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
-        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
-        rh: r.hum_int != null ? Number(r.hum_int) : null,
-        to: r.temp_ext != null ? Number(r.temp_ext) : null,
-        lat: la,
-        lon: lo,
-        roll: r.roll != null ? Number(r.roll) : null,
-        pitch: r.pitch != null ? Number(r.pitch) : null,
-        yaw: r.yaw != null ? Number(r.yaw) : null
-      };
-    });
-  }
-
-  function getFilteredDetailRows(b) {
-    b = b || detB();
-    if (!b) return [];
-    var win = detailWindowRange();
-    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
-    if (seriesCache.key === ck) return seriesCache.rows;
-    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
-  }
-
-  var detailFetchBusy = false;
-  async function loadDetailData(forceRefetch) {
-    var b = detB(); if (!b) return;
-    var win = detailWindowRange();
-    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
-    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
-      renderDetailAll();
-      return;
-    }
-    if (detailFetchBusy) return;
-    detailFetchBusy = true;
-    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
-    var rowsRaw = null;
-    try {
-      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-        try {
-          var PAGE = 1000, cols = 'device_ts,created_at,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
-          if (detailMode === 'live') {
-            var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-              .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
-            if (!r0.error && Array.isArray(r0.data)) {
-              rowsRaw = r0.data;
-              var p = 1;
-              while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
-                var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-                  .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
-                if (!rn.error && Array.isArray(rn.data) && rn.data.length) rowsRaw = rowsRaw.concat(rn.data);
-                else break;
-                if (rn.data.length < PAGE) break;
-                p++;
-              }
-            }
-            if (!rowsRaw || !rowsRaw.length) {
-              var rh = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-                .order('device_ts', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(600);
-              if (!rh.error && Array.isArray(rh.data) && rh.data.length) rowsRaw = rh.data.slice().reverse();
-            }
-          } else {
-            var r1 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-              .or('and(device_ts.gte.' + fromIso + ',device_ts.lte.' + toIso + '),and(device_ts.is.null,created_at.gte.' + fromIso + ',created_at.lte.' + toIso + ')')
-              .order('device_ts', { ascending: true, nullsFirst: false }).range(0, PAGE - 1);
-            if (!r1.error && Array.isArray(r1.data)) {
-              rowsRaw = r1.data;
-              var p2 = 1;
-              while (r1.data.length === PAGE && p2 < 6 && rowsRaw.length === p2 * PAGE) {
-                var rn2 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-                  .or('and(device_ts.gte.' + fromIso + ',device_ts.lte.' + toIso + '),and(device_ts.is.null,created_at.gte.' + fromIso + ',created_at.lte.' + toIso + ')')
-                  .order('device_ts', { ascending: true, nullsFirst: false }).range(p2 * PAGE, (p2 + 1) * PAGE - 1);
-                if (!rn2.error && Array.isArray(rn2.data) && rn2.data.length) rowsRaw = rowsRaw.concat(rn2.data);
-                else break;
-                if (rn2.data.length < PAGE) break;
-                p2++;
-              }
-            }
-          }
-          if (rowsRaw && rowsRaw.length && S.cacheTelemetryBatchLocally) {
-            S.cacheTelemetryBatchLocally(rowsRaw, true);
-          }
-        } catch (e) { rowsRaw = null; }
-      }
-      var idbRows = S.getBuoyHistoryFromCache ? await S.getBuoyHistoryFromCache(b.id, fromIso, toIso) : [];
-      if ((!idbRows || !idbRows.length) && detailMode === 'live' && S.getBuoyHistoryFromCache) {
-        idbRows = await S.getBuoyHistoryFromCache(b.id, null, null);
-      }
-      if (!rowsRaw || !rowsRaw.length) {
-        rowsRaw = idbRows || [];
-      } else if (idbRows && idbRows.length) {
-        var seenTs = {};
-        rowsRaw.forEach(function (x) { seenTs[String(x.device_ts || x.created_at || '')] = true; });
-        idbRows.forEach(function (x) {
-          var k = String(x.device_ts || x.created_at || '');
-          if (k && !seenTs[k]) { seenTs[k] = true; rowsRaw.push(x); }
-        });
-        rowsRaw.sort(function (a, c) { return String(a.device_ts || a.created_at || '').localeCompare(String(c.device_ts || c.created_at || '')); });
-      }
-      var norm = normalizeDetailRows(rowsRaw || [], b);
-      seriesCache = { key: ck, buoyId: b.id, rows: norm, at: Date.now() };
-      renderDetailAll();
-    } finally {
-      detailFetchBusy = false;
-    }
-  }
-
-  function detailDefs(b, s, rows) {
-    s = s || {};
-    var socS = s.vbat != null ? S.estimateSocFromVoltage(s.vbat) : (b && b.soc);
-    return [
-      { id: 'bat', ic: 'bat', col: '#10b981', title: lang === 'en' ? 'Battery & Charge' : lang === 'ar' ? 'البطارية والشحن' : 'باتری و شارژ', val: s.vbat != null ? (F(s.vbat, 2) + ' V · ' + F(socS) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.vbat; }), lbl: 'Voltage (V)', colHead: 'Battery Voltage (V)' },
-      { id: 'solar', ic: 'sun', col: '#f59e0b', title: lang === 'en' ? 'Solar Panel' : lang === 'ar' ? 'الألواح الشمسية' : 'پنل خورشیدی', val: T('dSoon'), soon: true },
-      { id: 'curr', ic: 'bolt', col: '#06b6d4', title: lang === 'en' ? 'Current Draw' : lang === 'ar' ? 'التيار المستهلك' : 'جریان مصرفی', val: s.curr != null ? (F(s.curr) + ' mA') : '—', data: rows.map(function (r) { return r.curr; }), lbl: 'mA', colHead: 'Current (mA)' },
-      { id: 'gsm', ic: 'sig', col: '#64748b', title: lang === 'en' ? 'GSM RSSI' : lang === 'ar' ? 'قوة إشارة GSM' : 'قدرت سیگنال GSM', val: s.rssi != null ? (s.rssi + ' dBm') : '—', data: rows.map(function (r) { return r.rssi; }), lbl: 'RSSI (dBm)', colHead: 'GSM RSSI (dBm)' },
-      { id: 'pos', ic: 'map', col: '#ef4444', title: lang === 'en' ? 'GPS Position & Drift' : lang === 'ar' ? 'موقع GPS والانحراف' : 'موقعیت و جابجای
+        lbl: span > 26 * 3600000 ? ((t.getMonth()

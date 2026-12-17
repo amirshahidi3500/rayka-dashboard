@@ -1,4 +1,139 @@
- + i + '" title="' + esc(T('nbRelay')) + '">★</button>' +
+ancW != null ? b.ancW : '';
+    var hasCap = !!(b.batCap && Number(b.batCap) > 0);
+    $('bsBatCap').value = hasCap ? b.batCap : '';
+    $('bsBatCap').placeholder = '10000';
+    $('bsBatCap').disabled = hasCap;
+    if ($('bsBatBtn')) $('bsBatBtn').textContent = T(hasCap ? 'editBtn' : 'saveBtn');
+    var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+    if (capNote) {
+      capNote.textContent = T(hasCap ? 'bsCapNote' : 'bsCapFirstNote');
+      capNote.style.color = hasCap ? '' : 'var(--am)';
+    }
+    $('swMission').classList.toggle('on', !!b.missionOn);
+    $('msStart').value = String(b.msStart || '').slice(0, 16);
+    $('msEnd').value = String(b.msEnd || '').slice(0, 16);
+    $('intH').value = Math.floor((b.intervalSec || 900) / 3600);
+    $('intM').value = Math.floor(((b.intervalSec || 900) % 3600) / 60);
+    $('intS').value = (b.intervalSec || 900) % 60;
+    updIntPreview(); renderPhoneRows(b);
+    syncBsLockState(b);
+  };
+  function syncBsLockState(b) {
+    b = b || activeBsBuoy();
+    var allow = !!b && (role === 'host') && !!(b.sw && b.sw.sp);
+    var isHost = !!b && (role === 'host');
+    if ($('bsInnerBox')) $('bsInnerBox').classList.toggle('cmd-off', !allow);
+    if ($('bsBuoyOffNotice')) $('bsBuoyOffNotice').style.display = (b && role === 'host' && !b.sw.sp) ? 'block' : 'none';
+    ['bsRobotW', 'bsAncLen', 'bsAncW', 'swMission', 'msStart', 'msEnd', 'intH', 'intM', 'intS', 'btnSaveBsForm'].forEach(function (id) {
+      if ($(id)) $(id).disabled = !allow;
+    });
+    if ($('bsBatBtn')) $('bsBatBtn').disabled = !isHost;
+    if ($('phoneRows')) [].forEach.call($('phoneRows').querySelectorAll('input,button'), function (el) { el.disabled = !allow; });
+  }
+  window.toggleBsBatCap = function () {
+    var inp = $('bsBatCap'), btn = $('bsBatBtn');
+    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
+    else {
+      var b = activeBsBuoy();
+      var v = parseFloat(S.normDigits(inp.value || ''));
+      if (!(v > 0)) { toast(lang === 'en' ? 'Enter a valid battery capacity (mAh)' : 'مقدار ظرفیت باتری (mAh) معتبر نیست', 'err'); return; }
+      inp.disabled = true; btn.textContent = T('editBtn');
+      if (b) {
+        b.batCap = v;
+        b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+        saveBuoyMeta(b);
+        persistBuoySnapshot();
+        if (b.id === activeBuoyId) applyBuoy(b.id);
+        if (b.id === detailBuoyId) renderDetailAll();
+      }
+      var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+      if (capNote) { capNote.textContent = T('bsCapNote'); capNote.style.color = ''; }
+      toastKey('saved');
+    }
+  };
+  function fmtUtcCompact(isoOrLocal) {
+    var d = new Date(isoOrLocal);
+    if (isNaN(d.getTime())) return '0000000000';
+    var z = function (n) { return String(n).padStart(2, '0'); };
+    return z(d.getUTCFullYear() % 100) + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + z(d.getUTCHours()) + z(d.getUTCMinutes());
+  }
+  function relaysStr(b) {
+    var list = (b && b.recipients && b.recipients.length) ? b.recipients.slice() : [(b && b.relay) || ''].filter(Boolean);
+    var idx = Math.max(0, Math.min(list.length - 1, (b && b.mainIdx) || 0));
+    var main = list[idx] || '';
+    return [main].concat(list.filter(function (_, k) { return k !== idx; })).filter(Boolean).join(';');
+  }
+  function activeBsBuoy() {
+    var sel = $('bsBuoySelect');
+    return buoys.find(function (x) { return x.id === (sel && sel.value); }) || curB();
+  }
+  window.askMissionToggle = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var next = !$('swMission').classList.contains('on');
+    var sIso = new Date($('msStart').value || b.msStart).toISOString();
+    var eIso = new Date($('msEnd').value || b.msEnd).toISOString();
+    var parts = ['MISSION=' + (next ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('msToggle') + ' (' + (next ? 'ON' : 'OFF') + ')', sms, b, function () {
+      b.missionOn = next;
+      b.meta = Object.assign({}, b.meta || {}, { missionOn: next, missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      $('swMission').classList.toggle('on', next);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, null, 'mission', { on: next, start: sIso, end: eIso }, parts);
+  };
+  window.confirmMissionDateChange = function (which) {
+    var b = activeBsBuoy(); if (!b) return;
+    var prevVal = b[which] || String(b[which] || '').slice(0, 16);
+    var newVal = $(which) && $(which).value;
+    if (!newVal || newVal === prevVal) return;
+    var sVal = which === 'msStart' ? newVal : ($('msStart').value || b.msStart);
+    var eVal = which === 'msEnd' ? newVal : ($('msEnd').value || b.msEnd);
+    var sIso = new Date(sVal).toISOString(), eIso = new Date(eVal).toISOString();
+    var parts = ['MISSION=' + (b.missionOn ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T(which), sms, b, function () {
+      b[which] = newVal;
+      b.meta = Object.assign({}, b.meta || {}, { missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      if ($(which)) $(which).value = prevVal;
+    }, 'mission', { on: !!b.missionOn, start: sIso, end: eIso }, parts);
+  };
+  window.confirmIntervalChange = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var newSec = ((+$('intH').value || 0) * 3600) + ((+$('intM').value || 0) * 60) + (+$('intS').value || 0);
+    if (newSec < 30) newSec = 30;
+    if (newSec === b.intervalSec) return;
+    dispatchCommandSms(T('intTitle'), 'RAYKA:SET,ID=' + b.id + ',INT=' + newSec, b, function () {
+      b.intervalSec = newSec;
+      b.meta = Object.assign({}, b.meta || {}, { intervalSeconds: newSec });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      $('intH').value = Math.floor(b.intervalSec / 3600);
+      $('intM').value = Math.floor((b.intervalSec % 3600) / 60);
+      $('intS').value = b.intervalSec % 60;
+      updIntPreview();
+    }, 'interval', { seconds: newSec }, ['INT=' + newSec]);
+  };
+  window.updIntPreview = function () {
+    var h = +$('intH').value || 0, m = +$('intM').value || 0, s = +$('intS').value || 0;
+    if ($('intPreview')) {
+      $('intPreview').textContent = lang === 'en'
+        ? ('Buoy sends SMS every ' + (h ? h + 'h ' : '') + (m ? m + 'm ' : '') + s + 's.')
+        : lang === 'ar'
+          ? ('ترسل العوامة رسالة كل ' + (h ? F(h) + ' ساعة و ' : '') + (m ? F(m) + ' دقيقة و ' : '') + F(s) + ' ثانية.')
+          : ('هر ' + (h ? F(h) + ' ساعت و ' : '') + (m ? F(m) + ' دقیقه و ' : '') + F(s) + ' ثانیه یک‌بار پیامک ارسال می‌شود.');
+    }
+  };
+  function renderPhoneRows(b) {
+    b = b || activeBsBuoy();
+    if (!b) { $('phoneRows').innerHTML = ''; return; }
+    var recips = Array.isArray(b.recipients) ? b.recipients : [];
+    $('phoneRows').innerHTML = recips.map(function (ph, i) {
+      return '<div class="ph-row"><button type="button" class="star-btn ' + (i === (b.mainIdx || 0) ? 'on' : '') + '" data-star="' + i + '" title="' + esc(T('nbRelay')) + '">★</button>' +
         '<input class="inp inp-sm ltr" data-ph="' + i + '" value="' + esc(ph) + '">' +
         '<button type="button" class="btn btn-sm btn-dng" data-del="' + i + '">✕</button></div>';
     }).join('');
@@ -353,96 +488,4 @@
       else $(uid + 'T2').style.display = 'none';
     };
     var restartTimer = function () {
-      if (filmTimers[targetId]) { clearInterval(filmTimers[targetId]); delete filmTimers[targetId]; }
-      if (playing) filmTimers[targetId] = setInterval(function () { if (document.body.contains(host)) draw(cur + 1); else clearInterval(filmTimers[targetId]); }, 3200);
-    };
-    [].forEach.call(dotEls, function (dBtn) { dBtn.onclick = function () { draw(+this.dataset.fi); restartTimer(); }; });
-    $(uid + 'Prev').onclick = function () { draw(cur - 1); restartTimer(); };
-    $(uid + 'Next').onclick = function () { draw(cur + 1); restartTimer(); };
-    $(uid + 'Play').onclick = function () { playing = !playing; this.textContent = playing ? '❚❚' : '▶'; restartTimer(); };
-    $(uid + 'Phone').onclick = function () { this.classList.toggle('zoom'); };
-    draw(0); restartTimer();
-  }
-  window.openIosWizardModal = function () {
-    $('genMdBox').innerHTML =
-      '<div class="md-head"><h4>' + esc(T('smsWizBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
-      '<div class="f-stack">' +
-        '<button type="button" class="btn btn-pri" onclick="openShortcutInstaller()">' + esc(T('smsScInstallBtn')) + '</button>' +
-        '<div id="wizFilmMount"></div>' +
-        '<button type="button" class="btn btn-sm btn-warn" onclick="copyKeywordAndOpenShortcuts()">' + esc(T('smsOpenAutoBtn')) + '</button>' +
-      '</div>';
-    $('genMd').classList.add('s');
-    mountIosFilmPlayer('wizFilmMount');
-  };
-
-  /* ---------------- Support (Full v4.6 Rows), Fleet Modals & Sheets ---------------- */
-  function renderSupport() {
-    var rows = [
-      ['pin', 'var(--bl)', T('supWork'), { fa: 'یزد / بلوار دانشگاه / دانشگاه یزد', en: 'Yazd / University Blvd / Yazd University', ar: 'يزد / شارع الجامعة / جامعة يزد' }, ''],
-      ['shield', 'var(--vi)', T('supLeadElec'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
-      ['bolt', 'var(--am)', T('supElec'), { fa: 'سید امیر حسین محسنی', en: 'Seyed Amir Hossein Mohseni', ar: 'سيد أمير حسين محسني' }, ''],
-      ['gear', 'var(--aq)', T('supMech'), { fa: 'علی فرچ‌نژاد', en: 'Ali Farajnejad', ar: 'علي فرج‌نژاد' }, ''],
-      ['code', 'var(--gr)', T('supDev'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
-      ['phone', 'var(--gr)', T('supPhone'), '09135383485', 'tel:09135383485']
-    ];
-    $('supportList').innerHTML = rows.map(function (r) {
-      var val = typeof r[3] === 'object' ? (r[3][lang] || r[3].fa) : r[3];
-      var isLtr = !!r[4];
-      var inner = '<div class="hi" style="--c:' + r[1] + '">' + I(r[0]) + '</div><div><small>' + esc(r[2]) + '</small><b class="' + (isLtr ? 'ltr' : '') + '">' + esc(val) + '</b></div>';
-      return r[4] ? '<a class="sup-row" href="' + r[4] + '"' + (r[4].indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>' : '<div class="sup-row">' + inner + '</div>';
-    }).join('');
-  }
-
-  async function callPair(action, buoyId, extra) {
-    if (!S.sb || !S.ready) return { error: 'no-supabase' };
-    try {
-      var res = await S.sb.functions.invoke('buoy-pair', { body: Object.assign({ action: action, buoy_id: buoyId }, extra || {}) });
-      if (res.error) return { error: res.error.message || 'error' };
-      return res.data || {};
-    } catch (e) { return { error: String(e) }; }
-  }
-
-  function startPairPoll() {
-    clearInterval(pairPollTimer); pairPollTimer = null;
-    if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) return;
-    pairPollTimer = setInterval(async function () {
-      if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
-      var pend = buoys.filter(function (b) { return b.pairStatus === 'pending_buoy'; }).map(function (b) { return b.id; });
-      if (!pend.length) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
-      var res = await S.sb.from('buoys').select('id, pair_status, pair_error').in('id', pend);
-      if (res.error || !res.data) return;
-      var changed = false;
-      res.data.forEach(function (row) {
-        var b = buoys.find(function (x) { return x.id === row.id; }); if (!b) return;
-        if (row.pair_status !== b.pairStatus || (row.pair_error || null) !== (b.pairError || null)) {
-          b.pairStatus = row.pair_status; b.pairError = row.pair_error || null; changed = true;
-          if (row.pair_status === 'connected') toast((b.name || b.id) + ' ✓', 'ok');
-        }
-      });
-      if (changed) { persistBuoySnapshot(); renderFleet(); }
-      if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) { clearInterval(pairPollTimer); pairPollTimer = null; }
-    }, 8000);
-  }
-
-  window.openModal = function (kind, buoyId) {
-    if (kind === 'addBuoyModal') {
-      var rels = Array.from(new Set(buoys.map(function (x) { return x.relay; }).concat([(currentUser && currentUser.mobile) || '']).filter(Boolean)));
-      $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('nbTitle')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
-        '<div class="f-stack">' +
-          '<div><label class="df-lbl" for="nbN">' + esc(T('nbName')) + '</label><input class="inp" id="nbN" placeholder="' + esc(T('nbName')) + '"></div>' +
-          '<div><label class="df-lbl" for="nbS">' + esc(T('nbSim')) + '</label><input class="inp ltr" id="nbS" type="tel" inputmode="tel" placeholder="09xxxxxxxxx"></div>' +
-          '<div><label class="df-lbl" for="nbRSel">' + esc(T('nbRelay')) + '</label>' +
-            '<select class="sel ltr" id="nbRSel">' + rels.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('') + '<option value="__new">' + esc(T('nbRelayNew')) + '</option></select>' +
-            '<input class="inp ltr" id="nbR" type="tel" inputmode="tel" placeholder="09xxxxxxxxx" style="display:' + (rels.length ? 'none' : 'block') + ';margin-top:6px">' +
-          '</div>' +
-          '<div><label class="df-lbl" for="nbP">' + esc(T('nbPass')) + '</label><input class="inp ltr" id="nbP" maxlength="16" placeholder="SAYRA123"><p class="note-muted" style="margin-top:4px">' + esc(T('nbPassHint')) + '</p></div>' +
-          '<p class="note-muted">' + esc(T('nbLocHint')) + '</p>' +
-          '<div class="md-acts"><button type="button" class="btn" onclick="closeMd(\'genMd\')">' + esc(T('cancelBtn')) + '</button><button type="button" class="btn btn-ok" id="btnNbSaveReal" onclick="addDemoBuoy()">' + esc(T('nbSave')) + '</button></div>' +
-        '</div>';
-      $('nbRSel').onchange = function () { $('nbR').style.display = this.value === '__new' ? 'block' : 'none'; };
-    } else if (kind === 'editModal') {
-      var b = buoys.find(function (x) { return x.id === buoyId; }) || curB();
-      if (!b) return;
-      $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('menuEdit')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
-        '<div class="f-stack"><label class="df-lbl">ID</label><input class="inp ltr" disabled value="' + esc(b.id) + '">' +
-        '<label class="df-lbl">' + esc(T('nbName')) + '</label><input class="inp" id="ebN" valu
+      if (filmTimers[targetId]) { clearInterv
