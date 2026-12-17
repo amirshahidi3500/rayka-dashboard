@@ -1,0 +1,572 @@
+/* SAYRA 3D Marine Buoy Horizon & MPU-9250 Attitude Simulator (ported faithfully from 4.ino) */
+(function (root) {
+  'use strict';
+
+  var canvas = null;
+  var ctx = null;
+  var initialized = false;
+  var rafId = 0;
+  var lastTs = 0;
+  var lastDrawMs = 0;
+  var isActive = false;
+  var hasLiveSample = false;
+
+  var SIZE = 244;
+  var CX = SIZE / 2;
+  var CY = SIZE / 2;
+  var R = 74;
+  var dpr = 1;
+  var SC = 1;
+  var BW = 148;
+
+  var buoyL = null, subL = null, waveL = null;
+  var buoyCanvas = null, bCtx = null;
+  var subCanvas = null, sCtx = null;
+  var keelCanvas = null, kCtx = null;
+  var seaL = null, frontL = null;
+  var topLine = null, frontLine = null;
+
+  var THEMES = {
+    light: {
+      sun: true,
+      sky: [[0, '#3da5e8'], [0.5, '#8fd3fb'], [0.86, '#dff4ff'], [1, '#fff3cc']],
+      sea: [[0, '#38b0ea'], [0.35, '#1281cd'], [1, '#07457f']],
+      amb: 0.44, tint: [1, 1, 1], spec: 34,
+      under: 'rgba(7, 74, 138, 0.52)',
+      ringBg: 'rgba(255, 255, 255, 0.40)',
+      tickMajor: 'rgba(10, 50, 88, 0.95)', tickMinor: 'rgba(10, 50, 88, 0.50)',
+      tickZero: '#0a6fb8', label: 'rgba(10, 48, 86, 0.96)', labelZero: '#0a6fb8',
+      pointer: '#0b3d6b', pointerGlow: 'rgba(255, 255, 255, 0.95)',
+      ladderSky: 'rgba(14, 66, 112, 0.78)', ladderSea: 'rgba(244, 252, 255, 0.92)',
+      rim: 'rgba(32, 120, 190, 0.95)', rimOuter: 'rgba(255, 255, 255, 0.9)',
+      refMark: 'rgba(12, 60, 104, 0.8)',
+      crestHi: '255,255,255', crestLo: '3,50,110', glint: '255,252,225',
+      meniscus: 'rgba(255, 255, 255, 0.92)', meniscusLo: 'rgba(6, 70, 130, 0.35)',
+      lampAir: [255, 235, 120], lampBoost: 1.0
+    },
+    dark: {
+      sun: false,
+      sky: [[0, '#020817'], [0.5, '#071d44'], [0.86, '#12356a'], [1, '#2a5a92']],
+      sea: [[0, '#10467c'], [0.35, '#08325e'], [1, '#010b1c']],
+      amb: 0.22, tint: [0.56, 0.68, 1.0], spec: 14,
+      under: 'rgba(1, 14, 40, 0.68)',
+      ringBg: 'rgba(5, 28, 52, 0.40)',
+      tickMajor: 'rgba(235, 249, 255, 0.90)', tickMinor: 'rgba(180, 226, 255, 0.48)',
+      tickZero: '#9be8ff', label: 'rgba(232, 247, 255, 0.92)', labelZero: '#a8eeff',
+      pointer: '#ffffff', pointerGlow: 'rgba(120, 225, 255, 0.85)',
+      ladderSky: 'rgba(214, 238, 255, 0.78)', ladderSea: 'rgba(220, 240, 255, 0.85)',
+      rim: 'rgba(165, 232, 255, 0.86)', rimOuter: 'rgba(120, 190, 235, 0.35)',
+      refMark: 'rgba(220, 246, 255, 0.65)',
+      crestHi: '150,200,255', crestLo: '0,6,22', glint: '200,225,255',
+      meniscus: 'rgba(190, 225, 255, 0.78)', meniscusLo: 'rgba(0, 10, 30, 0.45)',
+      lampAir: [255, 245, 150], lampBoost: 1.45
+    }
+  };
+
+  function currentTheme() {
+    var attr = document.documentElement.getAttribute('data-theme');
+    return attr === 'light' ? 'light' : 'dark';
+  }
+  function currentLang() {
+    return document.documentElement.lang || 'fa';
+  }
+
+  var qTarget = [1, 0, 0, 0];
+  var qCurrent = [1, 0, 0, 0];
+  var yawTarget = 0;
+  var yawCurrent = 0;
+  var lastTw = 1, lastTz = 0;
+  var imuTimer = 0;
+  var isPollingImu = false;
+  var imuStreaming = false;
+  var onImuSampleCb = null;
+
+  function hash(n) {
+    var s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function smoothstep(e0, e1, x) {
+    var t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function wrap180(deg) {
+    var a = ((deg + 180) % 360 + 360) % 360 - 180;
+    if (a <= -180) a += 360;
+    return a;
+  }
+  function lerpAngle(cur, tgt, t) { return wrap180(cur + wrap180(tgt - cur) * t); }
+
+  function formatDeg(num, showPlus) {
+    var rounded = Math.round(num);
+    if (Object.is ? Object.is(rounded, -0) : (rounded === 0)) rounded = 0;
+    var sign = rounded > 0 && showPlus ? '+' : (rounded < 0 ? '-' : '');
+    var raw = String(Math.abs(rounded));
+    var lg = currentLang();
+    if (lg === 'fa') {
+      var faD = '۰۱۲۳۴۵۶۷۸۹';
+      raw = raw.replace(/\d/g, function (d) { return faD[d]; });
+    } else if (lg === 'ar') {
+      var arD = '٠١٢٣٤٥٦٧٨٩';
+      raw = raw.replace(/\d/g, function (d) { return arD[d]; });
+    }
+    return sign + raw + '°';
+  }
+
+  var bubbles = [];
+  for (var bi0 = 0; bi0 < 14; bi0++) {
+    bubbles.push({
+      xSeed: Math.sin(bi0 * 73.1) * 0.72,
+      phase: (bi0 * 0.19) % 1,
+      speed: 0.24 + (bi0 % 5) * 0.055,
+      r: 1.1 + (bi0 % 4) * 0.55
+    });
+  }
+  var stars = [];
+  for (var si0 = 0; si0 < 52; si0++) {
+    stars.push({
+      x: (hash(si0 * 3.1) * 2 - 1) * 96,
+      u: 4 + hash(si0 * 5.7) * 150,
+      r: 0.45 + hash(si0 * 9.3) * 0.95,
+      tw: hash(si0 * 2.3) * 6.28,
+      big: hash(si0 * 7.9) > 0.86
+    });
+  }
+  var clouds = [
+    { x0: 0.05, h: 22, sc: 1.00, sp: 5.5 },
+    { x0: 0.46, h: 44, sc: 0.78, sp: 3.6 },
+    { x0: 0.78, h: 66, sc: 0.90, sp: 4.4 }
+  ];
+
+  function extractSwingTwist(q) {
+    var q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3];
+    var n = Math.hypot(q0, q3);
+    if (n > 0.06) { lastTw = q0 / n; lastTz = q3 / n; }
+    var sw = lastTw * q0 + lastTz * q3;
+    var sx = lastTw * q1 + lastTz * q2;
+    var sy = lastTw * q2 - lastTz * q1;
+    var sLen = Math.hypot(sw, sx, sy) || 1;
+    sw /= sLen; sx /= sLen; sy /= sLen;
+
+    var sm = Math.hypot(sx, sy);
+    var rollDeg = 0, pitchDeg = 0;
+    if (sm > 1e-5) {
+      var gammaDeg = wrap180(2 * Math.atan2(sm, sw) * 180 / Math.PI);
+      rollDeg = gammaDeg * (sx / sm);
+      pitchDeg = gammaDeg * (sy / sm);
+    }
+    var uz = sw * sw - sx * sx - sy * sy;
+    return { sw: sw, sx: sx, sy: sy, rollDeg: rollDeg, pitchDeg: pitchDeg, uz: uz };
+  }
+
+  function quatFromRollPitch(rollDeg, pitchDeg) {
+    var r = rollDeg * Math.PI / 180;
+    var p = pitchDeg * Math.PI / 180;
+    var g = Math.hypot(r, p);
+    if (g < 1e-6) return [1, 0, 0, 0];
+    var s = Math.sin(g / 2) / g;
+    return [Math.cos(g / 2), s * r, s * p, 0];
+  }
+
+  function transformBuoyPoint(x, y, z, yawRad, qs) {
+    var cyw = Math.cos(yawRad), syw = Math.sin(yawRad);
+    var x0 = x * cyw + z * syw;
+    var y0 = y;
+    var z0 = -x * syw + z * cyw;
+
+    var w = qs[0], qx = qs[1], qz = qs[3];
+    var cx = -qz * y0;
+    var cy = qz * x0 - qx * z0;
+    var cz = qx * y0;
+    var ccx = -qz * cy;
+    var ccy = qz * cx - qx * cz;
+    var ccz = qx * cy;
+
+    var rx = x0 + 2 * (w * cx + ccx);
+    var ry = y0 + 2 * (w * cy + ccy);
+    var rz = z0 + 2 * (w * cz + ccz);
+
+    var camDist = 235;
+    var scale = camDist / (camDist - rz);
+    return { rx: rx, ry: ry, rz: rz, x: CX + rx * scale, y: CY - ry * scale, z: rz, scale: scale };
+  }
+
+  var LIGHT_DIR = (function () {
+    var lx = -0.40, ly = 0.74, lz = 0.54;
+    var len = Math.hypot(lx, ly, lz);
+    return [lx / len, ly / len, lz / len];
+  })();
+
+  function shadeColor(T, r, g, b, nx, ny, nz) {
+    var ndotl = nx * LIGHT_DIR[0] + ny * LIGHT_DIR[1] + nz * LIGHT_DIR[2];
+    var diff = T.amb + (1 - T.amb) * clamp((ndotl + 0.25) / 1.25, 0, 1);
+    var spec = (ndotl > 0.65 && nz > 0.25) ? Math.pow((ndotl - 0.65) / 0.35, 2) * T.spec : 0;
+    var R2 = clamp(Math.round(r * diff * T.tint[0] + spec), 0, 255);
+    var G2 = clamp(Math.round(g * diff * T.tint[1] + spec), 0, 255);
+    var B2 = clamp(Math.round(b * diff * T.tint[2] + spec), 0, 255);
+    return 'rgb(' + R2 + ',' + G2 + ',' + B2 + ')';
+  }
+
+  var DISK_R = 30;
+  var DISK_R_SMALL = 30;
+  var DISK_R_BIG = 44;
+  var DISK_FULL_BELOW = 35, DISK_SMALL_ABOVE = 45;
+  var DISK_Y = -9.5;
+  var SIN_E = 0.32;
+  var SIN_BACK = 0.0;
+  var Z_FAR = -84, Z_NEAR = 176;
+  var phR = 0, phP = 0;
+
+  function renderBuoy3D(T, qs, yawDeg, tName) {
+    bCtx.clearRect(0, 0, SIZE, SIZE);
+    var yawRad = yawDeg * Math.PI / 180;
+    var P = function (x, y, z) { return transformBuoyPoint(x, y, z, yawRad, qs); };
+    var prims = [];
+
+    function addLatheRingBand(r0, y0, r1, y1, segs, colorFn) {
+      var ring0 = [], ring1 = [];
+      for (var i = 0; i <= segs; i++) {
+        var a = (i / segs) * Math.PI * 2;
+        var ca = Math.cos(a), sa = Math.sin(a);
+        ring0.push(P(r0 * ca, y0, r0 * sa));
+        ring1.push(P(r1 * ca, y1, r1 * sa));
+      }
+      var cCenter = P(0, (y0 + y1) * 0.5, 0);
+      for (var j = 0; j < segs; j++) {
+        var p00 = ring0[j], p01 = ring0[j + 1];
+        var p11 = ring1[j + 1], p10 = ring1[j];
+        var midX = (p00.rx + p01.rx + p11.rx + p10.rx) * 0.25;
+        var midY = (p00.ry + p01.ry + p11.ry + p10.ry) * 0.25;
+        var midZ = (p00.rz + p01.rz + p11.rz + p10.rz) * 0.25;
+
+        var ax = p01.rx - p00.rx, ay = p01.ry - p00.ry, az = p01.rz - p00.rz;
+        var bx = p10.rx - p00.rx, by = p10.ry - p00.ry, bz = p10.rz - p00.rz;
+        var nx = ay * bz - az * by;
+        var ny = az * bx - ax * bz;
+        var nz = ax * by - ay * bx;
+        var nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+        if (nx * (midX - cCenter.rx) + ny * (midY - cCenter.ry) + nz * (midZ - cCenter.rz) < 0) {
+          nx = -nx; ny = -ny; nz = -nz;
+        }
+        if (nz < -0.28) continue;
+
+        var angleMid = ((j + 0.5) / segs) * Math.PI * 2;
+        var rgb = colorFn(angleMid);
+        prims.push({
+          type: 'quad', pts: [p00, p01, p11, p10], z: midZ, keel: Math.max(y0, y1) <= -9.5,
+          color: shadeColor(T, rgb[0], rgb[1], rgb[2], nx, ny, nz)
+        });
+      }
+    }
+
+    var segs = 28;
+    addLatheRingBand(3.6, -16.8, 5.2, -14.0, 18, function () { return [58, 76, 94]; });
+    addLatheRingBand(5.2, -14.0, 3.0, -12.2, 18, function () { return [68, 88, 108]; });
+    addLatheRingBand(3.0, -12.2, 3.2, -9.5, 16, function () { return [78, 98, 118]; });
+
+    var bowMark = function (a) { return Math.sin(a) > 0.90; };
+    addLatheRingBand(13.6, -9.5, 20.8, -2.0, segs, function (a) { return bowMark(a) ? [255, 198, 66] : [220, 58, 30]; });
+    addLatheRingBand(20.8, -2.0, 21.4, 2.2, segs, function (a) { return bowMark(a) ? [255, 214, 86] : [245, 76, 40]; });
+    addLatheRingBand(21.4, 2.2, 20.6, 3.8, segs, function () { return [236, 246, 255]; });
+    addLatheRingBand(20.6, 3.8, 19.0, 6.0, segs, function (a) { return bowMark(a) ? [255, 212, 82] : [248, 86, 46]; });
+
+    var botCenter = P(0, -9.5, 0);
+    var botNormalCheck = P(0, -10.5, 0);
+    if (botNormalCheck.rz - botCenter.rz > -0.05) {
+      var ring = [], innerRing = [];
+      for (var i2 = 0; i2 <= segs; i2++) {
+        var a2 = (i2 / segs) * Math.PI * 2;
+        ring.push(P(13.6 * Math.cos(a2), -9.5, 13.6 * Math.sin(a2)));
+        innerRing.push(P(7.2 * Math.cos(a2), -9.7, 7.2 * Math.sin(a2)));
+      }
+      var nxB = botNormalCheck.rx - botCenter.rx, nyB = botNormalCheck.ry - botCenter.ry, nzB = botNormalCheck.rz - botCenter.rz;
+      prims.push({ type: 'poly', pts: ring, z: botCenter.rz, color: shadeColor(T, 140, 32, 16, nxB, nyB, nzB), stroke: '#521107' });
+      prims.push({ type: 'poly', pts: innerRing, z: botCenter.rz + 0.3, color: shadeColor(T, 95, 22, 12, nxB, nyB, nzB), stroke: '#421008' });
+    }
+
+    var topCenter = P(0, 6.0, 0);
+    var topNormalCheck = P(0, 7.0, 0);
+    if (topNormalCheck.rz - topCenter.rz > -0.05) {
+      var deckRing = [], hatchRing = [];
+      for (var i3 = 0; i3 <= segs; i3++) {
+        var a3 = (i3 / segs) * Math.PI * 2;
+        deckRing.push(P(19.0 * Math.cos(a3), 6.0, 19.0 * Math.sin(a3)));
+        hatchRing.push(P(10.6 * Math.cos(a3), 6.2, 10.6 * Math.sin(a3)));
+      }
+      var nxT = topNormalCheck.rx - topCenter.rx, nyT = topNormalCheck.ry - topCenter.ry, nzT = topNormalCheck.rz - topCenter.rz;
+      prims.push({ type: 'poly', pts: deckRing, z: topCenter.rz, color: shadeColor(T, 255, 118, 76, nxT, nyT, nzT), stroke: 'rgba(255,232,216,0.78)' });
+      prims.push({ type: 'poly', pts: hatchRing, z: topCenter.rz + 0.2, color: shadeColor(T, 210, 74, 44, nxT, nyT, nzT), stroke: 'rgba(90,26,14,0.45)' });
+    }
+
+    var sp = [P(-6.5, 6.4, 10.2), P(6.5, 6.4, 10.2), P(5.4, 8.2, 15.2), P(-5.4, 8.2, 15.2)];
+    prims.push({
+      type: 'quad', pts: sp,
+      z: (sp[0].rz + sp[1].rz + sp[2].rz + sp[3].rz) * 0.25 + 0.4,
+      color: tName === 'light' ? '#1b4978' : '#10304f', stroke: '#8fd5ff'
+    });
+
+    var lvls = [{ y: 6.0, r: 8.4 }, { y: 14.8, r: 6.1 }, { y: 23.6, r: 4.1 }, { y: 32.0, r: 2.6 }];
+    var corners = lvls.map(function (l) {
+      return [P(-l.r, l.y, -l.r), P(l.r, l.y, -l.r), P(l.r, l.y, l.r), P(-l.r, l.y, l.r)];
+    });
+    var strutIn = tName === 'light' ? '#ebf7ff' : '#9fc4e0';
+    var strutIn2 = tName === 'light' ? '#dff3ff' : '#8fb6d4';
+    var strutIn3 = tName === 'light' ? '#bfe4fa' : '#6f9bbd';
+    function pushStrut(p1, p2, wOut, wIn, colOut, colIn) {
+      prims.push({ type: 'line', p1: p1, p2: p2, wOut: wOut, wIn: wIn, colOut: colOut, colIn: colIn, z: (p1.rz + p2.rz) * 0.5 });
+    }
+    for (var lv = 0; lv < lvls.length - 1; lv++) {
+      var A = corners[lv], B = corners[lv + 1];
+      for (var cIdx = 0; cIdx < 4; cIdx++) {
+        var nIdx = (cIdx + 1) % 4;
+        pushStrut(A[cIdx], B[cIdx], 2.3, 1.0, '#1c3347', strutIn);
+        pushStrut(B[cIdx], B[nIdx], 1.9, 0.85, '#1c3347', strutIn2);
+        pushStrut(A[cIdx], B[nIdx], 1.35, 0.55, '#244157', strutIn3);
+      }
+    }
+    pushStrut(P(0, 26.5, 3.3), P(0, 26.5, 7.8), 2.2, 1.0, '#1e3a52', '#ffe07d');
+
+    var lBase = P(0, 33.2, 0), lamp = P(0, 35.6, 0);
+    prims.push({ type: 'dot', pt: lBase, r: 3.1 * lBase.scale, z: lBase.rz, color: '#2b475e' });
+    prims.push({ type: 'dot', pt: lamp, r: 2.8 * lamp.scale, z: lamp.rz + 0.3, color: '#fff8a8' });
+
+    prims.sort(function (a, b) { return a.z - b.z; });
+    kCtx.clearRect(0, 0, SIZE, SIZE);
+    sCtx.clearRect(0, 0, SIZE, SIZE);
+
+    function paint(targetCtx, list) {
+      for (var pi = 0; pi < list.length; pi++) {
+        var pr = list[pi];
+        if (pr.type === 'quad' || pr.type === 'poly') {
+          targetCtx.beginPath();
+          for (var qi = 0; qi < pr.pts.length; qi++) {
+            var pt = pr.pts[qi];
+            if (qi === 0) targetCtx.moveTo(pt.x, pt.y);
+            else targetCtx.lineTo(pt.x, pt.y);
+          }
+          targetCtx.closePath();
+          targetCtx.fillStyle = pr.color;
+          targetCtx.fill();
+          targetCtx.strokeStyle = pr.stroke || pr.color;
+          targetCtx.lineWidth = pr.stroke ? 0.85 : 0.45;
+          targetCtx.stroke();
+        } else if (pr.type === 'line') {
+          targetCtx.lineCap = 'round';
+          targetCtx.beginPath(); targetCtx.moveTo(pr.p1.x, pr.p1.y); targetCtx.lineTo(pr.p2.x, pr.p2.y);
+          targetCtx.strokeStyle = pr.colOut; targetCtx.lineWidth = pr.wOut; targetCtx.stroke();
+          targetCtx.beginPath(); targetCtx.moveTo(pr.p1.x, pr.p1.y); targetCtx.lineTo(pr.p2.x, pr.p2.y);
+          targetCtx.strokeStyle = pr.colIn; targetCtx.lineWidth = pr.wIn; targetCtx.stroke();
+        } else if (pr.type === 'dot') {
+          targetCtx.beginPath();
+          targetCtx.arc(pr.pt.x, pr.pt.y, pr.r, 0, Math.PI * 2);
+          targetCtx.fillStyle = pr.color;
+          targetCtx.fill();
+        }
+      }
+    }
+
+    paint(bCtx, prims.filter(function (p) { return !p.keel; }));
+    paint(kCtx, prims.filter(function (p) { return p.keel; }));
+    paint(sCtx, prims);
+
+    var underLayers = [kCtx, sCtx];
+    for (var ui = 0; ui < underLayers.length; ui++) {
+      var lc = underLayers[ui];
+      lc.globalCompositeOperation = 'source-atop';
+      lc.fillStyle = T.under;
+      lc.fillRect(0, 0, SIZE, SIZE);
+      lc.globalCompositeOperation = 'source-over';
+    }
+    return { lamp: lamp, floor: P(0, DISK_Y, 0) };
+  }
+
+  function planeH(x, z, S) { return S.sx * x + S.sz * z; }
+  function swell(x, z, S) {
+    var p = S.phP * Math.PI * 6;
+    return S.A * (
+      0.62 * Math.sin(0.078 * x + 0.025 * z - S.phR) +
+      0.38 * Math.sin(0.105 * z + 0.030 * x + p) +
+      0.22 * Math.sin(0.190 * x - 0.130 * z - S.phR * 1.6 + 1.3)
+    );
+  }
+  function waterH(x, z, S, out) {
+    var r = Math.hypot(x, z);
+    if (r <= DISK_R) { if (out) out.wave = 0; return planeH(x, z, S); }
+    var k = DISK_R / r;
+    var base = planeH(x * k, z * k, S) * (1 - smoothstep(DISK_R, DISK_R * 2.2, r)) * (1 - smoothstep(DISK_R * 1.1, R * 0.98, Math.abs(x)));
+    var open = smoothstep(DISK_R, DISK_R * 1.3, r) * (1 - smoothstep(R * 0.55, R * 0.98, Math.abs(x)));
+    var facing = 0.55 + 0.45 * ((x / r) * S.inX + (z / r) * S.inZ);
+    var hit = open * (1 - smoothstep(DISK_R * 1.3, DISK_R * 1.75, r)) * Math.max(0, Math.sin(0.15 * r + S.hitPh)) * S.A * 0.6 * facing * (1 - smoothstep(R * 0.55, R * 0.98, Math.abs(x)));
+    var wave = swell(x, z, S) * open + hit;
+    if (out) out.wave = wave;
+    return base + wave;
+  }
+  var depthY = function (z) { return z * (z > 0 ? SIN_E : SIN_BACK); };
+
+  var TN = 128, TM = TN - 1;
+  var ripX = new Float32Array(TN * TN), ripY = new Float32Array(TN * TN), lace = new Float32Array(TN * TN);
+  (function makeTextures() {
+    var waves = [];
+    for (var i = 0; i < 22; i++) {
+      var kx = Math.round((hash(i * 1.7) - 0.5) * 16), ky = Math.round(3 + hash(i * 4.1) * 9);
+      waves.push([kx, ky, hash(i * 8.3) * 6.283, 1 / Math.hypot(kx, ky)]);
+    }
+    var P = [];
+    for (var i2 = 0; i2 < 90; i2++) P.push([hash(i2 * 12.9 + 1) * TN, hash(i2 * 78.2 + 2) * TN]);
+    for (var v = 0; v < TN; v++) for (var u = 0; u < TN; u++) {
+      var id = v * TN + u;
+      for (var wi = 0; wi < waves.length; wi++) {
+        var w = waves[wi];
+        var c = Math.cos(6.283185 * (w[0] * u + w[1] * v) / TN + w[2]) * w[3];
+        ripX[id] += c * w[0] * 0.16;
+        ripY[id] += c * w[1] * 0.16;
+      }
+      var f1 = 1e9, f2 = 1e9;
+      for (var pi = 0; pi < P.length; pi++) {
+        var p = P[pi];
+        var dx = Math.abs(u - p[0]), dy = Math.abs(v - p[1]);
+        dx = Math.min(dx, TN - dx); dy = Math.min(dy, TN - dy);
+        var d = dx * dx + dy * dy;
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+      }
+      lace[id] = 1 - smoothstep(0.3, 4.2, Math.sqrt(f2) - Math.sqrt(f1));
+    }
+  })();
+
+  var G = 4, GX0 = -84, GZ0 = Z_FAR - 4;
+  var GW = 43, GH = Math.ceil((Z_NEAR - GZ0) / G) + 3;
+  var gH = new Float32Array(GW * GH), gW = new Float32Array(GW * GH);
+
+  function rgbOf(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+
+  function renderSea(T, S, seaY, t, yawDeg) {
+    for (var j = 0; j < GH; j++) {
+      var z = GZ0 + j * G;
+      var far = z < 0 ? 1 - smoothstep(0, -Z_FAR, -z) : 1;
+      for (var i = 0; i < GW; i++) {
+        var out = {};
+        var x = GX0 + i * G;
+        var h = waterH(x, z, S, out) + S.bob * smoothstep(DISK_R * 1.2, DISK_R * 2.4, Math.hypot(x, z));
+        gH[j * GW + i] = h - out.wave * (1 - far);
+        gW[j * GW + i] = out.wave * far / (S.A + 0.01);
+      }
+    }
+    var c0 = rgbOf(T.sea[0][1]), c1 = rgbOf(T.sea[1][1]), c2 = rgbOf(T.sea[2][1]);
+    var skyC = rgbOf(T.sky[1][1]);
+    var foamC = T.sun ? [246, 253, 255] : [176, 206, 240];
+    var glintC = T.sun ? [255, 244, 196] : [196, 220, 255];
+    var lightX = T.sun ? 30 : -30;
+    var lut = [];
+    for (var li = 0; li <= 64; li++) {
+      var u = li / 64, a = u < 0.4 ? c0 : c1, b = u < 0.4 ? c1 : c2;
+      var k = u < 0.4 ? u / 0.4 : (u - 0.4) / 0.6;
+      lut.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
+    }
+    var yaw = yawDeg * Math.PI / 180, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    var beat = 0.5 + 0.5 * Math.sin(S.hitPh + 0.15 * DISK_R * 1.2);
+    var sA = S.sx, sB = S.sz;
+    seaL.px.fill(0);
+    frontL.px.fill(0);
+
+    function shade(x, z, wave, dhx, dhz, depth) {
+      var u1 = ((x * 1.7 + z * 0.28 + t * 9 + 4096) | 0) & TM;
+      var v1 = ((z * 1.7 - x * 0.25 - t * 6 + 4096) | 0) & TM;
+      var u2 = ((x * 3.0 - z * 0.65 - t * 7 + 4096) | 0) & TM;
+      var v2 = ((z * 2.7 + x * 0.74 + t * 11 + 4096) | 0) & TM;
+      var idx1 = v1 * TN + u1, idx2 = v2 * TN + u2;
+      var calmFar = z < 0 ? 0.35 : 1;
+      var rx = (ripX[idx1] + 0.6 * ripX[idx2]) * calmFar;
+      var rz = (ripY[idx1] + 0.6 * ripY[idx2]) * calmFar;
+      var nx = clamp(dhx - sA, -0.3, 0.3) + rx * 0.34;
+      var nz = clamp(dhz - sB, -0.3, 0.3) + rz * 0.34;
+
+      var base = lut[depth];
+      var diff = 1 - nx * 0.22 + nz * 0.30;
+      diff = diff < 0.62 ? 0.62 : diff > 1.35 ? 1.35 : diff;
+      var r = base[0] * diff, g = base[1] * diff, bl = base[2] * diff;
+
+      var refl = -nz * 0.55 - nx * 0.15;
+      refl = refl < 0 ? 0 : refl > 0.6 ? 0.6 : refl;
+      r += (skyC[0] - r) * refl; g += (skyC[1] - g) * refl; bl += (skyC[2] - bl) * refl;
+      if (wave > 0.3) {
+        var wk = Math.min((wave - 0.3) * 0.5, 0.45);
+        g += (T.sun ? 210 - g : 110 - g) * wk; bl += (T.sun ? 225 - bl : 160 - bl) * wk;
+      }
+      var dx = (x - lightX + nx * 26) / (13 + (z - Z_FAR) * 0.09);
+      if (dx > -1.6 && dx < 1.6) {
+        var sp = 1 - Math.abs(-nz - 0.30) * 3.4;
+        if (sp > 0) {
+          sp = 0.6 * sp * sp * Math.max(0, 1 - dx * dx * 0.4);
+          r += (glintC[0] - r) * sp; g += (glintC[1] - g) * sp; bl += (glintC[2] - bl) * sp;
+        }
+      }
+      var d = Math.sqrt(x * x + z * z);
+      var amt = wave > 0.82 ? Math.min((wave - 0.82) * 0.75, 0.6) : 0;
+      var fu = x * 4.2 + t * 5, fv = z * 4.2 - t * 3;
+      if (d > DISK_R * 0.9 && d < DISK_R * 1.55) {
+        var band = 1 - Math.min(1, Math.abs(d - DISK_R * 1.12) / (DISK_R * (0.09 + 0.11 * beat)));
+        if (band > 0) {
+          var facing = 0.55 + 0.45 * (x * S.inX + z * S.inZ) / d;
+          amt = Math.max(amt, band * facing * facing * (0.3 + 0.4 * beat + 0.4 * S.act));
+          fu = (x * cy - z * sy) * 4.2; fv = (x * sy + z * cy) * 4.2;
+        }
+      } else if (d > 12 && d < 27) {
+        var band2 = 1 - Math.abs(d - 19) / 8;
+        if (band2 > 0) amt = Math.max(amt, band2 * (0.55 + 0.4 * S.act));
+      }
+      if (amt > 0.02) {
+        var lid = (((fv + 8192) | 0) & TM) * TN + (((fu + rz * 5 + 8192) | 0) & TM);
+        var f = (lace[lid] * 1.05 + amt - 1.0) * 1.8;
+        f = f < 0 ? 0 : f > 0.85 ? 0.85 : f;
+        r += (foamC[0] - r) * f; g += (foamC[1] - g) * f; bl += (foamC[2] - bl) * f;
+      }
+      r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; bl = bl > 255 ? 255 : bl;
+      return (bl << 16) | (g << 8) | r;
+    }
+
+    function blend(px, id, color, cover) {
+      var old = px[id] >>> 24, al = (cover * 255) | 0;
+      if (old === 0) px[id] = (al << 24) | color;
+      else if (old < al) px[id] = (al << 24) | (px[id] & 0xffffff);
+    }
+
+    var DZ = 2;
+    for (var col = 0; col < BW; col++) {
+      var x = (col + 0.5) / SC - R;
+      var gx = (x - GX0) / G, gi = gx | 0, fx = gx - gi;
+      var top = BW, prevZ = Z_NEAR, first = true;
+      frontLine[col] = BW;
+      for (var z = Z_NEAR; z >= Z_FAR; z -= DZ) {
+        var gz = (z - GZ0) / G, gj = gz | 0, fz = gz - gj;
+        var k2 = gj * GW + gi;
+        var h0 = gH[k2] + (gH[k2 + 1] - gH[k2]) * fx;
+        var h1 = gH[k2 + GW] + (gH[k2 + GW + 1] - gH[k2 + GW]) * fx;
+        var h = h0 + (h1 - h0) * fz;
+        var py = (seaY - h + depthY(z) + R) * SC;
+        if (py < top) {
+          var w0 = gW[k2] + (gW[k2 + 1] - gW[k2]) * fx;
+          var w1 = gW[k2 + GW] + (gW[k2 + GW + 1] - gW[k2 + GW]) * fx;
+          var wave = w0 + (w1 - w0) * fz;
+          var dhx = ((gH[k2 + 1] - gH[k2]) * (1 - fz) + (gH[k2 + GW + 1] - gH[k2 + GW]) * fz) / G;
+          var dhz = (h1 - h0) / G;
+          var depth = ((z - Z_FAR) / (Z_NEAR - Z_FAR) * 80) | 0;
+          depth = depth > 64 ? 64 : depth;
+          var from = Math.min(BW - 1, Math.ceil(top) - 1);
+          var lo = Math.max(0, Math.floor(py));
+          var span = top - py;
+          for (var row = from; row >= lo; row--) {
+            var zz = z;
+            if (first) zz = Z_NEAR + Math.max(0, row - py) / (SIN_E * SC);
+            else if (span > 0) zz = z + (prevZ - z) * Math.max(0, Math.min(1, (row + 0.5 - py) / span));
+            var cover = Math.max(0, Math.min(1, row + 1 - py));
+            var color = shade(x, zz, wave, dhx, dhz, depth);
+            var id = row * BW + col;
+            blend(seaL.px, id, color, cover);
+            if (z >= 0) blend(frontL.px, id, color, cover);
+          }
+          top = py;
+          first = false;
+        }
+        prevZ = z;
+        if (z >= 0) 

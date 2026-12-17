@@ -1,0 +1,183 @@
+.start();
+
+    var s2 = ctx.createBufferSource(); s2.buffer = buf; s2.loop = true;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.5;
+    var foam = ctx.createGain(); foam.gain.value = 0.28;
+    s2.connect(bp).connect(foam).connect(master); s2.start(ctx.currentTime, 2.3);
+
+    var lfos = [];
+    [[0.085, 0.7, swell.gain, 0], [0.07, 280, lp.frequency, 1.3], [0.12, 0.2, foam.gain, 2.1]].forEach(function (cfg) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = cfg[0]; g.gain.value = cfg[1];
+      o.connect(g).connect(cfg[2]);
+      o.start(ctx.currentTime + cfg[3]);
+      lfos.push(o);
+    });
+    return {
+      stop: function (fadeSec) {
+        var f = (fadeSec == null ? 0.6 : fadeSec), now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + f);
+        setTimeout(function () {
+          [s1, s2].concat(lfos).forEach(function (n) { try { n.stop(); } catch (e) {} });
+        }, (f + 0.05) * 1000);
+      }
+    };
+  }
+
+  $('oc').onclick = function (e) {
+    if (e) e.stopPropagation();
+    var b = this;
+    if (oceanWantOn && (oct || !b.classList.contains('off'))) {
+      oceanWantOn = false;
+      if (oct) { try { oct.stop(0.6); } catch (err) {} oct = null; }
+      b.classList.add('off');
+      return;
+    }
+    oceanWantOn = true;
+    try {
+      au = au || new (window.AudioContext || window.webkitAudioContext)();
+      if (au.state === 'suspended') au.resume();
+      oct = buildOcean(au, au.destination, 0.085);
+      b.classList.remove('off');
+    } catch (err) {}
+  };
+  document.addEventListener('pointerdown', function onFirstGesture(e) {
+    if (e && e.target && e.target.closest && e.target.closest('#oc')) return;
+    startOceanAuto();
+    document.removeEventListener('pointerdown', onFirstGesture);
+  }, { passive: true });
+
+  [].forEach.call(document.querySelectorAll('.fan .nt'), function (n) {
+    var btn = document.createElement('button'); btn.className = 'hp'; btn.type = 'button'; btn.innerHTML = T('helpBtn');
+    btn.onclick = function () { n.classList.toggle('o'); };
+    n.parentNode.insertBefore(btn, n);
+  });
+
+  if ('IntersectionObserver' in window) {
+    var animIo = new IntersectionObserver(function (entries) {
+      entries.forEach(function (ent) { ent.target.classList.toggle('is-offscreen', !ent.isIntersecting); });
+    });
+    [].forEach.call(document.querySelectorAll('.g.c'), function (card) { animIo.observe(card); });
+  }
+
+  /* Zero-reflow cached hover glow (skip .mp map container; 1 rAF per move, 0 layout reads on move) */
+  var hoverCard = null, hoverRect = null, hoverRaf = 0, lastPx = 0, lastPy = 0;
+  document.addEventListener('pointerover', function (e) {
+    var c = e.target.closest && e.target.closest('.g:not(.mp)');
+    if (c !== hoverCard) { hoverCard = c; hoverRect = c ? c.getBoundingClientRect() : null; }
+  }, { passive: true });
+  document.addEventListener('pointermove', function (e) {
+    if (!hoverCard || !hoverRect) return;
+    lastPx = e.clientX; lastPy = e.clientY;
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(function () {
+      hoverRaf = 0;
+      if (!hoverCard || !hoverRect) return;
+      hoverCard.style.setProperty('--mx', (lastPx - hoverRect.left) + 'px');
+      hoverCard.style.setProperty('--my', (lastPy - hoverRect.top) + 'px');
+    });
+  }, { passive: true });
+  var islEl = document.querySelector('.isl'), islScrolled = false;
+  addEventListener('scroll', function () {
+    var next = scrollY > 12;
+    if (islEl && next !== islScrolled) { islScrolled = next; islEl.classList.toggle('sc2', next); }
+  }, { passive: true });
+
+  function tickClk(force) {
+    if (!force && ($('appShell').style.display === 'none' || curSection !== 'recent-data')) return;
+    var sec = Math.floor(Date.now() / 1000);
+    if (!force && sec === lastClkSec) return;
+    lastClkSec = sec;
+    var d = new Date(), b = curB(), nxVal = '—';
+    if (b && b.intervalSec) {
+      var ivMs = Math.max(1000, b.intervalSec * 1000);
+      var baseMs = b.lastTelTs || Date.now();
+      var rem = ivMs - ((Date.now() - baseMs) % ivMs);
+      var h = Math.floor(rem / 3600000), m = Math.floor(rem % 3600000 / 60000), s = Math.floor(rem % 60000 / 1000);
+      var z = function (n) { return F(n).padStart(2, F(0)); };
+      nxVal = z(h) + ':' + z(m) + ':' + z(s);
+    }
+    if ($('nx') && nxVal !== lastNxTxt) { lastNxTxt = nxVal; $('nx').textContent = nxVal; }
+    var nowVal = d.toLocaleDateString(dateLocale()) + ' · ' + d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if ($('now') && nowVal !== lastNowTxt) { lastNowTxt = nowVal; $('now').textContent = nowVal; }
+  }
+
+  function handleUrlStartupParams() {
+    try {
+      var sp = new URLSearchParams(location.search || '');
+      var hm = sp.get('hm') || sp.get('mobile'), ref = sp.get('ref'), rParam = sp.get('role');
+      if (ref || rParam === 'guest') {
+        selectRole('guest');
+        if (hm && $('guestMobile')) $('guestMobile').value = hm;
+        if (ref && $('guestRef')) $('guestRef').value = ref;
+      }
+      var smsIn = sp.get('sms_in') || sp.get('sms');
+      if (smsIn) {
+        parseAndApplySayraSms(smsIn, 'Shortcut URL');
+        sp.delete('sms_in'); sp.delete('sms'); sp.delete('from'); sp.delete('sender');
+        var qs = sp.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      }
+      if (window.__RAYKA_LOCAL) {
+        var lr = window.__RAYKA_LOCAL.role || 'guest';
+        localServerUrl = location.origin;
+        currentUser = { role: lr, uid: 'local-' + lr, username: lr === 'host' ? 'میزبان محلی' : 'مهمان محلی', local: true };
+        connMode = 'sms'; smsReceiver = 'proxy';
+        enterApp(lr);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  mountIcons();
+  syncThemeUI();
+  renderSmsSetupSteps();
+  mountIosFilmPlayer('smsInlineFilm');
+  if (window.renderSavedLogins) renderSavedLogins();
+  tickClk(true);
+  setInterval(function () { if (!document.hidden) tickClk(false); }, 1000);
+
+  (async function bootSession() {
+    if (S.hydrateOfflineCachesFromIdb) { try { await S.hydrateOfflineCachesFromIdb(); } catch (e) {} }
+    if (window.renderSavedLogins) renderSavedLogins();
+    if (handleUrlStartupParams()) return;
+    if (currentUser) return;
+    var offHost = S.getOfflineHost ? S.getOfflineHost() : null;
+    var offGuest = S.getOfflineGuest ? S.getOfflineGuest() : null;
+    var loggedOutOff = false;
+    try { loggedOutOff = localStorage.getItem('sx_off_logged_out') === '1'; } catch (e) {}
+    var reach = (navigator.onLine !== false && S.sb && S.ready && (offHost || offGuest || localStorage.length > 0) && S.checkCloudReachable) ? await S.checkCloudReachable(3500) : (navigator.onLine !== false);
+    if (reach && S.sb) {
+      try {
+        var res = await S.sb.auth.getSession();
+        var user = res && res.data && res.data.session ? res.data.session.user : null;
+        if (user && !currentUser) {
+          var hr = await S.sb.from('hosts').select('*').eq('id', user.id).maybeSingle();
+          var row = hr && hr.data;
+          if (row) {
+            currentUser = { role: 'host', uid: user.id, username: row.username, email: row.email, mobile: row.mobile, referralCode: row.referral_code || row.host_code || '' };
+            enterApp('host');
+            return;
+          }
+        }
+      } catch (e) {}
+    }
+    if (!currentUser && !loggedOutOff && (!reach || navigator.onLine === false)) {
+      if (offHost) {
+        currentUser = { role: 'host', uid: offHost.uid, username: offHost.username, email: offHost.email, mobile: offHost.mobile, referralCode: offHost.referralCode, offline: true };
+        connMode = 'sms'; smsReceiver = 'self';
+        enterApp('host');
+        return;
+      }
+      if (offGuest) {
+        currentUser = { role: 'guest', uid: offGuest.uid, hostUid: offGuest.hostUid, username: offGuest.guestName, mobile: offGuest.hostMobile, referralCode: offGuest.referral, offline: true };
+        connMode = 'sms'; smsReceiver = 'self';
+        enterApp('guest');
+        return;
+      }
+    }
+  })();
+})();

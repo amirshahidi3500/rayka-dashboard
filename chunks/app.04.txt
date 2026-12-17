@@ -1,5 +1,72 @@
-unction stopLocalPolling() {
+veThisDevicePush(), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
+    if (guestSessionId && S.sb) {
+      var sid = guestSessionId; guestSessionId = null; clearInterval(guestPingTimer);
+      try { await Promise.race([S.sb.rpc('guest_session_end', { p_id: sid }), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
+    }
+    if (S.sb) try { await S.sb.auth.signOut(); } catch (e) {}
+    try { localStorage.setItem('sx_off_logged_out', '1'); } catch (e) {}
+    currentUser = null;
+    $('appShell').style.display = 'none';
+    $('authScreen').classList.remove('hidden');
+    if (window.renderSavedLogins) window.renderSavedLogins();
+    syncSmsFab();
+  };
+  window.demoLogout = window.appLogout;
+
+  function lockAllSensitive(exceptSec) {
+    if (exceptSec !== 'buoy-settings' && exceptSec !== 'buoy') {
+      bsUnlocked = false;
+      if ($('bsProtected')) $('bsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'guests') {
+      guestsUnlocked = false;
+      if ($('guestsProtected')) $('guestsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'relay-settings' && exceptSec !== 'smsSecrets') {
+      smsSecretsUnlocked = false;
+      if ($('smsSecretsProtected')) $('smsSecretsProtected').classList.remove('open');
+    }
+    if (exceptSec !== 'smsHistory') {
+      smsHistoryUnlocked = false;
+      if ($('smsHistoryProtected')) $('smsHistoryProtected').classList.remove('open');
+    }
+  }
+
+  /* ---------------- Navigation & Drawer + Auto Re-Lock ---------------- */
+  window.dr = function (open) { $('dr').classList.toggle('s', open); $('sc').classList.toggle('s', open); tone(open ? 580 : 420, 0.12); };
+
+  window.showSection = function (sec) {
+    if (role !== 'host' && sec !== 'recent-data' && sec !== 'buoy-detail') sec = 'recent-data';
+    /* Immediate PIN/Password re-lock whenever user leaves ANY section and enters/returns */
+    if (curSection !== sec) lockAllSensitive(null);
+    curSection = sec;
+    var mapSec = {
+      'recent-data': 'sec-recent-data', 'fleet': 'sec-fleet', 'buoy-detail': 'sec-buoy-detail',
+      'settings': 'sec-settings', 'buoy-settings': 'sec-buoy-settings', 'anchor-setup': 'sec-anchor',
+      'relay-settings': 'sec-relay-settings', 'support': 'sec-support'
+    };
+    Object.keys(mapSec).forEach(function (k) {
+      var el = $(mapSec[k]); if (el) el.classList.toggle('on', k === sec);
+    });
+    [].forEach.call(document.querySelectorAll('.nl[data-sec]'), function (btn) {
+      btn.classList.toggle('on', btn.dataset.sec === sec || (sec === 'anchor-setup' && btn.dataset.sec === 'buoy-settings'));
+    });
+    dr(false);
+    if (sec === 'recent-data' && liveMap) setTimeout(function () { liveMap.invalidateSize(); focusLiveBuoy(curB()); }, 160);
+    if (sec === 'buoy-detail') renderDetailPage();
+    if (sec === 'buoy-settings') loadBuoySettingsForm();
+    if (sec === 'settings') updWifiSms();
+    if (window.SayraImuHorizon) window.SayraImuHorizon.setActive(sec === 'recent-data');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function stopOnlinePipeline() {
+    clearInterval(onlinePollTimer); onlinePollTimer = null;
+    if (S.unsubscribeRealtime) S.unsubscribeRealtime();
+  }
+  function stopLocalPolling() {
     clearInterval(localPollTimer); localPollTimer = null;
+    if (window.SayraImuHorizon) window.SayraImuHorizon.stopImuPoll();
   }
 
   async function pollLocalNetwork() {
@@ -78,13 +145,26 @@ unction stopLocalPolling() {
     } else if (connMode === 'esp' || (connMode === 'sms' && smsReceiver === 'proxy')) {
       pollLocalNetwork();
       localPollTimer = setInterval(pollLocalNetwork, connMode === 'esp' ? 5000 : 2500);
+      if (connMode === 'esp' && window.SayraImuHorizon) {
+        window.SayraImuHorizon.startImuPoll('http://192.168.4.1', function (imu) {
+          if (imu && $('attStatePill')) $('attStatePill').textContent = 'LIVE /IMU';
+          var cb = curB();
+          if (cb && imu) {
+            if (imu.roll != null && isFinite(Number(imu.roll))) cb.roll = Number(imu.roll);
+            if (imu.pitch != null && isFinite(Number(imu.pitch))) cb.pitch = Number(imu.pitch);
+            if (imu.yaw != null && isFinite(Number(imu.yaw))) cb.yaw = Number(imu.yaw);
+          }
+        });
+      }
     }
   }
 
-  /* ---------------- Connection Mode & Offline SMS Read FAB ---------------- */
+  /* ---------------- Connection Mode & Offline/Online iPhone SMS Read FAB ---------------- */
   function syncSmsFab() {
     var fab = $('sxReadFab'); if (!fab) return;
-    var show = $('authScreen').classList.contains('hidden') && connMode === 'sms' && smsReceiver === 'self' && role === 'host';
+    var isAnd = document.body.classList.contains('android-native');
+    var show = !isAnd && $('authScreen').classList.contains('hidden') && role === 'host' &&
+      (connMode === 'online' || (connMode === 'sms' && smsReceiver === 'self'));
     fab.classList.toggle('show', !!show);
   }
   window.setConnMode = function (m, rec) {
@@ -231,9 +311,10 @@ unction stopLocalPolling() {
       if ($('valRoll')) $('valRoll').textContent = '—';
       if ($('valPitch')) $('valPitch').textContent = '—';
       if ($('valYaw')) $('valYaw').textContent = '—';
-      if ($('attRot')) $('attRot').style.transform = 'rotate(0deg)';
-      if ($('attPitch')) $('attPitch').style.transform = 'translateY(0px)';
-      if ($('attStatePill')) { $('attStatePill').textContent = '—'; $('attStatePill').style.setProperty('--c', 'var(--mu)'); }
+      if (window.SayraImuHorizon && !(window.SayraImuHorizon.isStreaming && window.SayraImuHorizon.isStreaming())) {
+        window.SayraImuHorizon.setEuler(null, null, null);
+      }
+      if ($('attStatePill')) $('attStatePill').textContent = 'IMU';
       $('qb').innerHTML = I('an', 15) + '<span>—</span>';
       $('mn2').innerHTML = '';
       syncCommandLockState();
@@ -314,21 +395,17 @@ unction stopLocalPolling() {
     $('spd').textContent = b.spd || '—';
     $('valCoords').textContent = (b.lat != null && b.lon != null) ? (Number(b.lat).toFixed(4) + '° N, ' + Number(b.lon).toFixed(4) + '° E') : '—';
 
-    // Attitude / Artificial Horizon (MPU-9250)
+    // Attitude / 3D Marine Buoy Horizon (MPU-9250 from 4.ino)
     var hasAtt = b.roll != null || b.pitch != null || b.yaw != null;
     var rollV = b.roll != null ? Number(b.roll) : 0;
     var pitchV = b.pitch != null ? Number(b.pitch) : 0;
-    var yawV = b.yaw != null ? Number(b.yaw) : null;
-    var degSym = '°';
-    if ($('valRoll')) $('valRoll').textContent = b.roll != null ? (F(rollV, 1) + degSym) : '—';
-    if ($('valPitch')) $('valPitch').textContent = b.pitch != null ? (F(pitchV, 1) + degSym) : '—';
-    if ($('valYaw')) $('valYaw').textContent = yawV != null ? (F(((yawV % 360) + 360) % 360, 0) + degSym) : '—';
-    if ($('attRot')) $('attRot').style.transform = 'rotate(' + Math.max(-65, Math.min(65, -rollV)).toFixed(1) + 'deg)';
-    if ($('attPitch')) $('attPitch').style.transform = 'translateY(' + Math.max(-32, Math.min(32, pitchV * 0.9)).toFixed(1) + 'px)';
+    var streaming = !!(window.SayraImuHorizon && window.SayraImuHorizon.isStreaming && window.SayraImuHorizon.isStreaming());
+    if (window.SayraImuHorizon && !streaming) {
+      window.SayraImuHorizon.setEuler(hasAtt ? b.roll : null, hasAtt ? b.pitch : null, hasAtt ? b.yaw : null);
+    }
     if ($('attStatePill')) {
-      var rough = hasAtt && (Math.abs(rollV) > 25 || Math.abs(pitchV) > 25);
-      $('attStatePill').textContent = !hasAtt ? 'IMU' : (rough ? (lang === 'en' ? 'HIGH TILT' : 'موج شدید') : 'MPU-9250');
-      $('attStatePill').style.setProperty('--c', !hasAtt ? 'var(--mu)' : (rough ? 'var(--am)' : 'var(--aq)'));
+      var rough = (hasAtt || streaming) && (Math.abs(rollV) > 25 || Math.abs(pitchV) > 25);
+      $('attStatePill').textContent = streaming ? 'LIVE /IMU' : (!hasAtt ? 'IMU' : (rough ? (lang === 'en' ? 'HIGH TILT' : 'موج شدید') : 'MPU-9250'));
     }
 
     // Temps
@@ -375,11 +452,50 @@ unction stopLocalPolling() {
     [].forEach.call(document.querySelectorAll('#fseg button, #fm [data-l]'), function (btn) { btn.disabled = !allowCmds; });
   }
 
-  /* ---------------- Live Leaflet Map ---------------- */
+  /* ---------------- Live Leaflet Map (Fast Multi-CDN Auto-Failover) ---------------- */
+  function tileProviders() {
+    var hl = lang === 'en' ? 'en' : (lang === 'ar' ? 'ar' : 'fa');
+    if (theme === 'dark') {
+      return [
+        { url: 'https://mt{s}.google.com/vt/lyrs=y&hl=' + hl + '&x={x}&y={y}&z={z}', opt: { subdomains: '0123', maxZoom: 19, attribution: '© Google Hybrid' } },
+        { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=' + hl + '&x={x}&y={y}&z={z}', opt: { subdomains: '0123', maxZoom: 19, attribution: '© Google Maps' } },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opt: { maxZoom: 18, attribution: '© Esri' } },
+        { url: 'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', opt: { subdomains: 'abc', maxZoom: 18, attribution: '© OpenStreetMap DE' } }
+      ];
+    }
+    return [
+      { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=' + hl + '&x={x}&y={y}&z={z}', opt: { subdomains: '0123', maxZoom: 19, attribution: '© Google Maps' } },
+      { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opt: { maxZoom: 18, attribution: '© Esri' } },
+      { url: 'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', opt: { subdomains: 'abc', maxZoom: 18, attribution: '© OpenStreetMap DE' } },
+      { url: 'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png', opt: { maxZoom: 18, attribution: '© Wikimedia / OSM' } }
+    ];
+  }
+  function createResilientTileLayer(map) {
+    var list = tileProviders(), idx = 0, errCnt = 0, okSeen = false;
+    var tl = L.tileLayer(list[0].url, list[0].opt).addTo(map);
+    tl.on('tileload', function () { okSeen = true; errCnt = 0; });
+    tl.on('tileerror', function () {
+      errCnt++;
+      if ((errCnt >= 3 && !okSeen) || errCnt >= 8) {
+        if (idx + 1 < list.length) {
+          idx++; errCnt = 0; okSeen = false;
+          var nxt = list[idx];
+          if (nxt.opt && nxt.opt.subdomains) tl.options.subdomains = nxt.opt.subdomains;
+          tl.setUrl(nxt.url);
+        }
+      }
+    });
+    tl.refreshTheme = function () {
+      list = tileProviders(); idx = 0; errCnt = 0; okSeen = false;
+      if (list[0].opt && list[0].opt.subdomains) tl.options.subdomains = list[0].opt.subdomains;
+      tl.setUrl(list[0].url);
+    };
+    return tl;
+  }
   function initLiveMap() {
     if (liveMap || typeof L === 'undefined') return;
     liveMap = L.map('gpsMap', { scrollWheelZoom: false }).setView([27.8, 54.0], 6);
-    liveTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(liveMap);
+    liveTile = createResilientTileLayer(liveMap);
     updateLiveMarkers();
   }
   function popupHtml(b) {
@@ -435,92 +551,4 @@ unction stopLocalPolling() {
 
   /* ---------------- Fan Control & Curve SVG ---------------- */
   function fcurve() {
-    var b = curB(), S = b.fan, Tval = b.ti, p = [];
-    var fn = function (t) { return S.a ? (t <= 35 ? 40 : t >= 60 ? 100 : 40 + (t - 35) / 25 * 60) : S.p; };
-    var X = function (t) { return 8 + t / 70 * 264; }, Y = function (v) { return 78 - v / 100 * 68; };
-    for (var t = 0; t <= 70; t += 5) p.push(X(t).toFixed(1) + ' ' + Y(fn(t)).toFixed(1));
-    var d = 'M' + p.join(' L'), mx = X(Tval), my = Y(fn(Tval));
-    $('fcv').innerHTML =
-      '<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--aq)" stop-opacity=".35"/><stop offset="1" stop-color="var(--aq)" stop-opacity="0"/></linearGradient></defs>' +
-      '<g stroke="var(--st2)" stroke-dasharray="2 5"><path d="M8 10H272M8 44H272M8 78H272"/></g>' +
-      '<path d="' + d + ' L272 78 L8 78Z" fill="url(#fg)"/><path d="' + d + '" fill="none" stroke="var(--aq)" stroke-width="2.5" stroke-linecap="round"/>' +
-      '<path d="M' + mx + ' 10V78" stroke="var(--am)" stroke-dasharray="3 4"/><circle cx="' + mx + '" cy="' + my + '" r="5" fill="var(--am)" stroke="var(--bg)" stroke-width="2"/>';
-  }
-  function updateFanUI() {
-    var b = curB();
-    var S = (b && b.fan) ? b.fan : { m: 0, a: 1, p: 60, l: 2, on: 0 };
-    var lp = { 1: 35, 2: 65, 3: 100 }, ln = { 1: T('fanLow'), 2: T('fanMed'), 3: T('fanHigh') }, run = S.m === 1 && !!S.on;
-    $('fseg').dataset.p = S.m;
-    [].forEach.call($('fseg').querySelectorAll('button'), function (x) { x.classList.toggle('on', +x.dataset.m === S.m); });
-    [].forEach.call($('fm').querySelectorAll('[data-l]'), function (x) { x.classList.toggle('on', +x.dataset.l === S.l); });
-    $('fa').style.display = S.m ? 'none' : '';
-    $('fm').style.display = S.m ? '' : 'none';
-    $('fas').checked = !!S.a;
-    if (b) fcurve();
-    var r = $('frg'); r.value = S.p; r.disabled = !!S.a || role !== 'host' || !(b && b.sw && b.sw.sp); r.style.setProperty('--v', (S.a ? 0 : S.p) + '%');
-    $('fbig').textContent = run ? ln[S.l] : (S.m ? T('fanOff') : (S.a ? T('fanAuto') : F(S.p) + (lang === 'en' ? '%' : '٪')));
-    $('fst').textContent = run ? T('fanOnLbl', { pct: F(lp[S.l]) }) : (S.m ? T('fanOff') : T('fanTelemOnly'));
-    $('fpw').innerHTML = I('pw') + '<span>' + T(S.on ? 'fanBtnOff' : 'fanBtnOn') + '</span>';
-    $('fpw').classList.toggle('on', !!S.on);
-    var ro = $('rot'); ro.classList.toggle('run', run); ro.style.setProperty('--d', (run ? 2.4 - lp[S.l] * 0.02 : 6) + 's');
-  }
-
-  /* ---------------- 5-Item Buoy Controls & Batch Queue ---------------- */
-  var SW_KEYS = { sp: 'ctlPower', sr: 'ctlRs485', sd: 'ctlDisp', swf: 'ctlWifi', telem: 'ctlTelem' };
-  var PEND_IDS = { sp: 'pp', sr: 'pr', sd: 'pd', swf: 'pwf' };
-  var batchQ = [], bqOpen = true;
-
-  function renderBatchQ() {
-    var e = $('bq');
-    if (!batchQ.length) { e.classList.remove('s'); return; }
-    e.classList.add('s'); e.classList.toggle('mini', !bqOpen);
-    e.innerHTML =
-      '<div class="bqh"><b>' + (lang === 'en' ? 'Command Queue (' + F(batchQ.length) + ')' : lang === 'ar' ? 'قائمة الأوامر (' + F(batchQ.length) + ')' : 'صف فرمان‌های پیامکی (' + F(batchQ.length) + ')') + '</b><button type="button" class="bqc" id="bqx">' + I('chv') + '</button></div>' +
-      '<div class="bql">' + batchQ.map(function (q, i) {
-        return '<span class="bqp"><span>' + esc(q.label) + '</span><button type="button" data-rm="' + i + '">' + I('x', 13) + '</button></span>';
-      }).join('') + '</div>' +
-      '<div class="bqb"><button type="button" class="y" id="bqs">' + I('send', 15) + ' ' + T('sendBtn') + ' (' + F(batchQ.length) + ')</button><button type="button" id="bqn">' + T('cancelBtn') + '</button></div>';
-  }
-  function openConfirm(msg, buttons) {
-    $('mm').style.whiteSpace = 'pre-line';
-    $('mm').textContent = msg;
-    var act = $('mdActs'); act.innerHTML = '';
-    buttons.forEach(function (b) {
-      var btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'btn ' + (b.cls || ''); btn.textContent = b.label;
-      btn.onclick = function () { $('md').classList.remove('s'); if (b.fn) b.fn(); };
-      act.appendChild(btn);
-    });
-    $('md').classList.add('s'); tone(500, 0.14);
-  }
-  async function pollCommandUntilAck(cmdId, buoyId, onAck, revertFn) {
-    if (!cmdId || !S.sb) return 'timeout';
-    var t0 = Date.now(), maxWait = (S.isIOS && S.isIOS()) ? 900000 : 180000;
-    while (Date.now() - t0 < maxWait) {
-      await new Promise(function (r) { setTimeout(r, 1500); });
-      if (!currentUser || connMode !== 'online' || navigator.onLine === false) return 'offline';
-      try {
-        var r = await S.sb.from('commands').select('status, error').eq('id', cmdId).maybeSingle();
-        var d = r && r.data;
-        if (!d) continue;
-        if (d.status === 'acked') { onAck && onAck(); return 'acked'; }
-        if (d.status === 'rejected' || d.status === 'failed') { revertFn && revertFn(); return d.status; }
-        if (d.status === 'expired') { if (d.error !== 'superseded') revertFn && revertFn(); return d.error === 'superseded' ? 'superseded' : 'timeout'; }
-      } catch (e) {}
-    }
-    return 'timeout';
-  }
-
-  function recordOutboxItem(phone, seq, body, buoyId, status) {
-    if (S.addOutboxRecord) smsOutbox = S.addOutboxRecord({ phone: phone, seq: seq, body: body, buoyId: buoyId, status: status || 'wait' });
-    else {
-      smsOutbox.unshift({ phone: phone, seq: seq, ts: Date.now(), status: status || 'wait', buoyId: buoyId, body: body });
-    }
-    renderSmsLists();
-  }
-
-  async function runUnifiedCommand(b, kind, params, smsBody, applyFn, revertFn, label) {
-    if (!b || role !== 'host') { revertFn && revertFn(); return 'denied'; }
-    var onlineCapable = connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL);
-    if (onlineCapable && S.checkCloudReachable) {
-      onlineCap
+    var b = curB(), S = b.fan, Tval = b.ti,

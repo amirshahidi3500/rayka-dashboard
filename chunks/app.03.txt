@@ -1,4 +1,58 @@
-pendingReset.email, token: code, type: 'email' });
+e, referral_code: rc
+        }).select().single();
+        row = ur.data; dbErr = ur.error;
+        if (!dbErr || dbErr.code !== '23505') break;
+      }
+      if (dbErr || !row) { showAuthError(T('errNet')); return; }
+      if (row.host_code && row.referral_code !== row.host_code) {
+        var r2 = await S.sb.from('hosts').update({ referral_code: row.host_code }).eq('id', uid).select().single();
+        if (!r2.error && r2.data) row = r2.data;
+      }
+      currentUser = {
+        role: 'host', uid: uid, username: row.username, email: row.email,
+        mobile: row.mobile, referralCode: row.referral_code || row.host_code
+      };
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pendingSignup.password);
+      pendingSignup = null;
+      enterApp();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.sendResetCode = async function (isResend) {
+    hideAuthError();
+    var em = (isResend && pendingReset) ? pendingReset.email : (($('forgotEmail') && $('forgotEmail').value) || '').trim().toLowerCase();
+    if (!em) { showAuthError(T('errFillAllFields')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
+    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
+    var btn = $('btnSendResetCode'); if (btn) btn.disabled = true;
+    try {
+      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
+      if (r.error) {
+        var m = String(r.error.message || '').toLowerCase();
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
+        return;
+      }
+      pendingReset = { email: em };
+      $('forgotStep1').style.display = 'none';
+      $('forgotStep2').style.display = 'flex';
+      toastKey('codeResent', 'info');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.confirmReset = async function () {
+    hideAuthError();
+    var code = S.normDigits(($('resetCode') && $('resetCode').value) || '').trim().replace(/\s+/g, '');
+    var pw = (($('resetPass') && $('resetPass').value) || '').trim();
+    if (!pendingReset || !code) { showAuthError(T('errWrongCode')); return; }
+    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
+    var btn = $('btnConfirmReset'); if (btn) btn.disabled = true;
+    try {
+      var v = await S.sb.auth.verifyOtp({ email: pendingReset.email, token: code, type: 'email' });
       if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
       var u = await S.sb.auth.updateUser({ password: pw });
       var samePw = u.error && (u.error.code === 'same_password' || /different from the old/i.test(u.error.message || ''));
@@ -276,7 +330,7 @@ pendingReset.email, token: code, type: 'email' });
       b.pairStatus = 'has_data';
       if (role === 'host') saveBuoyMeta(b);
     }
-    if (S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
+    if (!opts.skipIdb && S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
     if (isNewPacket && t.battery_voltage !== null && t.battery_voltage !== undefined) {
       maybeWarnLowBat(b, t.battery_voltage, tsMs, !opts.silent);
     }
@@ -367,6 +421,7 @@ pendingReset.email, token: code, type: 'email' });
       }
       persistBuoySnapshot();
       applyBuoy(activeBuoyId);
+      if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
       renderFleet();
       startPairPoll();
     } catch (e) {}
@@ -378,13 +433,16 @@ pendingReset.email, token: code, type: 'email' });
       var ids = buoys.map(function (b) { return b.id; });
       var res = await S.sb.from('telemetry').select('*').in('buoy_id', ids)
         .order('device_ts', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false }).limit(200);
+        .order('created_at', { ascending: false }).limit(500);
       if (res.error || !Array.isArray(res.data)) return;
+      if (S.cacheTelemetryBatchLocally && res.data.length) {
+        S.cacheTelemetryBatchLocally(res.data, true);
+      }
       var seen = {};
       res.data.forEach(function (r) {
         if (seen[r.buoy_id]) return;
         seen[r.buoy_id] = true;
-        applyTelemetryRecord(r, { alreadyOnServer: true, silent: true });
+        applyTelemetryRecord(r, { alreadyOnServer: true, silent: true, skipIdb: true });
       });
     } catch (e) {}
   }
@@ -498,6 +556,11 @@ pendingReset.email, token: code, type: 'email' });
     lastClkSec = -1; tickClk(true);
     try { localStorage.removeItem('sx_off_logged_out'); } catch (e) {}
 
+    if (window.SayraImuHorizon) {
+      window.SayraImuHorizon.setActive(curSection === 'recent-data');
+      window.SayraImuHorizon.redrawNow();
+    }
+
     if (S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
       if (isHost) {
         loadRelayKey();
@@ -524,71 +587,10 @@ pendingReset.email, token: code, type: 'email' });
     clearInterval(alertPollTimer); alertPollTimer = null;
     clearInterval(pairPollTimer); pairPollTimer = null;
     clearInterval(gsTimer); gsTimer = null;
+    if (window.SayraImuHorizon) {
+      window.SayraImuHorizon.stopImuPoll();
+      window.SayraImuHorizon.setActive(false);
+    }
     if (S.unsubscribeRealtime) S.unsubscribeRealtime();
     stopSirenLoop();
-    try { if (S.removeThisDevicePush) await Promise.race([S.removeThisDevicePush(), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
-    if (guestSessionId && S.sb) {
-      var sid = guestSessionId; guestSessionId = null; clearInterval(guestPingTimer);
-      try { await Promise.race([S.sb.rpc('guest_session_end', { p_id: sid }), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
-    }
-    if (S.sb) try { await S.sb.auth.signOut(); } catch (e) {}
-    try { localStorage.setItem('sx_off_logged_out', '1'); } catch (e) {}
-    currentUser = null;
-    $('appShell').style.display = 'none';
-    $('authScreen').classList.remove('hidden');
-    if (window.renderSavedLogins) window.renderSavedLogins();
-    syncSmsFab();
-  };
-  window.demoLogout = window.appLogout;
-
-  function lockAllSensitive(exceptSec) {
-    if (exceptSec !== 'buoy-settings' && exceptSec !== 'buoy') {
-      bsUnlocked = false;
-      if ($('bsProtected')) $('bsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'guests') {
-      guestsUnlocked = false;
-      if ($('guestsProtected')) $('guestsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'relay-settings' && exceptSec !== 'smsSecrets') {
-      smsSecretsUnlocked = false;
-      if ($('smsSecretsProtected')) $('smsSecretsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'smsHistory') {
-      smsHistoryUnlocked = false;
-      if ($('smsHistoryProtected')) $('smsHistoryProtected').classList.remove('open');
-    }
-  }
-
-  /* ---------------- Navigation & Drawer + Auto Re-Lock ---------------- */
-  window.dr = function (open) { $('dr').classList.toggle('s', open); $('sc').classList.toggle('s', open); tone(open ? 580 : 420, 0.12); };
-
-  window.showSection = function (sec) {
-    if (role !== 'host' && sec !== 'recent-data' && sec !== 'buoy-detail') sec = 'recent-data';
-    /* Immediate PIN/Password re-lock whenever user leaves ANY section and enters/returns */
-    if (curSection !== sec) lockAllSensitive(null);
-    curSection = sec;
-    var mapSec = {
-      'recent-data': 'sec-recent-data', 'fleet': 'sec-fleet', 'buoy-detail': 'sec-buoy-detail',
-      'settings': 'sec-settings', 'buoy-settings': 'sec-buoy-settings', 'anchor-setup': 'sec-anchor',
-      'relay-settings': 'sec-relay-settings', 'support': 'sec-support'
-    };
-    Object.keys(mapSec).forEach(function (k) {
-      var el = $(mapSec[k]); if (el) el.classList.toggle('on', k === sec);
-    });
-    [].forEach.call(document.querySelectorAll('.nl[data-sec]'), function (btn) {
-      btn.classList.toggle('on', btn.dataset.sec === sec || (sec === 'anchor-setup' && btn.dataset.sec === 'buoy-settings'));
-    });
-    dr(false);
-    if (sec === 'recent-data' && liveMap) setTimeout(function () { liveMap.invalidateSize(); focusLiveBuoy(curB()); }, 160);
-    if (sec === 'buoy-detail') renderDetailPage();
-    if (sec === 'buoy-settings') loadBuoySettingsForm();
-    if (sec === 'settings') updWifiSms();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  function stopOnlinePipeline() {
-    clearInterval(onlinePollTimer); onlinePollTimer = null;
-    if (S.unsubscribeRealtime) S.unsubscribeRealtime();
-  }
-  f
+    try { if (S.removeThisDevicePush) await Promise.race([S.remo

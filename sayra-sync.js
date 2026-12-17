@@ -262,6 +262,20 @@
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
+  function bytesToB64u(u8) {
+    return bytesToB64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function uint8ToArrBuf(u8) { return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength); }
+  function randBytes(n) {
+    var a = new Uint8Array(n || 32);
+    try { window.crypto.getRandomValues(a); } catch (e) {}
+    return a;
+  }
+  function sha256Utf8Bytes(str) {
+    var hex = sha256Hex(str), out = new Uint8Array(hex.length / 2);
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
   function getOrCreateVaultAesKey() {
     if (!window.crypto || !window.crypto.subtle) return Promise.resolve(null);
     return openTelemetryDB().then(function (db) {
@@ -309,6 +323,7 @@
       referralCode: m.referralCode || existing.referralCode || '',
       salt: m.salt || existing.salt || '',
       hash: m.hash || existing.hash || '',
+      webauthnId: m.webauthnId || existing.webauthnId || '',
       iv: existing.iv || '',
       ct: existing.ct || '',
       savedAt: Date.now()
@@ -339,16 +354,115 @@
       return { email: x.email, username: x.username || '', hasPwd: !!(x.iv && x.ct), savedAt: x.savedAt || 0 };
     });
   }
-  function unlockSavedHostPassword(email) {
+  /* ---------------- Device Screen-Lock Verification (FaceID / TouchID / Android Keyguard / Biometrics) ---------------- */
+  var androidBioWait = {};
+  var androidBioSeq = 0;
+  window.__raykaBioResult = function (reqId, ok, err) {
+    var w = androidBioWait[reqId];
+    if (!w) return;
+    delete androidBioWait[reqId];
+    clearTimeout(w.t);
+    w.res({ ok: !!ok, reason: err || (ok ? 'ok' : 'cancelled') });
+  };
+  function authenticateAndroidDeviceLock(title, subtitle) {
+    var N = window.RaykaNative;
+    if (!N || typeof N.authenticateDevice !== 'function') return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var id = 'b' + (++androidBioSeq);
+      androidBioWait[id] = {
+        res: resolve,
+        t: setTimeout(function () { delete androidBioWait[id]; resolve({ ok: false, reason: 'timeout' }); }, 65000)
+      };
+      try {
+        N.authenticateDevice(id, String(title || 'SAYRA'), String(subtitle || ''));
+      } catch (e) {
+        delete androidBioWait[id];
+        clearTimeout(androidBioWait[id] && androidBioWait[id].t);
+        resolve({ ok: false, reason: 'bridge_error' });
+      }
+    });
+  }
+
+  function updateVaultWebauthnId(em, credId) {
+    var list = readVaultList();
+    var idx = list.findIndex(function (x) { return x && x.email === em; });
+    if (idx < 0) return;
+    list[idx] = Object.assign({}, list[idx], { webauthnId: credId || '' });
+    writeVaultList(list);
+  }
+
+  function verifyDeviceLockForHost(email, item, labels) {
+    labels = labels || {};
+    if (window.RaykaNative && typeof window.RaykaNative.authenticateDevice === 'function') {
+      return authenticateAndroidDeviceLock(labels.title || 'تأیید قفل گوشی · سایرا', labels.subtitle || email);
+    }
+    if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials || typeof navigator.credentials.get !== 'function') {
+      return Promise.resolve({ ok: false, reason: 'unsupported' });
+    }
+    var rpId = location.hostname;
+    if (!rpId) return Promise.resolve({ ok: false, reason: 'unsupported' });
+
+    var tryEnroll = function () {
+      return window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (avail) {
+        if (!avail || typeof navigator.credentials.create !== 'function') {
+          return { ok: false, reason: 'unsupported' };
+        }
+        return navigator.credentials.create({
+          publicKey: {
+            challenge: randBytes(32),
+            rp: { name: 'SAYRA Marine Buoy Control', id: rpId },
+            user: { id: sha256Utf8Bytes(email), name: email, displayName: (item && item.username) || email },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+            timeout: 60000
+          }
+        }).then(function (cred) {
+          if (!cred || !cred.rawId) return { ok: false, reason: 'cancelled' };
+          updateVaultWebauthnId(email, bytesToB64u(new Uint8Array(cred.rawId)));
+          return { ok: true, method: 'webauthn_enrolled' };
+        }).catch(function (err) {
+          var nm = String(err && err.name || '');
+          return { ok: false, reason: (nm === 'NotAllowedError' || nm === 'AbortError') ? 'cancelled' : 'unsupported' };
+        });
+      }).catch(function () { return { ok: false, reason: 'unsupported' }; });
+    };
+
+    if (item && item.webauthnId) {
+      return navigator.credentials.get({
+        publicKey: {
+          challenge: randBytes(32),
+          rpId: rpId,
+          allowCredentials: [{ id: b64ToBytes(item.webauthnId.replace(/-/g, '+').replace(/_/g, '/')), type: 'public-key', transports: ['internal'] }],
+          userVerification: 'required',
+          timeout: 60000
+        }
+      }).then(function (assertion) {
+        return assertion ? { ok: true, method: 'webauthn_get' } : { ok: false, reason: 'cancelled' };
+      }).catch(function (err) {
+        var nm = String(err && err.name || '');
+        if (nm === 'InvalidStateError' || nm === 'NotFoundError') {
+          updateVaultWebauthnId(email, '');
+          return tryEnroll();
+        }
+        return { ok: false, reason: (nm === 'NotAllowedError' || nm === 'AbortError') ? 'cancelled' : 'error' };
+      });
+    }
+    return tryEnroll();
+  }
+
+  function unlockSavedHostPassword(email, labels) {
     var em = String(email || '').trim().toLowerCase();
     var item = readVaultList().find(function (x) { return x && x.email === em; });
-    if (!item || !item.iv || !item.ct) return Promise.resolve({ ok: false, email: em });
-    return getOrCreateVaultAesKey().then(function (aesKey) {
-      if (!aesKey) return { ok: false, email: em };
-      return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(item.iv) }, aesKey, b64ToBytes(item.ct)).then(function (buf) {
-        return { ok: true, email: em, password: new TextDecoder().decode(buf), username: item.username || '' };
+    if (!item || !item.iv || !item.ct) return Promise.resolve({ ok: false, email: em, reason: 'not_found' });
+    return verifyDeviceLockForHost(em, item, labels).then(function (v) {
+      if (!v || !v.ok) return { ok: false, email: em, reason: (v && v.reason) || 'locked' };
+      return getOrCreateVaultAesKey().then(function (aesKey) {
+        if (!aesKey) return { ok: false, email: em, reason: 'no_key' };
+        return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(item.iv) }, aesKey, b64ToBytes(item.ct)).then(function (buf) {
+          return { ok: true, email: em, password: new TextDecoder().decode(buf), username: item.username || '' };
+        });
       });
-    }).catch(function () { return { ok: false, email: em }; });
+    }).catch(function () { return { ok: false, email: em, reason: 'error' }; });
   }
   function removeSavedHostAccount(email) {
     var em = String(email || '').trim().toLowerCase();
@@ -485,41 +599,109 @@
     });
   }
 
-  function cacheTelemetryLocally(record, synced) {
-    return openTelemetryDB().then(function (db) {
-      return new Promise(function (resolve, reject) {
-        var tx = db.transaction(IDB_STORE, 'readwrite');
-        var st = tx.objectStore(IDB_STORE);
-        var idx = st.index('by_buoy');
-        var req = idx.getAll(record.buoy_id);
-        req.onsuccess = function () {
-          var existing = (req.result || []).find(function (r) { return r.device_ts === record.device_ts; });
-          if (existing) {
-            if (synced && !existing.synced) { existing.synced = true; st.put(existing); }
-          } else {
-            st.add(Object.assign({}, record, { synced: !!synced, cached_at: new Date().toISOString() }));
-          }
-        };
-        tx.oncomplete = function () { resolve(); };
-        tx.onerror = function () { reject(tx.error); };
+  function encryptRecordPayload(aesKey, obj) {
+    if (!aesKey || !window.crypto || !window.crypto.subtle) return Promise.resolve(null);
+    var iv = randBytes(12);
+    var pt = new TextEncoder().encode(JSON.stringify(obj));
+    return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aesKey, pt).then(function (buf) {
+      return { iv: bytesToB64(iv), ct: bytesToB64(new Uint8Array(buf)) };
+    }).catch(function () { return null; });
+  }
+
+  function decryptRecordRow(aesKey, row) {
+    if (!row) return Promise.resolve(null);
+    if (!row.enc || !row.iv || !row.ct) return Promise.resolve(row);
+    if (!aesKey || !window.crypto || !window.crypto.subtle) return Promise.resolve(null);
+    return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(row.iv) }, aesKey, b64ToBytes(row.ct)).then(function (buf) {
+      var parsed = JSON.parse(new TextDecoder().decode(buf));
+      return Object.assign({}, parsed, { local_id: row.local_id, synced: !!row.synced, cached_at: row.cached_at });
+    }).catch(function () { return null; });
+  }
+
+  function buildIdbEntry(record, synced, encBox) {
+    var ts = record.device_ts || record.created_at || new Date().toISOString();
+    if (encBox && encBox.iv && encBox.ct) {
+      return {
+        buoy_id: record.buoy_id,
+        device_ts: ts,
+        synced: !!synced,
+        cached_at: new Date().toISOString(),
+        enc: 1,
+        iv: encBox.iv,
+        ct: encBox.ct
+      };
+    }
+    return Object.assign({}, record, { device_ts: ts, synced: !!synced, cached_at: new Date().toISOString() });
+  }
+
+  function cacheTelemetryBatchLocally(records, synced) {
+    var list = (Array.isArray(records) ? records : []).filter(function (r) { return r && r.buoy_id; });
+    if (!list.length) return Promise.resolve();
+    return getOrCreateVaultAesKey().then(function (aesKey) {
+      return Promise.all(list.map(function (r) {
+        return encryptRecordPayload(aesKey, r).then(function (encBox) {
+          return { raw: r, entry: buildIdbEntry(r, synced, encBox) };
+        });
+      }));
+    }).then(function (prepared) {
+      return openTelemetryDB().then(function (db) {
+        var byBuoy = {};
+        prepared.forEach(function (it) {
+          var bid = it.raw.buoy_id;
+          if (!byBuoy[bid]) byBuoy[bid] = [];
+          byBuoy[bid].push(it);
+        });
+        return new Promise(function (resolve, reject) {
+          var tx = db.transaction(IDB_STORE, 'readwrite');
+          var st = tx.objectStore(IDB_STORE);
+          var idx = st.index('by_buoy');
+          Object.keys(byBuoy).forEach(function (bid) {
+            var req = idx.getAll(bid);
+            req.onsuccess = function () {
+              var existingRows = req.result || [];
+              var mapTs = {};
+              existingRows.forEach(function (ex) { mapTs[String(ex.device_ts || '')] = ex; });
+              byBuoy[bid].forEach(function (it) {
+                var ts = String(it.entry.device_ts || '');
+                var ex = mapTs[ts];
+                if (ex) {
+                  if (synced && !ex.synced) { ex.synced = true; st.put(ex); }
+                } else {
+                  mapTs[ts] = it.entry;
+                  st.add(it.entry);
+                }
+              });
+            };
+          });
+          tx.oncomplete = function () { resolve(); };
+          tx.onerror = function () { reject(tx.error); };
+        });
       });
-    });
+    }).catch(function () {});
+  }
+
+  function cacheTelemetryLocally(record, synced) {
+    if (!record || !record.buoy_id) return Promise.resolve();
+    return cacheTelemetryBatchLocally([record], synced);
   }
 
   function getBuoyHistoryFromCache(buoyId, fromIso, toIso) {
-    return openTelemetryDB().then(function (db) {
+    return Promise.all([openTelemetryDB(), getOrCreateVaultAesKey()]).then(function (res) {
+      var db = res[0], aesKey = res[1];
       return new Promise(function (resolve, reject) {
         var req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).index('by_buoy').getAll(buoyId);
         req.onsuccess = function () {
-          var rows = req.result || [];
-          rows = rows.filter(function (r) {
+          var filtered = (req.result || []).filter(function (r) {
             var ts = r.device_ts || r.cached_at;
             if (fromIso && ts < fromIso) return false;
             if (toIso && ts > toIso) return false;
             return true;
           });
-          rows.sort(function (a, b) { return String(a.device_ts || a.cached_at).localeCompare(String(b.device_ts || b.cached_at)); });
-          resolve(rows);
+          Promise.all(filtered.map(function (r) { return decryptRecordRow(aesKey, r); })).then(function (dec) {
+            var rows = dec.filter(Boolean);
+            rows.sort(function (a, b) { return String(a.device_ts || a.cached_at).localeCompare(String(b.device_ts || b.cached_at)); });
+            resolve(rows);
+          });
         };
         req.onerror = function () { reject(req.error); };
       });
@@ -527,10 +709,16 @@
   }
 
   function getUnsyncedTelemetry() {
-    return openTelemetryDB().then(function (db) {
+    return Promise.all([openTelemetryDB(), getOrCreateVaultAesKey()]).then(function (res) {
+      var db = res[0], aesKey = res[1];
       return new Promise(function (resolve, reject) {
         var req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).getAll();
-        req.onsuccess = function () { resolve((req.result || []).filter(function (r) { return !r.synced; })); };
+        req.onsuccess = function () {
+          var raw = (req.result || []).filter(function (r) { return !r.synced; });
+          Promise.all(raw.map(function (r) { return decryptRecordRow(aesKey, r); })).then(function (dec) {
+            resolve(dec.filter(Boolean));
+          });
+        };
         req.onerror = function () { reject(req.error); };
       });
     }).catch(function () { return []; });
@@ -1338,6 +1526,7 @@
     hydrateOfflineCachesFromIdb: hydrateOfflineCachesFromIdb,
     checkCloudReachable: checkCloudReachable,
     cacheTelemetryLocally: cacheTelemetryLocally,
+    cacheTelemetryBatchLocally: cacheTelemetryBatchLocally,
     getBuoyHistoryFromCache: getBuoyHistoryFromCache,
     getUnsyncedTelemetry: getUnsyncedTelemetry,
     markTelemetrySynced: markTelemetrySynced,

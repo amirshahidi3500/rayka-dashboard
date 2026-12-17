@@ -1,4 +1,21 @@
- + '>' + (P[k] || P.info) + '</svg>';
+10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+    chk: '<path d="M20 6L9 17l-5-5"/>',
+    send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    phone: '<path d="M22 16.9v3a2 2 0 01-2.2 2A19.8 19.8 0 013.1 4.2 2 2 0 015 2h3a2 2 0 012 1.7c.1 1 .4 2 .7 2.8a2 2 0 01-.5 2.1L9 9.9a16 16 0 006 6l1.3-1.2a2 2 0 012.1-.5c.9.3 1.9.6 2.9.7a2 2 0 011.7 2z"/>',
+    pin: '<path d="M12 21s-6-5.7-6-11a6 6 0 1112 0c0 5.3-6 11-6 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    github: '<path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/>',
+    tw: '<path d="M12 12v9M8 21h8M12 12a2 2 0 100-4 2 2 0 000 4zM7 7a7 7 0 0110 0M4.5 4.5a10.5 10.5 0 0115 0"/>',
+    cloud: '<path d="M18 10h-1.3A8 8 0 109 20h9a5 5 0 000-10z"/>',
+    plane: '<path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+    ban: '<circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/>',
+    sim: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 2v4M15 2v4M9 12h6v6H9z"/>',
+    linkOff: '<path d="M9 17H7A5 5 0 017 7h2m6 0h2a5 5 0 014.3 7.5M8 12h4M2 2l20 20"/>'
+  };
+  var I = function (k, sz) {
+    return '<svg class="ic" viewBox="0 0 24 24"' + (sz ? ' style="width:' + sz + 'px;height:' + sz + 'px"' : '') + '>' + (P[k] || P.info) + '</svg>';
   };
 
   /* ---------------- Live Fleet Model & Persistence ---------------- */
@@ -200,6 +217,9 @@
   }
   window.setTheme = function (t) {
     theme = t; syncThemeUI(); tone(t === 'dark' ? 440 : 840, 0.16);
+    if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
+    if (liveTile && liveTile.refreshTheme) liveTile.refreshTheme();
+    if (detTileLayer && detTileLayer.refreshTheme) detTileLayer.refreshTheme();
     if (curSection === 'buoy-detail') { seriesCache.key = ''; renderDetailAll(); }
   };
   window.toggleSound = function () { sound = !sound; if ($('swSound')) $('swSound').classList.toggle('on', sound); syncThemeUI(); tone(700, 0.14); };
@@ -236,6 +256,7 @@
       $('userRoleBadge').textContent = T(role === 'host' ? 'roleHostLabel' : 'roleGuestLabel');
       setConnMode(connMode);
       applyBuoy(activeBuoyId);
+      if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
       renderFleet();
       renderSupport();
       renderGuestTable();
@@ -343,14 +364,23 @@
     hideAuthError();
     if ($('hostEmail')) $('hostEmail').value = email;
     if (!S.unlockSavedHostPassword) return;
-    var r = await S.unlockSavedHostPassword(email);
+    var btn = $('btnHostLoginSubmit');
+    if (btn) btn.disabled = true;
+    var r;
+    try {
+      r = await S.unlockSavedHostPassword(email, { title: T('devLockAuthNeed'), subtitle: email });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
     if (r && r.ok && r.password) {
       if ($('hostPass')) $('hostPass').value = r.password;
-      toast(lang === 'en' ? 'Saved credentials loaded — tap Sign In' : 'اطلاعات ذخیره شده وارد شد — روی ورود بزنید', 'info');
-      if ($('btnHostLoginSubmit')) $('btnHostLoginSubmit').focus();
-    } else if ($('hostPass')) {
-      $('hostPass').focus();
+      window.hostLoginSubmit();
+      return;
     }
+    if (r && r.reason === 'no_lock') showAuthError(T('devLockNoPin'));
+    else if (r && r.reason === 'unsupported') toast(T('devLockUnsup'), 'info');
+    else if (r && r.reason === 'cancelled') showAuthError(T('devLockCancelled'));
+    if ($('hostPass')) $('hostPass').focus();
   };
   window.removeSavedHost = function (email) {
     if (S.removeSavedHostAccount) S.removeSavedHostAccount(email);
@@ -438,7 +468,8 @@
       var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true } });
       if (r.error) {
         var m = String(r.error.message || '').toLowerCase();
-        showAuthError((r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
         return;
       }
       $('signupStep1').style.display = 'none';
@@ -474,58 +505,4 @@
         var rc = ''; for (var k = 0; k < 6; k++) rc += chars[Math.floor(Math.random() * chars.length)];
         var ur = await S.sb.from('hosts').upsert({
           id: uid, username: pendingSignup.username, email: pendingSignup.email,
-          mobile: pendingSignup.mobile, referral_code: rc
-        }).select().single();
-        row = ur.data; dbErr = ur.error;
-        if (!dbErr || dbErr.code !== '23505') break;
-      }
-      if (dbErr || !row) { showAuthError(T('errNet')); return; }
-      if (row.host_code && row.referral_code !== row.host_code) {
-        var r2 = await S.sb.from('hosts').update({ referral_code: row.host_code }).eq('id', uid).select().single();
-        if (!r2.error && r2.data) row = r2.data;
-      }
-      currentUser = {
-        role: 'host', uid: uid, username: row.username, email: row.email,
-        mobile: row.mobile, referralCode: row.referral_code || row.host_code
-      };
-      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pendingSignup.password);
-      pendingSignup = null;
-      enterApp();
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.sendResetCode = async function (isResend) {
-    hideAuthError();
-    var em = (isResend && pendingReset) ? pendingReset.email : (($('forgotEmail') && $('forgotEmail').value) || '').trim().toLowerCase();
-    if (!em) { showAuthError(T('errFillAllFields')); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
-    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
-    var btn = $('btnSendResetCode'); if (btn) btn.disabled = true;
-    try {
-      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
-      if (r.error) {
-        var m = String(r.error.message || '').toLowerCase();
-        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
-        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
-        return;
-      }
-      pendingReset = { email: em };
-      $('forgotStep1').style.display = 'none';
-      $('forgotStep2').style.display = 'flex';
-      toastKey('codeResent', 'info');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.confirmReset = async function () {
-    hideAuthError();
-    var code = S.normDigits(($('resetCode') && $('resetCode').value) || '').trim().replace(/\s+/g, '');
-    var pw = (($('resetPass') && $('resetPass').value) || '').trim();
-    if (!pendingReset || !code) { showAuthError(T('errWrongCode')); return; }
-    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
-    var btn = $('btnConfirmReset'); if (btn) btn.disabled = true;
-    try {
-      var v = await S.sb.auth.verifyOtp({ email: 
+          mobile: pendingSignup.mobil

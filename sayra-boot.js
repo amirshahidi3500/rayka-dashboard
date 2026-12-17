@@ -3,9 +3,10 @@
   'use strict';
 
   var MANIFEST = {
-    v: '5.2.a11b80f0',
+    v: '5.2.b91a45fc',
     libs: 21,
-    app: 11,
+    app: 12,
+    imu: 2,
     map: 17,
     jsqr: 10,
     xlsx: 30,
@@ -137,15 +138,17 @@
 
     var pLibs = fetchChunksText('libs', 4);
     var pQr   = fetchTextWithRetry('skin/qr.js?v=' + MANIFEST.v, 3, 4500);
+    var pImu  = fetchChunksText('imu', 2);
     var pSync = fetchTextWithRetry('sayra-sync.js?v=' + MANIFEST.v, 3, 4500);
     var pApp  = fetchChunksText('app', 4);
 
-    readyPromises.boot = Promise.all([pLibs, pQr, pSync, pApp]).then(function (parts) {
+    readyPromises.boot = Promise.all([pLibs, pQr, pImu, pSync, pApp]).then(function (parts) {
       clearTimeout(showTimer);
       execScript(parts[0], 'libs.bundle.js');
       execScript(parts[1], 'skin/qr.js');
-      execScript(parts[2], 'sayra-sync.js');
-      execScript(parts[3], 'sayra-app.js');
+      execScript(parts[2], 'skin/imu-horizon.js');
+      execScript(parts[3], 'sayra-sync.js');
+      execScript(parts[4], 'sayra-app.js');
       root.__sayraReady = true;
       setBootStatus('', false);
       setTimeout(function () {

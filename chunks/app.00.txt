@@ -13,7 +13,7 @@
   var sysTabIdx = 0, smsTabIdx = 0, calOpen = false, calPick = 'start', calOffset = 0;
   var calFrom = new Date(Date.now() - 2 * 864e5), calTo = new Date();
   var detailMode = 'live', detailOpen = new Set(), detailCharts = {}, detailSelIdx = null, detailRowsCache = [];
-  var liveMap = null, liveTile = null, liveMarkers = {}, detMap = null, detLayers = [];
+  var liveMap = null, liveTile = null, liveMarkers = {}, detMap = null, detTileLayer = null, detLayers = [];
   var au = null, sir = null, oct = null, oceanWantOn = true;
   var qrStream = null, qrRaf = 0, qrBusy = false;
   var seriesCache = { key: '', rows: [] };
@@ -156,8 +156,15 @@
       errWeakPassword: 'رمز عبور باید حداقل ۶ کاراکتر باشد.',
       errBadCreds: 'ایمیل یا رمز عبور اشتباه است.',
       rememberHostLbl: 'ذخیره اطلاعات ورود و پیشنهاد در ورودهای بعدی',
-      savedAccountsTitle: 'حساب‌های ذخیره‌شده (برای انتخاب بزنید یا دستی وارد کنید)',
+      savedAccountsTitle: 'حساب‌های ذخیره‌شده (تأیید با قفل گوشی / اثر انگشت)',
       savedGuestTitle: 'ورود سریع مهمان قبلی (یا دستی تغییر دهید)',
+      devLockAuthNeed: 'تأیید قفل گوشی / اثر انگشت · سایرا',
+      devLockCancelled: 'تأیید قفل گوشی لغو شد؛ رمز عبور را دستی وارد کنید.',
+      devLockUnsup: 'قفل گوشی در این آدرس/مرورگر در دسترس نیست؛ رمز را دستی یا با گوگل وارد کنید.',
+      devLockNoPin: 'روی این گوشی پین/الگو/اثر انگشت تنظیم نشده است؛ رمز را دستی بزنید.',
+      bsCapFirstNote: 'برای اولین بار ظرفیت واقعی باتری این بویه (مثلاً 10000 mAh) را وارد و ذخیره کنید؛ محاسبات توان بر همین مبنا انجام می‌شود.',
+      pwGoBuoySetNote: 'ظرفیت باتری این بویه هنوز در «تنظیمات بویه» ثبت نشده است؛ برای محاسبه دقیق توان، ابتدا ظرفیت (mAh) را در تنظیمات بویه وارد کنید.',
+      pwGoBuoySetBtn: 'ثبت ظرفیت باتری در تنظیمات بویه',
       errHostNotFound: 'میزبان با این شماره موبایل و کد معرف یافت نشد.',
       errRateLimit: 'لطفاً کمی صبر کنید و دوباره کد را درخواست کنید.',
       errWrongCode: 'کد تأیید نامعتبر یا منقضی است.',
@@ -268,9 +275,4 @@
       pwCapacity: 'Battery Capacity (mAh)', editBtn: 'Edit', bsCapNote: 'Editable only from here.',
       msTitle: 'Mission', msToggle: 'Enable Mission', msStart: 'Start Date & Time', msEnd: 'End Date & Time',
       intTitle: 'Periodic Shore SMS Interval', intH: 'Hours', intM: 'Minutes', intS: 'Seconds',
-      phonesTitle: 'SMS Report Recipient Numbers', phonesNote: 'Buoy sends SMS to all listed numbers; starred number is the Primary Relay.', addPhoneBtn: '+ Add Number',
-      lockTitle: 'Security PIN Protected', lockSub: 'Security PIN is required every time you enter this page.',
-      backBtn: 'Back', ancSoonNote: 'This module will be completed in the next release.',
-      smsHeading: 'iPhone SMS & Shortcut (PWA)', smsTab0: 'Shortcut & SMS Link', smsTab1: 'SMS History',
-      smsScTitle: 'Auto Install iPhone Shortcut', smsScDesc: 'A single iOS Shortcut routes telemetry SMS for 1 to 100+ buoys directly into the dashboard (online or offline).',
-      smsScInstallBtn: '1) Install SAYRA-SMS in iPhone Shortcuts', smsWizBtn: 'Open Full-Screen Video Guide', smsOpenA
+      phonesTitle: 'SMS Report Recipient Numbers', phonesNote: 'Buoy
