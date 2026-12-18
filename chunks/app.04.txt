@@ -1,5 +1,4 @@
-ctiveBuoyId);
-      if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
+aImuHorizon.redrawNow();
       renderFleet();
       startPairPoll();
     } catch (e) {}
@@ -579,4 +578,5 @@ ctiveBuoyId);
     $('gav').style.strokeDashoffset = (188.5 * (1 - gPc)).toFixed(1);
     $('valRssiArc').textContent = hasRssi ? (b.rssi + ' dBm') : '—';
     $('rssi').textContent = hasRssi ? (b.rssi + ' dBm') : '—';
-    $('gsmInlineInd').closest('.c').style.setProperty('--c', b.gsm ? 'var(--gr
+    $('gsmInlineInd').closest('.c').style.setProperty('--c', b.gsm ? 'var(--gr)' : 'var(--am)');
+    [].forEach.call($('gsmInlineInd').qu

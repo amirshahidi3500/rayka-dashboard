@@ -1,5 +1,4 @@
-)' : 'var(--am)');
-    [].forEach.call($('gsmInlineInd').querySelectorAll('i'), function (el, idx) { el.classList.toggle('on', idx < bars); });
+erySelectorAll('i'), function (el, idx) { el.classList.toggle('on', idx < bars); });
 
     // GPS
     $('gpsInlineInd').closest('.c').style.setProperty('--c', b.gps ? 'var(--gr)' : 'var(--am)');
@@ -461,4 +460,5 @@
     }
 
     if (connMode === 'esp' && S.sendNearEspCommand) {
-      var er = await S.sendNearEspCommand(getEspBaseUrl(), { buoy_id: b.id, kind: kind, params: params
+      var er = await S.sendNearEspCommand(getEspBaseUrl(), { buoy_id: b.id, kind: kind, params: params, sms: smsBody });
+      if (er && er.ok) { applyFn && appl

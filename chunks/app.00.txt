@@ -215,7 +215,7 @@
       espCertSteps: '۱) پس از زدن دکمه و تأیید Allow، به Settings → General → VPN & Device Management بروید و پروفایل «SAYRA Buoy CA» را Install کنید. ۲) سپس در Settings → General → About → Certificate Trust Settings تیک اعتماد «SAYRA Buoy CA» را روشن کنید.'
     },
     en: {
-      pageTitle: 'SAYRA System | New UI Preview (iPhone PWA & Desktop)',
+      pageTitle: 'SAYRA System | iPhone PWA',
       appTitle: 'SAYRA System',
       authSubtitle: 'Choose your role to sign in',
       langShort: 'Lang',
@@ -284,4 +284,5 @@
       permBgLbl: 'Background Run / Battery Exemption',
       permGpsLbl: 'GPS Location (Road Routing)',
       permCamLbl: 'Camera (Guest QR Scanner)',
-      permSmsLbl: 'SMS Access (Buoy Telemetry & 
+      permSmsLbl: 'SMS Access (Buoy Telemetry & Commands)',
+      permOk: '

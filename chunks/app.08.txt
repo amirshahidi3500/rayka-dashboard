@@ -1,4 +1,4 @@
-yKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;
+
         toastKey('saved');
       }}
     ]);
@@ -442,4 +442,5 @@ yKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;
     if (isFinite(aw)) b.ancW = aw;
     if (isFinite(cap) && cap > 0) b.batCap = cap;
     if (isFinite(cyc) && cyc >= 0) b.batCycles = cyc;
-    b.meta = Object.a
+    b.meta = Object.assign({}, b.meta || {}, {
+      robotWeightKg: b.robotW, an

@@ -1,5 +1,4 @@
- ? await S.checkCloudReachable(2200) : true) : false;
-      if (!reach) {
+ if (!reach) {
         var offId = 'OFF-' + Date.now().toString(36).slice(-5).toUpperCase();
         var offRow = { id: offId, name: name, location_name: '—', sim_number: sim, relay_phone: relay, pair_status: 'pending_buoy', meta: { queuedOffline: true } };
         var offB = makeEmptyBuoy(offRow);
@@ -147,7 +146,7 @@
     if ($('msOnBtn')) $('msOnBtn').onclick = function () { setConnMode('online'); closeModeSheet(); };
   }
 
-  /* Exact v4.6 Localized 5-Step Animated Share Wizard (centered Desktop & iPhone) */
+  /* Exact v4.6 Localized 5-Step Animated Share Wizard (iPhone PWA) */
   var SX_SHARE = {
     fa: {
       title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیامک بویه را چگونه می‌گیرد؟',
@@ -303,4 +302,5 @@
         h += scene(ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'sim', 22)) +
           '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
           '<div class="sh-qrs">' + qbox(smsLink, stx('appQ'), smsLink) + '</div>' +
-          stepsHtml(['sfS1', '
+          stepsHtml(['sfS1', 'sfS2', 'sfS3']) +
+          '<div class="sh-st warn">' + esc(stx('selfN'))

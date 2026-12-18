@@ -1,5 +1,4 @@
-sfS2', 'sfS3']) +
-          '<div class="sh-st warn">' + esc(stx('selfN')) + '<div class="ref-code" style="font-size:.76rem;margin:8px 0;direction:inherit">' + esc(gTxt2) + '</div>' +
+ + '<div class="ref-code" style="font-size:.76rem;margin:8px 0;direction:inherit">' + esc(gTxt2) + '</div>' +
           '<button type="button" class="btn btn-sm" data-copy="' + esc(gTxt2) + '">' + esc(T('copyBtn')) + '</button></div>' + warnIos;
       }
     }
@@ -510,4 +509,6 @@ sfS2', 'sfS3']) +
       }
       for (var k = 0; k < fade; k++) {
         var a = Math.sqrt(k / fade), bb = Math.sqrt(1 - k / fade);
-        out
+        out[k] = raw[k] * a + raw[len + k] * bb;
+      }
+      for (var j = fade; j <

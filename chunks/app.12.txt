@@ -1,6 +1,4 @@
-[k] = raw[k] * a + raw[len + k] * bb;
-      }
-      for (var j = fade; j < len; j++) out[j] = raw[j];
+ len; j++) out[j] = raw[j];
     }
     var master = ctx.createGain();
     master.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -77,23 +75,6 @@
     [].forEach.call(document.querySelectorAll('.g.c'), function (card) { animIo.observe(card); });
   }
 
-  /* Zero-reflow cached hover glow (skip .mp map container; 1 rAF per move, 0 layout reads on move) */
-  var hoverCard = null, hoverRect = null, hoverRaf = 0, lastPx = 0, lastPy = 0;
-  document.addEventListener('pointerover', function (e) {
-    var c = e.target.closest && e.target.closest('.g:not(.mp)');
-    if (c !== hoverCard) { hoverCard = c; hoverRect = c ? c.getBoundingClientRect() : null; }
-  }, { passive: true });
-  document.addEventListener('pointermove', function (e) {
-    if (!hoverCard || !hoverRect) return;
-    lastPx = e.clientX; lastPy = e.clientY;
-    if (hoverRaf) return;
-    hoverRaf = requestAnimationFrame(function () {
-      hoverRaf = 0;
-      if (!hoverCard || !hoverRect) return;
-      hoverCard.style.setProperty('--mx', (lastPx - hoverRect.left) + 'px');
-      hoverCard.style.setProperty('--my', (lastPy - hoverRect.top) + 'px');
-    });
-  }, { passive: true });
   var islEl = document.querySelector('.isl'), islScrolled = false;
   addEventListener('scroll', function () {
     var next = scrollY > 12;

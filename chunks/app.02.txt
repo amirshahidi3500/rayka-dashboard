@@ -1,5 +1,4 @@
-امة جديدة',
-      smsPushBody: 'تم استلام {n} رسالة جديدة من العوامة.',
+ن العوامة.',
       cmdSendConfirm: 'هل تريد إرسال رسالة الأمر «{lbl}» إلى العوامة؟',
       cmdSentOk: 'تم تنفيذ الأمر «{lbl}» وإرسال رسالة SMS للعوامة.',
       supWork: 'مقر العمل', supLeadElec: 'مشرف الفريق والكهرباء', supElec: 'مهندس الكهرباء', supMech: 'مهندس الميكانيك',
@@ -461,4 +460,4 @@
     tone(500, 0.1);
   };
   window.backForgot1 = function () { $('forgotStep2').style.display = 'none'; $('forgotStep1').style.display = 'flex'; hideAuthError(); };
-  window.backSignup1 = function () { $('signupStep2').style.d
+  window.backSignup1 = function () { $('signupStep2').style.display = 'none'; $('signupStep1').style.display = 'flex'; h

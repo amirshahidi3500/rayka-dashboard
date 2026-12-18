@@ -1,5 +1,4 @@
-ssign({}, b.meta || {}, {
-      robotWeightKg: b.robotW, anchorLengthM: b.ancLen, anchorWeightKg: b.ancW, powerCapacityMah: b.batCap, batCycles: b.batCycles
+chorLengthM: b.ancLen, anchorWeightKg: b.ancW, powerCapacityMah: b.batCap, batCycles: b.batCycles
     });
     saveBuoyMeta(b);
     var nextOn = $('swMission').classList.contains('on');
@@ -447,4 +446,5 @@ ssign({}, b.meta || {}, {
 
     var btn = $('btnNbSaveReal'); if (btn) btn.disabled = true;
     try {
-      var reach = (S.sb && S.ready && navigator.onLine !== false) ? (S.checkCloudReachable
+      var reach = (S.sb && S.ready && navigator.onLine !== false) ? (S.checkCloudReachable ? await S.checkCloudReachable(2200) : true) : false;
+     

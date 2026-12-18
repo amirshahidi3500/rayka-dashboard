@@ -1,7 +1,4 @@
-ap = (((n + 1) % 33) - 1) % 4;
-    return leap === 0;
-  }
-  function jMonthDays(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (isJLeap(jy) ? 30 : 29); }
+ function jMonthDays(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (isJLeap(jy) ? 30 : 29); }
 
   function renderCal() {
     var base = new Date();
@@ -414,4 +411,4 @@ ap = (((n + 1) % 33) - 1) % 4;
         if (res.error || !res.data) { toastKey('errNet', 'err'); return; }
         relayKeyValue = res.data;
         if (S.setRelayKeyCached) S.setRelayKeyCached(relayKeyValue);
-        if ($('smsRela
+        if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;

@@ -1,5 +1,4 @@
-Commands)',
-      permOk: 'Granted ✓', permNeed: 'Needs Approval', permDenied: 'Blocked (Phone Settings)',
+Granted ✓', permNeed: 'Needs Approval', permDenied: 'Blocked (Phone Settings)',
       permReqBtn: 'Grant Permission',
       batCutoffAutoOff: 'Buoy "{name}" dropped to {v}V (<5.8V); protective power-off applied & critical alert started.',
       detailLiveChip: 'Live (Last 24h)',
@@ -119,7 +118,7 @@ Commands)',
       espCertSteps: '1) Tap the button & Allow, then go to Settings → General → VPN & Device Management and install "SAYRA Buoy CA". 2) Open Settings → General → About → Certificate Trust Settings and enable Full Trust for "SAYRA Buoy CA".'
     },
     ar: {
-      pageTitle: 'منظومة سايرا | معاينة الواجهة الجديدة (iPhone PWA وسطح المكتب)',
+      pageTitle: 'منظومة سايرا | تطبيق آيفون PWA',
       appTitle: 'منظومة سايرا',
       authSubtitle: 'اختر دورك لتسجيل الدخول',
       langShort: 'اللغة',
@@ -287,4 +286,5 @@ Commands)',
       pushStatDenied: 'الحالة: محظور في إعدادات المتصفح.',
       pushStatDefault: 'الحالة: غير مفعّل — اضغط تفعيل الإشعارات.',
       pushStatUnsup: 'الحالة: أضف التطبيق للشاشة الرئيسية في آيفون لتفعيل الإشعارات.',
-      smsPushTitle: 'سايرا · رسالة عو
+      smsPushTitle: 'سايرا · رسالة عوامة جديدة',
+      smsPushBody: 'تم استلام {n} رسالة جديدة م

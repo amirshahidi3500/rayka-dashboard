@@ -1,4 +1,4 @@
-isplay = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
+ideAuthError(); };
   window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
 
   /* Native browser / OS Password Manager (Google / Apple Keychain) handles credential suggestions directly on #hostEmail/#hostPass */
@@ -576,4 +576,5 @@ isplay = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
         detailBuoyId = activeBuoyId;
       }
       persistBuoySnapshot();
-      applyBuoy(a
+      applyBuoy(activeBuoyId);
+      if (window.SayraImuHorizon) window.Sayr

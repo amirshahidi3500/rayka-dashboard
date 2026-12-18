@@ -1,5 +1,4 @@
-, sms: smsBody });
-      if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
+yFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
     }
 
     if (iosSmsOpened) {
@@ -471,4 +470,7 @@
     }
     var n = jy - jp;
     if (jump - n < 6) n = n - jump + Math.floor((jump + 4) / 33) * 33;
-    var le
+    var leap = (((n + 1) % 33) - 1) % 4;
+    return leap === 0;
+  }
+ 
