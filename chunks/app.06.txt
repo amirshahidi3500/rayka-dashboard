@@ -1,4 +1,166 @@
- !== 'host') return;
+, sms: smsBody });
+      if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
+    }
+
+    if (iosSmsOpened) {
+      if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
+      applyFn && applyFn();
+      toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+      return 'sms_opened';
+    }
+
+    // Offline SMS Self (or offline queue): stamp SEQ and open Messages directly, and sync metadata/queue cleanly when back online
+    var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
+    var finalSms = smsBody.replace(/,SEQ=[A-Z0-9]+/i, '');
+    if (!/^RAYKA:SET,/i.test(finalSms) && finalSms.indexOf('SEQ=') === -1) finalSms = finalSms + ',SEQ=' + seq;
+    else if (finalSms.indexOf('SEQ=') === -1) finalSms = finalSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + seq + ',');
+    recordOutboxItem(b.sim, seq, finalSms, b.id, 'wait');
+    if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, finalSms);
+    else if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind, deliver: 'client' }, params || {}) });
+    applyFn && applyFn();
+    toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+    return 'sms_opened';
+  }
+
+  function executeSwitchCmd(k, to) {
+    var b = curB(); if (!b) return;
+    var p = $(PEND_IDS[k]), btn = $(k), bar = $('bar-' + k);
+    if (p) p.classList.add('s');
+    if (bar) bar.classList.add('run');
+    btn.disabled = true; btn.classList.remove('q');
+    var kind = k === 'swf' ? 'wifi' : 'switch';
+    var params = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { on: to };
+    var part = k === 'sp' ? ('ROBOT=' + (to ? 1 : 0)) : k === 'sr' ? ('SKT=' + (to ? 1 : 0)) : k === 'sd' ? ('DISP=' + (to ? 1 : 0)) : ('WIFI=' + (to ? 1 : 0));
+    var smsCmd = 'RAYKA:SET,ID=' + b.id + ',' + part;
+    var metaPatch = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { wifi: to };
+
+    runUnifiedCommand(b, kind, params, smsCmd, function () {
+      b.sw[k] = to;
+      b.meta = Object.assign({}, b.meta || {}, metaPatch);
+      saveBuoyMeta(b);
+      applyBuoy(b.id);
+    }, function () {
+      applyBuoy(b.id);
+    }, T(SW_KEYS[k])).finally(function () {
+      if (p) p.classList.remove('s');
+      if (bar) bar.classList.remove('run');
+      btn.disabled = false;
+      syncCommandLockState();
+    });
+  }
+
+  ['sp', 'sr', 'sd', 'swf'].forEach(function (k) {
+    $(k).onclick = function () {
+      if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+      var b = curB(); if (!b) return;
+      if (k !== 'sp' && !b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+      var next = !b.sw[k], nm = T(SW_KEYS[k]), label = nm + ' · ' + (next ? 'ON' : 'OFF');
+      var part = k === 'sp' ? ('ROBOT=' + (next ? 1 : 0)) : k === 'sr' ? ('SKT=' + (next ? 1 : 0)) : k === 'sd' ? ('DISP=' + (next ? 1 : 0)) : ('WIFI=' + (next ? 1 : 0));
+      var smsLine = 'RAYKA:SET,ID=' + b.id + ',' + part;
+      var qLabel = lang === 'en' ? 'Queue' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
+      openConfirm(nm + (next ? (lang === 'en' ? ' ON?' : ' روشن شود؟') : (lang === 'en' ? ' OFF?' : ' خاموش شود؟')) + '\n[' + smsLine + ']', [
+        { label: T('cancelBtn') },
+        { label: qLabel, cls: 'btn-warn', fn: function () {
+          batchQ = batchQ.filter(function (x) { return x.k !== k; });
+          batchQ.push({ k: k, to: next, part: part, label: label, buoyId: b.id, phone: b.sim });
+          $(k).classList.add('q'); renderBatchQ();
+        }},
+        { label: T('sendBtn'), cls: 'btn-pri', fn: function () { executeSwitchCmd(k, next); } }
+      ]);
+    };
+  });
+
+  /* Unified Command Confirmation + SMS Command Dispatch Helper (with Queue option in BOTH Online & Offline modes) */
+  function dispatchCommandSms(cmdLabel, smsBody, targetBuoy, applyFn, revertFn, apiKind, apiParams, setParts) {
+    var b = targetBuoy || curB(); if (!b) return;
+    var msg = T('cmdSendConfirm', { lbl: cmdLabel }) + '\n[' + smsBody + ']';
+    var qLabel = lang === 'en' ? 'Queue SMS' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
+    openConfirm(msg, [
+      { label: T('cancelBtn'), fn: function () { if (revertFn) revertFn(); } },
+      { label: qLabel, cls: 'btn-warn', fn: function () {
+        batchQ.push({
+          k: null, kind: apiKind || null, params: apiParams || null, parts: setParts || null,
+          label: cmdLabel, body: smsBody, buoyId: b.id, phone: b.sim, applyFn: applyFn, revertFn: revertFn
+        });
+        renderBatchQ();
+      }},
+      { label: T('sendBtn'), cls: 'btn-pri', fn: function () {
+        if (apiKind) {
+          runUnifiedCommand(b, apiKind, apiParams, smsBody, applyFn, revertFn, cmdLabel);
+        } else {
+          if (applyFn) applyFn();
+          recordOutboxItem(b.sim, '', smsBody, b.id, 'wait');
+          if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, smsBody);
+          toastKey('cmdSentOk', 'ok', { lbl: cmdLabel });
+        }
+      }}
+    ]);
+  }
+  window.triggerInstantTelem = function () {
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var btn = $('btnTelem'), bar = $('bar-telem');
+    dispatchCommandSms(T('ctlTelem'), 'RAYKA:SET,ID=' + b.id + ',TELEM=1', b, function () {
+      if (btn) btn.classList.add('busy');
+      if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendingBtn');
+      if (bar) bar.classList.add('run');
+      setTimeout(function () {
+        if (btn) btn.classList.remove('busy');
+        if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendBtn');
+        if (bar) bar.classList.remove('run');
+      }, 1200);
+    }, null, 'telem', {}, ['TELEM=1']);
+  };
+
+  /* ---------------- Fleet Management ---------------- */
+  window.renderFleet = function () {
+    var grid = $('fleetGrid'), isHost = role === 'host', isOff = connMode !== 'online' || navigator.onLine === false;
+    $('btnAddBuoy').style.display = isHost ? '' : 'none';
+    $('fleetLockNote').style.display = (!isHost || isOff) ? 'block' : 'none';
+    $('fleetLockNote').textContent = !isHost ? T('fleetGuestLock') : T('fleetOffLock');
+
+    var stLabel = {
+      has_data: [T('stHasData'), 'var(--gr)'],
+      connected: [T('stConnected'), 'var(--bl)'],
+      pending_buoy: [T('stPendingBuoy'), 'var(--am)'],
+      pending_host: [T('stPendingHost'), 'var(--am)']
+    };
+    grid.innerHTML = buoys.map(function (b) {
+      var st = stLabel[b.pairStatus] || stLabel.connected;
+      var active = b.id === pendingBuoyId;
+      var menu = isHost ? (
+        '<div class="bc-dots" onclick="event.stopPropagation()">' +
+          '<button type="button" class="ib" style="width:30px;height:30px" onclick="toggleBuoyMenu(\'' + b.id + '\')">⋮</button>' +
+          '<div class="bc-menu" id="bmenu-' + b.id + '">' +
+            (b.pairStatus === 'pending_host' ? '<button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
+            (b.pairStatus === 'pending_buoy' ? '<button type="button" onclick="openModal(\'pairPassModal\',\'' + b.id + '\')">' + T('menuPairPass') + '</button><button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
+            '<button type="button" onclick="openModal(\'editModal\',\'' + b.id + '\')">' + T('menuEdit') + '</button>' +
+            '<button type="button" class="dng" onclick="deleteDemoBuoy(\'' + b.id + '\')">' + T('menuDelete') + '</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+      return '<div class="g buoy-card ' + (active ? 'active' : '') + '" onclick="previewFleetBuoy(\'' + b.id + '\')">' +
+        '<div class="bc-top">' +
+          '<span class="bc-id">' + I('an', 14) + ' ' + esc(b.id) + '</span>' +
+          menu +
+        '</div>' +
+        '<div class="bc-st-row"><span class="pill-badge" style="--c:' + st[1] + '">' + esc(st[0]) + '</span></div>' +
+        '<div style="font-weight:800;font-size:.94rem;overflow-wrap:anywhere">' + esc(bName(b)) + '</div>' +
+        '<div style="font-size:.75rem;color:var(--mu);margin-top:2px;overflow-wrap:anywhere">' + esc(bPlace(b)) + '</div>' +
+        '<div class="bc-foot"><span>' + T('voltageLbl') + ' <b class="ltr">' + F(b.vbat, 1) + ' V</b></span><span class="pill-badge" style="--c:' + socToColor(b.soc) + '">' + F(b.soc) + (lang === 'en' ? '%' : '٪') + '</span></div>' +
+      '</div>';
+    }).join('');
+  };
+  window.previewFleetBuoy = function (id) { pendingBuoyId = id; renderFleet(); };
+  window.openBuoyDetail = function (id) { detailBuoyId = id; showSection('buoy-detail'); };
+  window.toggleBuoyMenu = function (id) {
+    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { if (m.id !== 'bmenu-' + id) m.classList.remove('s'); });
+    var el = $('bmenu-' + id); if (el) el.classList.toggle('s');
+  };
+  window.saveFleetSelection = function () { applyBuoy(pendingBuoyId); renderFleet(); toastKey('saved'); };
+  window.deleteDemoBuoy = async function (id) {
+    if (role !== 'host') return;
     if (buoys.length <= 1) { toast(lang === 'en' ? 'Cannot delete the last buoy.' : 'امکان حذف آخرین بویه وجود ندارد.', 'err'); return; }
     openConfirm((lang === 'en' ? 'Delete buoy ' : 'حذف دائمی بویه ') + id + '?', [
       { label: T('cancelBtn') },
@@ -99,6 +261,15 @@
     var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
     var rowsRaw = null;
     try {
+      // Render immediately from cached IDB / state so UI never flashes '-' on slow networks
+      try {
+        var preIdb = S.getBuoyHistoryFromCache ? await S.getBuoyHistoryFromCache(b.id, fromIso, toIso) : [];
+        if ((!preIdb || !preIdb.length) && detailMode === 'live' && S.getBuoyHistoryFromCache) {
+          preIdb = await S.getBuoyHistoryFromCache(b.id, null, null);
+        }
+        seriesCache = { key: ck, buoyId: b.id, rows: normalizeDetailRows(preIdb || [], b), at: Date.now() };
+      } catch (e) {}
+      renderDetailAll();
       if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
         try {
           var PAGE = 1000, cols = 'device_ts,created_at,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
@@ -300,135 +471,4 @@
     }
     var n = jy - jp;
     if (jump - n < 6) n = n - jump + Math.floor((jump + 4) / 33) * 33;
-    var leap = (((n + 1) % 33) - 1) % 4;
-    return leap === 0;
-  }
-  function jMonthDays(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (isJLeap(jy) ? 30 : 29); }
-
-  function renderCal() {
-    var base = new Date();
-    var fromYmd = fmtYMD(calFrom), toYmd = fmtYMD(calTo);
-    var monthHtml = function (offset) {
-      if (lang === 'fa') {
-        var jNow = g2j(base.getFullYear(), base.getMonth() + 1, base.getDate());
-        var totM = (jNow.jy * 12 + (jNow.jm - 1)) + calOffset + offset;
-        var jy = Math.floor(totM / 12), jm = (totM % 12 + 12) % 12 + 1;
-        var mName = FA_MONTHS[jm - 1] + ' ' + String(jy).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
-        var g1 = j2g(jy, jm, 1);
-        var first = (new Date(g1.gy, g1.gm - 1, g1.gd, 12, 0, 0).getDay() + 1) % 7;
-        var days = jMonthDays(jy, jm);
-        var cells = '';
-        for (var e = 0; e < first; e++) cells += '<span></span>';
-        for (var jd = 1; jd <= days; jd++) {
-          var gg = j2g(jy, jm, jd);
-          var cur = new Date(gg.gy, gg.gm - 1, gg.gd, 12, 0, 0);
-          var curYmd = fmtYMD(cur);
-          var cls = 'cal-day';
-          if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
-          else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
-          cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(jd) + '</button>';
-        }
-        return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid" style="direction:rtl">' +
-          ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
-      }
-      var d = new Date(base.getFullYear(), base.getMonth() + calOffset + offset, 1, 12, 0, 0);
-      var mName = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
-      var first = d.getDay(), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-      var cells = '';
-      for (var e = 0; e < first; e++) cells += '<span></span>';
-      for (var day = 1; day <= days; day++) {
-        var cur = new Date(d.getFullYear(), d.getMonth(), day, 12, 0, 0);
-        var curYmd = fmtYMD(cur);
-        var cls = 'cal-day';
-        if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
-        else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
-        cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(day) + '</button>';
-      }
-      return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid">' +
-        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
-    };
-    var pLbls = lang === 'en' ? ['24h', '3d', '7d', '14d'] : lang === 'ar' ? ['٢٤ ساعة', '٣ أيام', '٧ أيام', '١٤ يوماً'] : ['۲۴ ساعت', '۳ روز', '۷ روز', '۱۴ روز'];
-    $('detailCal').innerHTML =
-      '<div class="cal-hdr">' +
-        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
-        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
-        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
-      '</div>' +
-      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
-      '<div class="cal-presets">' +
-        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
-      '</div>';
-  }
-  window.pickCalDay = function (ms) {
-    var d = new Date(ms);
-    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
-    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal').setAttribute('hidden', ''); }
-    detailSelIdx = null; renderCal(); loadDetailData(true);
-  };
-  window.presetRange = function (days) {
-    calTo = new Date(); calFrom = new Date(Date.now() - days * 864e5); detailMode = 'range';
-    detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true);
-  };
-
-  window.renderDetailAll = function () {
-    var b = detB();
-    if (!b) return;
-    var rows = getFilteredDetailRows(b);
-    if (detailSelIdx !== null && detailSelIdx >= rows.length) detailSelIdx = null;
-    $('dStartBtn').textContent = fmtShortDate(calFrom);
-    $('dEndBtn').textContent = fmtShortDate(calTo);
-    $('dLiveBtn').classList.toggle('on', detailMode === 'live');
-    $('dStartBtn').classList.toggle('on', calOpen && calPick === 'start');
-    $('dEndBtn').classList.toggle('on', calOpen && calPick === 'end');
-    if ($('xlAllScopeNote')) {
-      var fromTxt = detailMode === 'live' ? T('last24h') : (fmtShortDate(calFrom) + ' ' + ($('dTimeFrom').value || '00:00'));
-      var toTxt = detailMode === 'live' ? (lang === 'en' ? 'Now' : 'الان') : (fmtShortDate(calTo) + ' ' + ($('dTimeTo').value || '23:59'));
-      $('xlAllScopeNote').textContent = T('xlAllScope', { from: fromTxt, to: toTxt });
-    }
-
-    var msStartMs = b.msStart ? Date.parse(b.msStart) : Date.now();
-    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : (msStartMs + 14 * 864e5);
-    var pwrP = S.powerParams ? S.powerParams(b) : { cap: b.batCap || 5000, per: 3, standby: 0, startAt: null };
-    var pwr = S.powerModel ? S.powerModel(pwrP, b.intervalSec || 900, pwrP.startAt || msStartMs, msEndMs, Date.now()) : { sends: 0, remSends: 0, consumedMah: 0, remainingMah: pwrP.cap, estV: 7.5, remainingPct: 75, needed: 0, enough: true, maxMore: 0 };
-    var leftDays = Math.max(0, Math.ceil((msEndMs - Date.now()) / 864e5));
-    var leftHrs = Math.max(0, Math.round((msEndMs - Date.now()) / 3600000));
-
-    $('detMisCountdown').textContent = T('dDaysLeft', { n: F(leftDays) });
-    $('detMisStats').innerHTML = [
-      [T('misStartShort'), fmtIsoDate(b.msStart)],
-      [T('misEndShort'), fmtIsoDate(b.msEnd)],
-      [lang === 'en' ? 'Sends Done' : lang === 'ar' ? 'الإرسالات المنجزة' : 'ارسال‌های انجام‌شده', F(pwr.sends)],
-      [lang === 'en' ? 'Sends Left' : lang === 'ar' ? 'الإرسالات المتبقية' : 'ارسال‌های باقی‌مانده', F(pwr.remSends)],
-      [lang === 'en' ? 'Send Interval' : lang === 'ar' ? 'الفاصل الزمني' : 'زمان ثابت ارسال', F(Math.round((b.intervalSec || 900) / 60)) + (lang === 'en' ? 'm' : ' د')],
-      [T('misLeftHrsShort'), F(leftHrs) + ' ' + T('hourUnit')]
-    ].map(function (x) { return '<div class="stat-tile"><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('');
-
-    var enough = !!pwr.enough;
-    $('pwBadge').textContent = T(enough ? 'pwEnough' : 'pwNotEnough');
-    $('pwBadge').style.setProperty('--c', enough ? 'var(--gr)' : 'var(--rd)');
-    $('pwBarFill').style.width = Math.max(2, Math.min(100, pwr.remainingPct)).toFixed(1) + '%';
-    $('pwBarFill').style.background = enough ? 'linear-gradient(90deg,var(--gr),var(--aq))' : 'linear-gradient(90deg,var(--rd),var(--am))';
-    $('pwTiles').innerHTML = [
-      ['', T('batTitle'), b.vbat != null ? (F(b.vbat, 2) + ' V') : '—', (b.soc != null ? (F(b.soc) + (lang === 'en' ? '% · ' : '٪ · ')) : '') + F(pwrP.cap) + ' mAh'],
-      ['', lang === 'en' ? 'Consumed Energy' : lang === 'ar' ? 'الطاقة المستهلكة' : 'توان مصرفی', F(Math.round(pwr.consumedMah || 0)) + ' mAh', F(pwr.sends) + (lang === 'en' ? ' sends' : ' ارسال')],
-      [enough ? 'ok' : 'no', lang === 'en' ? 'Remaining Energy' : lang === 'ar' ? 'الطاقة المتبقية' : 'توان مانده', F(Math.round(pwr.remainingMah != null ? pwr.remainingMah : pwrP.cap)) + ' mAh', (lang === 'en' ? 'of ' : 'از ') + F(pwrP.cap) + ' mAh'],
-      ['', lang === 'en' ? 'Est. Battery V' : lang === 'ar' ? 'الجهد التقديري' : 'ولتاژ تخمینی', F(pwr.estV, 2) + ' V', F(pwr.remainingPct, 0) + (lang === 'en' ? '%' : '٪')],
-      ['', lang === 'en' ? 'Sends Left / Needed' : lang === 'ar' ? 'المتبقي / المطلوب' : 'نیاز تا پایان', F(Math.round(pwr.needed)) + ' mAh', F(pwr.remSends) + (lang === 'en' ? ' sends left' : ' ارسال مانده')],
-      [enough ? 'ok' : 'no', lang === 'en' ? 'Threshold & Cap' : lang === 'ar' ? 'الحد والسعة' : 'حدنصاب و ظرفیت', enough ? 'OK' : 'Low', '6.0–8.0V · ' + F(pwrP.cap) + ' mAh']
-    ].map(function (t) { return '<div class="pw-t ' + t[0] + '"><small>' + t[1] + '</small><b>' + t[2] + '</b><span>' + t[3] + '</span></div>'; }).join('');
-    $('pwFirstCapBox').style.display = (!b.batCap && role === 'host') ? 'block' : 'none';
-
-    $('detHeaderCard').innerHTML =
-      '<div class="specs3">' +
-        '<div class="spec-b">' + I('an') + '<div><small>' + T('bsAnchorLen') + '</small><b>' + (b.ancLen != null ? (F(b.ancLen) + ' m') : '—') + '</b></div></div>' +
-        '<div class="spec-b">' + I('life') + '<div><small>' + T('bsAnchorW') + '</small><b>' + (b.ancW != null ? (F(b.ancW) + ' kg') : '—') + '</b></div></div>' +
-        '<div class="spec-b">' + I('chip') + '<div><small>' + T('bsRobotW') + '</small><b>' + (b.robotW != null ? (F(b.robotW) + ' kg') : '—') + '</b></div></div>' +
-      '</div>' +
-      '<div class="info-rows">' +
-        '<div><span>' + (lang === 'en' ? 'Location' : lang === 'ar' ? 'الموقع' : 'محل استقرار') + '</span><b>' + esc(bPlace(b)) + '</b></div>' +
-        '<div><span>ID</span><b class="ltr">' + esc(b.id) + '</b></div>' +
-        '<div><span>' + (lang === 'en' ? 'Window Points' : lang === 'ar' ? 'عدد النقاط' : 'نقاط بازه انتخابی') + '</span><b>' + F(rows.length) + '</b></div>' +
-      '</div>';
-
-    renderDetailBoxes(rows);
-  
+    var le

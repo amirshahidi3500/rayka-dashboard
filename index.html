@@ -15,7 +15,7 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.8aeff282">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.e6b33496">
   <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
@@ -109,8 +109,9 @@
           <button type="button" id="btnModeSignup" onclick="setHostMode('signup')" data-i18n="hostModeSignup">ثبت‌نام میزبان جدید</button>
         </div>
 
-        <!-- Host Login -->
-        <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
+        <!-- Host Login (Isolated native POST form + hidden iframe for OS AutoFill / Save Password) -->
+        <iframe id="sxAuthSink" name="sxAuthSink" src="about:blank" style="display:none;width:0;height:0;border:0" aria-hidden="true" tabindex="-1"></iframe>
+        <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./auth-complete.html" target="sxAuthSink" onsubmit="event.preventDefault(); hostLoginSubmit()">
           <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username" required>
           <div class="pw-wrap">
             <input class="inp" id="hostPass" name="password" type="password" enterkeyhint="go" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password" required>
@@ -327,43 +328,47 @@
             </div>
           </article>
 
-          <!-- Battery Card (6.0-8.0V scale, side-by-side with Attitude Card) -->
+          <!-- Battery Card (6.0-8.0V scale, symmetrical split mirroring IMU card) -->
           <article class="g c bat in" style="--i:3;--c:var(--gr)">
             <div class="tp" style="width:100%"><span data-i18n="batTitle">وضعیت باتری</span></div>
-            <div class="bat-arc-wrap">
-              <svg viewBox="0 0 160 92">
-                <defs>
-                  <linearGradient id="batGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-                    <stop offset="0%" stop-color="#111111"/>
-                    <stop offset="16%" stop-color="#dc2626"/>
-                    <stop offset="44%" stop-color="#f97316"/>
-                    <stop offset="72%" stop-color="#eab308"/>
-                    <stop offset="100%" stop-color="#10b981"/>
-                  </linearGradient>
-                </defs>
-                <path class="at" d="M20 82A60 60 0 0 1 140 82"/>
-                <path class="av" id="batArc" stroke="url(#batGrad)" stroke-dasharray="188.5" stroke-dashoffset="188.5" d="M20 82A60 60 0 0 1 140 82"/>
-              </svg>
-              <div class="bat-val-box">
-                <strong id="valBat">12.6</strong><small>V</small>
+            <div class="bat-split">
+              <div class="bat-gauge-col">
+                <div class="bat-arc-wrap">
+                  <svg viewBox="0 0 160 92">
+                    <defs>
+                      <linearGradient id="batGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                        <stop offset="0%" stop-color="#111111"/>
+                        <stop offset="16%" stop-color="#dc2626"/>
+                        <stop offset="44%" stop-color="#f97316"/>
+                        <stop offset="72%" stop-color="#eab308"/>
+                        <stop offset="100%" stop-color="#10b981"/>
+                      </linearGradient>
+                    </defs>
+                    <path class="at" d="M20 82A60 60 0 0 1 140 82"/>
+                    <path class="av" id="batArc" stroke="url(#batGrad)" stroke-dasharray="188.5" stroke-dashoffset="188.5" d="M20 82A60 60 0 0 1 140 82"/>
+                  </svg>
+                  <div class="bat-val-box">
+                    <strong id="valBat">12.6</strong><small>V</small>
+                  </div>
+                </div>
+                <div class="bat-meta-row">
+                  <div class="sv" id="valBatStatus">متصل</div>
+                  <small class="bat-pct-pill" id="valBatPct">۹۲٪</small>
+                </div>
               </div>
-            </div>
-            <div class="bat-meta-row">
-              <div class="sv" id="valBatStatus">متصل</div>
-              <small class="bat-pct-pill" id="valBatPct">۹۲٪</small>
-            </div>
-            <div class="bat-stats">
-              <div class="mis-box-row">
-                <small data-i18n="batCurrLbl">آمپر لحظه‌ای</small>
-                <b class="ltr" id="valBatCurr">—</b>
-              </div>
-              <div class="mis-box-row">
-                <small data-i18n="batFlowLbl">وضعیت جریان</small>
-                <b id="valBatFlow">—</b>
-              </div>
-              <div class="mis-box-row full">
-                <small data-i18n="batHealthLbl">سلامت باتری (سایکل)</small>
-                <b id="valBatHealth">—</b>
+              <div class="bat-stats">
+                <div class="mis-box-row stat-row">
+                  <small class="stat-label" data-i18n="batCurrLbl">آمپر لحظه‌ای</small>
+                  <b class="ltr stat-value" id="valBatCurr">—</b>
+                </div>
+                <div class="mis-box-row stat-row">
+                  <small class="stat-label" data-i18n="batFlowLbl">وضعیت جریان</small>
+                  <b class="stat-value" id="valBatFlow">—</b>
+                </div>
+                <div class="mis-box-row stat-row">
+                  <small class="stat-label" data-i18n="batHealthLbl">سلامت (سایکل):</small>
+                  <b class="stat-value" id="valBatHealth">—</b>
+                </div>
               </div>
             </div>
             <div class="bat-warn-pill" id="batWarnPill" style="display:none"></div>
@@ -461,8 +466,8 @@
               <label class="pl"><input type="checkbox" id="fas"><span class="pls"></span><span data-i18n="fanAutoSpd">انتخاب خودکار سرعت توسط بویه</span></label>
               <input type="range" id="frg" min="0" max="100" step="5">
               <div class="tks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
-              <svg class="fcv" id="fcv" viewBox="0 0 280 86" preserveAspectRatio="none" style="direction:ltr"></svg>
-              <div class="fcv-lbls"><span>0°C</span><span>35°C</span><span>70°C</span></div>
+              <svg class="fcv" id="fcv" viewBox="0 0 280 98" preserveAspectRatio="none" style="direction:ltr"></svg>
+              <div class="fcv-lbls"><span>0°C</span><span>35°C</span><span>60°C</span><span>70°C</span></div>
               <p class="nt" data-i18n="fanAutoNote">خودکار: فن فقط از شروع ارسال پیامک تله‌متری تا پایانش کار می‌کند. اگر «انتخاب خودکار» روشن باشد، سرعت از دمای داخلی بویه تعیین می‌شود: تا ۳۵°C حدود ۴۰٪ و از ۶۰°C به بعد ۱۰۰٪.</p>
             </div>
             <div id="fm" style="display:none">
@@ -559,7 +564,6 @@
               <div class="daterange">
                 <button type="button" class="dbox" id="dStartBtn" onclick="toggleCal('start')">—</button>
                 <button type="button" class="dbox" id="dEndBtn" onclick="toggleCal('end')">—</button>
-                <button type="button" class="dlive on" id="dLiveBtn" onclick="resetDetailLive()" title="حالت زنده">⚡</button>
               </div>
             </div>
             <div>
@@ -636,7 +640,7 @@
       <section id="sec-settings" class="page sec-anim">
         <div class="g page-card narrow">
           <div class="page-head">
-            <h2><span class="hi" style="--c:var(--am)" id="icSysH"></span><span data-i18n="sysHeading">تنظیمات سیستم و تم</span></h2>
+            <h2><span class="hi" style="--c:var(--am)" id="icSysH"></span><span data-i18n="sysHeading">تنظیمات اصلی</span></h2>
           </div>
 
           <div class="tabbar" id="sysTabBar">
@@ -678,6 +682,12 @@
               <div class="set-ttl" data-i18n="fxTitle">صدا و ویبره</div>
               <div class="set-row"><span data-i18n="fxSound">صدای کلیدها و اعلان‌ها</span><button type="button" class="sw on" id="swSound" onclick="toggleSound()"></button></div>
               <div class="set-row" style="margin-bottom:0"><span data-i18n="fxVibe">ویبره لمسی</span><button type="button" class="sw on" id="swVibe" onclick="toggleVibe()"></button></div>
+            </div>
+
+            <div class="set-blk" id="permCenterBlk">
+              <div class="set-ttl" data-i18n="permHeading">مجوزهای سیستم (اعلان، باتری، مکان و دوربین)</div>
+              <p class="note-muted" style="margin-bottom:10px" data-i18n="permDesc">برای دریافت هشدارهای بیرون برنامه (نشتی و باتری)، مسیریابی جاده‌ای GPS و اسکن QR مجوزهای زیر را تأیید کنید:</p>
+              <div id="permRowsList" class="f-stack" style="gap:8px"></div>
             </div>
 
             <button type="button" class="btn btn-pri" style="width:100%" onclick="toastKey('sysSaved')" data-i18n="saveBtn">ذخیره</button>
@@ -726,9 +736,8 @@
               <p class="note-muted" id="pushStatTxt" data-i18n="pushStat">وضعیت: آماده برای فعال‌سازی در PWA آیفون</p>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
                 <button type="button" class="btn btn-sm btn-ok" id="btnPushEnable" onclick="enablePushNotifications()" data-i18n="pushEnable">فعال‌سازی اعلان</button>
-                <button type="button" class="btn btn-sm btn-warn" id="btnPushTest" onclick="sendTestPushNotification()" data-i18n="pushTest">ارسال اعلان آزمایشی</button>
               </div>
-              <p class="note-muted" style="margin-top:8px" data-i18n="pushNote">در صورت فعال‌بودن، هنگام نشتی آب یا باتری زیر ۶ ولت یا دریافت پیامک جدید، گوشی حتی خارج از برنامه اعلان و زنگ می‌دهد. در آیفون ابتدا سایت را با Add to Home Screen نصب کنید.</p>
+              <p class="note-muted" style="margin-top:8px" data-i18n="pushNote">در صورت فعال‌بودن، هنگام نشتی آب یا باتری ۵.۸ تا ۶.۰ ولت (با هر تله‌متری) و زیر ۵.۸ ولت (هر ۲۰ ثانیه حتی بیرون برنامه)، گوشی اعلان و زنگ می‌دهد. در آیفون ابتدا سایت را با Add to Home Screen نصب کنید.</p>
             </div>
 
             <div class="set-blk">
@@ -1026,7 +1035,7 @@
   </div></div>
 
   <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
-  <script data-cfasync="false" src="sayra-boot.js?v=5.2.8aeff282"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.e6b33496"></script>
   <script data-cfasync="false">
     setTimeout(function () {
       if (typeof window.selectRole === 'function' || navigator.onLine === false) return;

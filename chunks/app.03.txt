@@ -1,4 +1,89 @@
-    u = ($('suUser') && $('suUser').value || '').trim();
+isplay = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
+  window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
+
+  /* Native browser / OS Password Manager (Google / Apple Keychain) handles credential suggestions directly on #hostEmail/#hostPass */
+  window.renderSavedLogins = function () {};
+
+  function notifyPasswordManagerLogin(email, pass) {
+    try {
+      var frm = $('hostLoginForm');
+      if (frm && frm.target === 'sxAuthSink') {
+        try { HTMLFormElement.prototype.submit.call(frm); } catch (e) {}
+      }
+      if (window.history && window.history.pushState) {
+        var baseUrl = location.pathname + (location.search || '');
+        window.history.pushState({ sayra: 'app' }, '', baseUrl + '#dashboard');
+      }
+      if (navigator.credentials && window.PasswordCredential && email && pass) {
+        var cred = new window.PasswordCredential({
+          id: email,
+          password: pass,
+          name: (currentUser && currentUser.username) || email
+        });
+        navigator.credentials.store(cred).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  window.hostLoginSubmit = async function () {
+    var email = (($('hostEmail') && $('hostEmail').value) || '').trim().toLowerCase();
+    var pass = (($('hostPass') && $('hostPass').value) || '');
+    hideAuthError();
+    if (!email || !pass) { showAuthError(T('errFillAllFields')); return; }
+
+    var netOffline = navigator.onLine === false || !S.sb || !S.ready;
+    if (!netOffline && S.checkCloudReachable) {
+      try { if (!(await S.checkCloudReachable(3500))) netOffline = true; } catch (e) {}
+    }
+    if (netOffline) {
+      var off = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+      if (!off.ok) { showAuthError(off.reason === 'bad_creds' ? T('errBadCreds') : T('errOfflineNeedCache')); return; }
+      currentUser = off.user;
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, true);
+      connMode = connMode === 'online' ? 'sms' : connMode;
+      notifyPasswordManagerLogin(email, pass);
+      enterApp();
+      return;
+    }
+
+    var btn = $('btnHostLoginSubmit'); if (btn) btn.disabled = true;
+    try {
+      var res = await S.sb.auth.signInWithPassword({ email: email, password: pass });
+      if (res.error || !res.data || !res.data.user) {
+        if (/fetch|network|timeout|abort|failed/i.test(res.error && res.error.message || '')) {
+          var off2 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+          if (off2.ok) { currentUser = off2.user; connMode = 'sms'; notifyPasswordManagerLogin(email, pass); enterApp(); return; }
+        }
+        showAuthError(T('errBadCreds'));
+        return;
+      }
+      var uid = res.data.user.id;
+      var hr = await S.sb.from('hosts').select('*').eq('id', uid).maybeSingle();
+      var row = hr.data;
+      if (hr.error || !row) { showAuthError(T('errBadCreds')); return; }
+      currentUser = {
+        role: 'host', uid: uid, username: row.username,
+        email: row.email, mobile: row.mobile, referralCode: row.referral_code || row.host_code || ''
+      };
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, true);
+      notifyPasswordManagerLogin(email, pass);
+      enterApp();
+    } catch (e) {
+      var off3 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+      if (off3.ok) { currentUser = off3.user; connMode = 'sms'; notifyPasswordManagerLogin(email, pass); enterApp(); return; }
+      showAuthError(T('errNet'));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.sendActivationCode = async function (isResend) {
+    hideAuthError();
+    var u, em, pw, mob;
+    if (isResend && pendingSignup) {
+      u = pendingSignup.username; em = pendingSignup.email; pw = pendingSignup.password; mob = pendingSignup.mobile;
+    } else {
+      u = ($('suUser') && $('suUser').value || '').trim();
       em = ($('suEmail') && $('suEmail').value || '').trim().toLowerCase();
       pw = ($('suPass') && $('suPass').value || '').trim();
       mob = S.cleanPhone ? S.cleanPhone(($('suMobile') && $('suMobile').value) || '') : (($('suMobile') && $('suMobile').value) || '').trim();
@@ -306,7 +391,11 @@
     var stamp = String(b.id) + '@' + String(tsMs || 0);
     if (lastWarnedBatTs[b.id] === stamp) return;
     lastWarnedBatTs[b.id] = stamp;
-    toast(T(tier === 'cutoff' ? 'batWarnCutoff' : 'batWarnLow') + ' (' + F(vbat, 2) + ' V)', 'err');
+    var msg = T(tier === 'cutoff' ? 'batWarnCutoff' : 'batWarnLow') + ' (' + F(vbat, 2) + ' V)';
+    toast(msg, 'err');
+    if (tier === 'low') {
+      fireOsNotification(T('batAlertTitle'), bName(b) + ' — ' + msg, 'rayka-lowbat-' + b.id);
+    }
   }
 
   var locNameTried = new Set();
@@ -352,6 +441,10 @@
     if (t.battery_voltage !== null && t.battery_voltage !== undefined) {
       b.vbat = Number(t.battery_voltage);
       b.soc = S.estimateSocFromVoltage ? S.estimateSocFromVoltage(b.vbat) : Math.max(0, Math.min(100, Math.round(((b.vbat - 6.0) / 2.0) * 100)));
+      if (b.vbat > 0 && b.vbat < 5.8) {
+        b.sw.sp = false;
+        b.meta = Object.assign({}, b.meta || {}, { robot: false });
+      }
     }
     if (t.temp_in !== null && t.temp_in !== undefined) b.ti = Number(t.temp_in);
     if (t.temp_ext !== null && t.temp_ext !== undefined) b.to = Number(t.temp_ext);
@@ -386,7 +479,15 @@
     }
     if (!opts.skipIdb && S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
     if (isNewPacket && t.battery_voltage !== null && t.battery_voltage !== undefined) {
-      maybeWarnLowBat(b, t.battery_voltage, tsMs, !opts.silent);
+      var vNow = Number(t.battery_voltage);
+      maybeWarnLowBat(b, vNow, tsMs, !opts.silent);
+      if (vNow > 0 && vNow < 5.8) {
+        if (role === 'host') saveBuoyMeta(b);
+        if (!opts.silent) {
+          toast(T('batCutoffAutoOff', { name: bName(b), v: F(vNow, 2) }), 'err');
+          showAlert('cutoff', t);
+        }
+      }
     }
     if (!opts.skipLoc) autoNameLocation(b);
     persistBuoySnapshot();
@@ -475,110 +576,4 @@
         detailBuoyId = activeBuoyId;
       }
       persistBuoySnapshot();
-      applyBuoy(activeBuoyId);
-      if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
-      renderFleet();
-      startPairPoll();
-    } catch (e) {}
-  }
-
-  async function fetchLatestTelemetryForAllBuoys() {
-    if (!S.sb || !S.ready || !buoys.length || navigator.onLine === false) return;
-    try {
-      var ids = buoys.map(function (b) { return b.id; });
-      var res = await S.sb.from('telemetry').select('*').in('buoy_id', ids)
-        .order('device_ts', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false }).limit(500);
-      if (res.error || !Array.isArray(res.data)) return;
-      if (S.cacheTelemetryBatchLocally && res.data.length) {
-        S.cacheTelemetryBatchLocally(res.data, true);
-      }
-      var seen = {};
-      res.data.forEach(function (r) {
-        if (seen[r.buoy_id]) return;
-        seen[r.buoy_id] = true;
-        applyTelemetryRecord(r, { alreadyOnServer: true, silent: true, skipIdb: true });
-      });
-    } catch (e) {}
-  }
-
-  async function syncBuoyStatesFromBackend() {
-    if (!S.sb || !S.ready || !currentUser || !buoys.length || navigator.onLine === false) return;
-    try {
-      var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
-      var res = await S.sb.from('buoys').select('id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number').eq('owner_id', ownerId);
-      if (!res.error && Array.isArray(res.data)) res.data.forEach(applyBuoyRowState);
-    } catch (e) {}
-  }
-
-  async function loadRelayKey() {
-    if (role !== 'host' || !S.sb || !S.ready || navigator.onLine === false) return;
-    try {
-      var res = await S.sb.rpc('get_my_relay_key');
-      if (!res.error && typeof res.data === 'string' && res.data) {
-        relayKeyValue = res.data;
-        if (S.setRelayKeyCached) S.setRelayKeyCached(relayKeyValue);
-        if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;
-      }
-    } catch (e) {}
-  }
-
-  async function startGuestSession(name, mobile, referral) {
-    if (!S.sb || !S.ready) return;
-    try {
-      var r = await S.sb.rpc('guest_session_start', {
-        p_mobile: mobile, p_referral: referral, p_name: name, p_user_agent: (navigator.userAgent || '').slice(0, 200)
-      });
-      if (!r.error && r.data) {
-        guestSessionId = r.data;
-        clearInterval(guestPingTimer);
-        guestPingTimer = setInterval(function () { if (guestSessionId && S.sb) S.sb.rpc('guest_session_ping', { p_id: guestSessionId }); }, 60000);
-      }
-    } catch (e) {}
-  }
-
-  window.loadGuestSessions = async function (showToast) {
-    if (role !== 'host' || !S.sb || !S.ready || navigator.onLine === false) return;
-    try {
-      var res = await S.sb.from('guest_sessions').select('*').order('login_at', { ascending: false }).limit(500);
-      if (res.error || !Array.isArray(res.data)) return;
-      guestLog = res.data;
-      renderGuestTable();
-      persistBuoySnapshot();
-      if (showToast) toastKey('guestsRefreshed', 'info');
-    } catch (e) {}
-  };
-
-  async function saveBuoyMeta(b, colPatch) {
-    if (!b) return;
-    b.meta = b.meta || {};
-    b.meta._metaTs = Date.now();
-    persistBuoySnapshot();
-    if (connMode === 'sms' && smsReceiver === 'proxy' && S.normalizeReceiverBase) {
-      try {
-        var pxBase = S.normalizeReceiverBase(localServerUrl);
-        if (pxBase) {
-          var pxUrl = pxBase + '/api/buoy-update';
-          var tk = (new URLSearchParams(location.search || '').get('k')) || (window.__RAYKA_LOCAL && (window.__RAYKA_LOCAL.k || window.__RAYKA_LOCAL.token)) || '';
-          if (tk) pxUrl += '?k=' + encodeURIComponent(tk);
-          fetch(pxUrl, {
-            method: 'POST',
-            headers: Object.assign({ 'Content-Type': 'application/json' }, tk ? { 'X-Local-Token': tk } : {}),
-            body: JSON.stringify(Object.assign({ buoy_id: b.id, meta: b.meta }, colPatch || {}))
-          }).catch(function () {});
-        }
-      } catch (e) {}
-    }
-    if (S.sb && S.ready && role === 'host' && connMode === 'online' && navigator.onLine !== false) {
-      try {
-        var upd = Object.assign({ meta: b.meta }, colPatch || {});
-        var r = await S.sb.from('buoys').update(upd).eq('id', b.id);
-        if (!r.error) return;
-      } catch (e) {}
-    }
-    if (S.markBuoyDirty && role === 'host') S.markBuoyDirty(b.id, colPatch || {}, b.meta);
-  }
-
-  function enterApp(r) {
-    role = (currentUser && currentUser.role) || r || role || 'host';
-    $('authScreen
+      applyBuoy(a

@@ -1,4 +1,81 @@
- = false;
+)' : 'var(--am)');
+    [].forEach.call($('gsmInlineInd').querySelectorAll('i'), function (el, idx) { el.classList.toggle('on', idx < bars); });
+
+    // GPS
+    $('gpsInlineInd').closest('.c').style.setProperty('--c', b.gps ? 'var(--gr)' : 'var(--am)');
+    $('sdt').innerHTML = Array.apply(null, Array(12)).map(function (_, k) {
+      return '<i class="' + (k < (b.sat || 0) ? 'on' : '') + '"></i>';
+    }).join('');
+    $('sat').textContent = (b.gps && b.sat) ? F(b.sat) : '—';
+    $('spd').textContent = b.spd || '—';
+    $('valCoords').textContent = (b.lat != null && b.lon != null) ? (Number(b.lat).toFixed(4) + '° N, ' + Number(b.lon).toFixed(4) + '° E') : '—';
+
+    // Attitude / 3D Marine Buoy Horizon (MPU-9250 from 4.ino)
+    var hasAtt = b.roll != null || b.pitch != null || b.yaw != null;
+    var rollV = b.roll != null ? Number(b.roll) : 0;
+    var pitchV = b.pitch != null ? Number(b.pitch) : 0;
+    var streaming = !!(window.SayraImuHorizon && window.SayraImuHorizon.isStreaming && window.SayraImuHorizon.isStreaming());
+    if (window.SayraImuHorizon && !streaming) {
+      window.SayraImuHorizon.setEuler(hasAtt ? b.roll : null, hasAtt ? b.pitch : null, hasAtt ? b.yaw : null);
+    }
+    if ($('attStatePill')) {
+      var rough = (hasAtt || streaming) && (Math.abs(rollV) > 25 || Math.abs(pitchV) > 25);
+      $('attStatePill').textContent = streaming ? 'LIVE /IMU' : (!hasAtt ? 'IMU' : (rough ? (lang === 'en' ? 'HIGH TILT' : 'موج شدید') : 'MPU-9250'));
+    }
+
+    // Temps
+    $('ti').textContent = b.ti != null ? F(b.ti, 1) : '—';
+    $('rh').textContent = b.rh != null ? F(b.rh) : '—';
+    $('to2').textContent = b.to != null ? F(b.to, 1) : '—';
+    $('tbi').style.width = (b.ti != null ? Math.min(100, Math.max(0, b.ti / 60 * 100)) : 0) + '%';
+    $('rbi').style.width = (b.rh != null ? Math.min(100, Math.max(0, b.rh)) : 0) + '%';
+    $('tbo').style.width = (b.to != null ? Math.min(100, Math.max(0, b.to / 45 * 100)) : 0) + '%';
+
+    // Controls + Master Buoy Power Off Lock
+    ['sp', 'sr', 'sd', 'swf'].forEach(function (k) {
+      var btn = $(k), on = !!(b.sw && b.sw[k]);
+      if (btn) { btn.classList.toggle('on', on); btn.closest('.sr').classList.toggle('is-on', on); }
+    });
+    syncCommandLockState();
+    $('qb').innerHTML = I('an', 15) + '<span>' + esc(bName(b)) + '</span>';
+    $('mn2').innerHTML = buoys.map(function (x) {
+      return '<button type="button" class="' + (x.id === b.id ? 'on' : '') + '" onclick="applyBuoy(\'' + x.id + '\'); $(\'mn2\').classList.remove(\'s\')"><span>' + esc(bName(x)) + '</span><small class="ltr" style="color:var(--mu)">' + esc(x.part) + '</small></button>';
+    }).join('');
+    updateFanUI();
+    updateLiveMarkers(opts);
+    if (!(opts && opts.skipFocus)) focusLiveBuoy(b);
+  };
+
+  function syncCommandLockState() {
+    var b = curB(), isHost = role === 'host', poweredOn = !!(b && b.sw && b.sw.sp);
+    var allowCmds = !!b && isHost && poweredOn;
+    if ($('sp')) $('sp').disabled = !b || !isHost;
+    ['sr', 'sd', 'swf', 'btnTelem'].forEach(function (id) {
+      var el = $(id); if (!el) return;
+      el.disabled = !allowCmds;
+      var row = el.closest('.sr');
+      if (row) row.classList.toggle('cmd-off', !allowCmds);
+    });
+    if ($('srRowSp')) $('srRowSp').classList.toggle('cmd-off', !b || !isHost);
+    if ($('buoyOffNotice')) $('buoyOffNotice').style.display = (b && isHost && !poweredOn) ? 'block' : 'none';
+    var fanCard = document.querySelector('.L > .fan');
+    if (fanCard) fanCard.classList.toggle('cmd-off', !allowCmds);
+    ['fpw', 'fas', 'frg'].forEach(function (id) { if ($(id)) $(id).disabled = !allowCmds; });
+    [].forEach.call(document.querySelectorAll('#fseg button, #fm [data-l]'), function (btn) { btn.disabled = !allowCmds; });
+  }
+
+  /* ---------------- Live Leaflet Map (Classic Road/Coastal Style + Fast Failover + High Zoom) ---------------- */
+  function tileProviders() {
+    var hl = lang === 'en' ? 'en' : (lang === 'ar' ? 'ar' : 'fa');
+    return [
+      { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=' + hl + '&x={x}&y={y}&z={z}', opt: { subdomains: '0123', maxZoom: 20, maxNativeZoom: 19, attribution: '© Google Maps' } },
+      { url: 'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png', opt: { subdomains: 'abc', maxZoom: 20, maxNativeZoom: 18, attribution: '© OpenStreetMap DE' } },
+      { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opt: { subdomains: 'abc', maxZoom: 20, maxNativeZoom: 18, attribution: '© OpenStreetMap' } },
+      { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opt: { maxZoom: 20, maxNativeZoom: 18, attribution: '© Esri' } }
+    ];
+  }
+  function createResilientTileLayer(map) {
+    var list = tileProviders(), idx = 0, errCnt = 0, okSeen = false;
     var tl = L.tileLayer(list[0].url, list[0].opt).addTo(map);
     tl.on('tileload', function () { okSeen = true; errCnt = 0; });
     tl.on('tileerror', function () {
@@ -54,7 +131,7 @@
       '</div>' +
       '<div class="sx-pop-actions">' +
         '<button type="button" class="sx-pop-more" onclick="openBuoyDetail(\'' + esc(b.id) + '\')">' + I('info', 13) + ' <span>' + esc(T('moreInfo')) + '</span></button>' +
-        '<button type="button" class="sx-pop-route" onclick="routeToBuoy(\'' + esc(b.id) + '\')">' + I('map', 13) + ' <span>' + esc(T('routeBtn')) + '</span></button>' +
+        '<button type="button" class="sx-pop-route' + (routedBuoys[b.id] ? ' on' : '') + '" onclick="routeToBuoy(\'' + esc(b.id) + '\')">' + I('map', 13) + ' <span>' + esc(T(routedBuoys[b.id] ? 'routeActiveBtn' : 'routeBtn')) + '</span></button>' +
       '</div></div>';
   }
   function updateLiveMarkers() {
@@ -106,39 +183,103 @@
       liveMap.setView([b.lat, b.lon], z, { animate: false });
     } catch (e) {}
   }
-  window.clearBuoyRoute = function () {
+  function redrawAllBuoyRoutes() {
     liveRouteLayers.forEach(function (l) { try { if (liveMap) liveMap.removeLayer(l); } catch (e) {} });
     liveRouteLayers = [];
-    if ($('sxRouteBar')) { $('sxRouteBar').classList.remove('show'); $('sxRouteBar').innerHTML = ''; }
+    var ids = Object.keys(routedBuoys);
+    if (!ids.length || !liveMap) {
+      if ($('sxRouteBar')) { $('sxRouteBar').classList.remove('show'); $('sxRouteBar').innerHTML = ''; }
+      return;
+    }
+    var lastEntry = null;
+    ids.forEach(function (bid) {
+      var rt = routedBuoys[bid];
+      if (!rt) return;
+      lastEntry = rt;
+      var uIcon = L.divIcon({ className: '', html: '<div class="sx-user-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+      liveRouteLayers.push(L.marker(rt.user, { icon: uIcon }).addTo(liveMap));
+      if (rt.isRoad && rt.roadCoords && rt.roadCoords.length >= 2) {
+        liveRouteLayers.push(L.polyline(rt.roadCoords, { color: '#1d4ed8', weight: 8, opacity: 0.28 }).addTo(liveMap));
+        liveRouteLayers.push(L.polyline(rt.roadCoords, { color: '#2563eb', weight: 4.5, opacity: 0.96, lineCap: 'round', lineJoin: 'round' }).addTo(liveMap));
+        if (rt.seaKm > 0.03) {
+          var landIcon = L.divIcon({ className: '', html: '<div class="sx-land-pin"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
+          liveRouteLayers.push(L.marker(rt.landEnd, { icon: landIcon }).addTo(liveMap));
+          liveRouteLayers.push(L.polyline([rt.landEnd, rt.buoyPos], { color: '#0ea5e9', weight: 3.6, opacity: 0.92, dashArray: '8 7' }).addTo(liveMap));
+        }
+      } else {
+        liveRouteLayers.push(L.polyline([rt.user, rt.buoyPos], { color: '#1d4ed8', weight: 7.5, opacity: 0.32 }).addTo(liveMap));
+        liveRouteLayers.push(L.polyline([rt.user, rt.buoyPos], { color: '#3b82f6', weight: 4.2, opacity: 0.96, dashArray: '10 6' }).addTo(liveMap));
+      }
+    });
+    if (lastEntry && $('sxRouteBar')) {
+      var gmUrl = 'https://www.google.com/maps/dir/?api=1&origin=' + lastEntry.user[0].toFixed(6) + ',' + lastEntry.user[1].toFixed(6) + '&destination=' + lastEntry.buoyPos[0].toFixed(6) + ',' + lastEntry.buoyPos[1].toFixed(6);
+      var distPart = lastEntry.isRoad
+        ? (esc(T('routeLandLbl')) + ' <b class="ltr">' + F(lastEntry.roadKm, 1) + ' km</b> + ' + esc(T('routeSeaLbl')) + ' <b class="ltr">' + F(lastEntry.seaKm, 1) + ' km · ' + F(lastEntry.brg, 0) + '°</b>')
+        : (esc(T('routeRoadDirect')) + ' · <b class="ltr">' + F(lastEntry.totKm, 1) + ' km (' + F(lastEntry.distNm, 1) + ' NM · ' + F(lastEntry.brg, 0) + '°)</b>');
+      $('sxRouteBar').innerHTML =
+        '<span>' + esc(lastEntry.buoyName || T('routeActiveLbl')) + ': ' + distPart + '</span>' +
+        '<a href="' + gmUrl + '" target="_blank" rel="noopener">' + esc(T('gmapsOpen')) + '</a>' +
+        '<button type="button" class="sx-route-clr" onclick="clearBuoyRoute(\'' + esc(lastEntry.buoyId) + '\')" aria-label="Clear">✕</button>';
+      $('sxRouteBar').classList.add('show');
+    }
+  }
+  window.clearBuoyRoute = function (id) {
+    if (id) delete routedBuoys[id];
+    else routedBuoys = {};
+    redrawAllBuoyRoutes();
+    updateLiveMarkers();
   };
   window.routeToBuoy = function (id) {
     var b = buoys.find(function (x) { return x.id === id; }) || curB();
     if (!b || !isFinite(Number(b.lat)) || !isFinite(Number(b.lon))) return;
+    if (routedBuoys[b.id]) {
+      window.clearBuoyRoute(b.id);
+      return;
+    }
     if (!liveMap || typeof navigator === 'undefined' || !navigator.geolocation) { toast(T('routeNoGps'), 'err'); return; }
     toast(T('routeLocWait'), 'info');
-    navigator.geolocation.getCurrentPosition(function (pos) {
+    navigator.geolocation.getCurrentPosition(async function (pos) {
       var uLat = pos.coords.latitude, uLon = pos.coords.longitude;
       var bLat = Number(b.lat), bLon = Number(b.lon);
-      clearBuoyRoute();
-      var uIcon = L.divIcon({ className: '', html: '<div class="sx-user-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
-      liveRouteLayers.push(L.polyline([[uLat, uLon], [bLat, bLon]], { color: '#1d4ed8', weight: 7.5, opacity: 0.34 }).addTo(liveMap));
-      liveRouteLayers.push(L.polyline([[uLat, uLon], [bLat, bLon]], { color: '#3b82f6', weight: 4.2, opacity: 0.96, dashArray: '10 6' }).addTo(liveMap));
-      liveRouteLayers.push(L.marker([uLat, uLon], { icon: uIcon }).addTo(liveMap));
-      if (liveMarkers[b.id]) try { liveMarkers[b.id].closePopup(); } catch (e) {}
-      liveMap.fitBounds([[uLat, uLon], [bLat, bLon]], { padding: [44, 44], maxZoom: 17 });
-      var distKm = haversineM(uLat, uLon, bLat, bLon) / 1000;
-      var distNm = distKm * 0.539957;
       var y = Math.sin((bLon - uLon) * Math.PI / 180) * Math.cos(bLat * Math.PI / 180);
       var x = Math.cos(uLat * Math.PI / 180) * Math.sin(bLat * Math.PI / 180) - Math.sin(uLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.cos((bLon - uLon) * Math.PI / 180);
       var brg = ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
-      var gmUrl = 'https://www.google.com/maps/dir/?api=1&origin=' + uLat.toFixed(6) + ',' + uLon.toFixed(6) + '&destination=' + bLat.toFixed(6) + ',' + bLon.toFixed(6);
-      if ($('sxRouteBar')) {
-        $('sxRouteBar').innerHTML =
-          '<span>' + esc(T('routeActiveLbl')) + ': <b class="ltr">' + F(distKm, 1) + ' km (' + F(distNm, 1) + ' NM · ' + F(brg, 0) + '°)</b></span>' +
-          '<a href="' + gmUrl + '" target="_blank" rel="noopener">' + esc(T('gmapsOpen')) + '</a>' +
-          '<button type="button" class="sx-route-clr" onclick="clearBuoyRoute()" aria-label="Clear">✕</button>';
-        $('sxRouteBar').classList.add('show');
+      var totKm = haversineM(uLat, uLon, bLat, bLon) / 1000;
+      var entry = {
+        buoyId: b.id, buoyName: bName(b), user: [uLat, uLon], buoyPos: [bLat, bLon],
+        landEnd: [uLat, uLon], roadCoords: null, isRoad: false,
+        roadKm: 0, seaKm: totKm, totKm: totKm, distNm: totKm * 0.539957, brg: brg
+      };
+      if (navigator.onLine !== false) {
+        try {
+          var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          var tmo = ac ? setTimeout(function () { try { ac.abort(); } catch (e) {} }, 6000) : null;
+          var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + uLon.toFixed(6) + ',' + uLat.toFixed(6) + ';' + bLon.toFixed(6) + ',' + bLat.toFixed(6) + '?overview=full&geometries=geojson';
+          var resp = await fetch(osrmUrl, ac ? { signal: ac.signal } : {});
+          if (tmo) clearTimeout(tmo);
+          if (resp && resp.ok) {
+            var j = await resp.json();
+            var r0 = j && j.routes && j.routes[0];
+            var coords = r0 && r0.geometry && Array.isArray(r0.geometry.coordinates) ? r0.geometry.coordinates : null;
+            if (coords && coords.length >= 2) {
+              entry.roadCoords = coords.map(function (pt) { return [pt[1], pt[0]]; });
+              entry.landEnd = entry.roadCoords[entry.roadCoords.length - 1];
+              entry.isRoad = true;
+              entry.roadKm = (Number(r0.distance) || 0) / 1000;
+              entry.seaKm = haversineM(entry.landEnd[0], entry.landEnd[1], bLat, bLon) / 1000;
+            }
+          }
+        } catch (e) {}
       }
+      routedBuoys[b.id] = entry;
+      redrawAllBuoyRoutes();
+      updateLiveMarkers();
+      try {
+        var bnds = L.latLngBounds([entry.user, entry.buoyPos]);
+        if (entry.roadCoords) entry.roadCoords.forEach(function (pt) { bnds.extend(pt); });
+        liveMap.fitBounds(bnds, { padding: [44, 44], maxZoom: 17 });
+      } catch (e) {}
+      if (liveMarkers[b.id]) try { liveMarkers[b.id].closePopup(); } catch (e) {}
     }, function () {
       toast(T('routeNoGps'), 'err');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
@@ -146,16 +287,21 @@
 
   /* ---------------- Fan Control & Curve SVG ---------------- */
   function fcurve() {
-    var b = curB(), S = b.fan, Tval = b.ti, p = [];
+    var b = curB(); if (!b) return;
+    var S = b.fan || { m: 0, a: 1, p: 60 }, hasT = b.ti != null && isFinite(Number(b.ti));
+    var Tval = hasT ? Math.max(0, Math.min(70, Number(b.ti))) : 25;
     var fn = function (t) { return S.a ? (t <= 35 ? 40 : t >= 60 ? 100 : 40 + (t - 35) / 25 * 60) : S.p; };
-    var X = function (t) { return 8 + t / 70 * 264; }, Y = function (v) { return 78 - v / 100 * 68; };
-    for (var t = 0; t <= 70; t += 5) p.push(X(t).toFixed(1) + ' ' + Y(fn(t)).toFixed(1));
+    var L = 30, R = 272, T_ = 14, B = 84;
+    var X = function (t) { return L + t / 70 * (R - L); }, Y = function (v) { return B - v / 100 * (B - T_); };
+    var p = []; for (var t = 0; t <= 70; t += 5) p.push(X(t).toFixed(1) + ' ' + Y(fn(t)).toFixed(1));
     var d = 'M' + p.join(' L'), mx = X(Tval), my = Y(fn(Tval));
+    var y40 = Y(40).toFixed(1), x35 = X(35).toFixed(1), x60 = X(60).toFixed(1);
     $('fcv').innerHTML =
       '<defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--aq)" stop-opacity=".35"/><stop offset="1" stop-color="var(--aq)" stop-opacity="0"/></linearGradient></defs>' +
-      '<g stroke="var(--st2)" stroke-dasharray="2 5"><path d="M8 10H272M8 44H272M8 78H272"/></g>' +
-      '<path d="' + d + ' L272 78 L8 78Z" fill="url(#fg)"/><path d="' + d + '" fill="none" stroke="var(--aq)" stroke-width="2.5" stroke-linecap="round"/>' +
-      '<path d="M' + mx + ' 10V78" stroke="var(--am)" stroke-dasharray="3 4"/><circle cx="' + mx + '" cy="' + my + '" r="5" fill="var(--am)" stroke="var(--bg)" stroke-width="2"/>';
+      '<g stroke="var(--st2)" stroke-dasharray="2 4"><path d="M' + L + ' ' + T_ + 'H' + R + 'M' + L + ' ' + y40 + 'H' + R + 'M' + L + ' ' + B + 'H' + R + '"/><path d="M' + x35 + ' ' + T_ + 'V' + B + 'M' + x60 + ' ' + T_ + 'V' + B + '"/></g>' +
+      '<g fill="var(--mu)" font-size="8.5" font-weight="700" font-family="inherit"><text x="2" y="' + (T_ + 4) + '">100%</text><text x="6" y="' + (+y40 + 3) + '">40%</text><text x="12" y="' + (B + 2) + '">0%</text></g>' +
+      '<path d="' + d + ' L' + R + ' ' + B + ' L' + L + ' ' + B + 'Z" fill="url(#fg)"/><path d="' + d + '" fill="none" stroke="var(--aq)" stroke-width="2.5" stroke-linecap="round"/>' +
+      (hasT ? ('<path d="M' + mx.toFixed(1) + ' ' + T_ + 'V' + B + '" stroke="var(--am)" stroke-dasharray="3 3"/><circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="4.5" fill="var(--am)" stroke="var(--bg)" stroke-width="2"/><text x="' + Math.min(R - 46, Math.max(L + 2, mx - 18)).toFixed(1) + '" y="' + (my > T_ + 16 ? (my - 8).toFixed(1) : (my + 14).toFixed(1)) + '" fill="var(--am)" font-size="9" font-weight="800">' + Math.round(b.ti) + '°C→' + Math.round(fn(Tval)) + '%</text>') : '');
   }
   function updateFanUI() {
     var b = curB();
@@ -315,166 +461,4 @@
     }
 
     if (connMode === 'esp' && S.sendNearEspCommand) {
-      var er = await S.sendNearEspCommand(getEspBaseUrl(), { buoy_id: b.id, kind: kind, params: params, sms: smsBody });
-      if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
-    }
-
-    if (iosSmsOpened) {
-      if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
-      applyFn && applyFn();
-      toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-      return 'sms_opened';
-    }
-
-    // Offline SMS Self (or offline queue): stamp SEQ and open Messages directly, and sync metadata/queue cleanly when back online
-    var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-    var finalSms = smsBody.replace(/,SEQ=[A-Z0-9]+/i, '');
-    if (!/^RAYKA:SET,/i.test(finalSms) && finalSms.indexOf('SEQ=') === -1) finalSms = finalSms + ',SEQ=' + seq;
-    else if (finalSms.indexOf('SEQ=') === -1) finalSms = finalSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + seq + ',');
-    recordOutboxItem(b.sim, seq, finalSms, b.id, 'wait');
-    if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, finalSms);
-    else if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind, deliver: 'client' }, params || {}) });
-    applyFn && applyFn();
-    toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-    return 'sms_opened';
-  }
-
-  function executeSwitchCmd(k, to) {
-    var b = curB(); if (!b) return;
-    var p = $(PEND_IDS[k]), btn = $(k), bar = $('bar-' + k);
-    if (p) p.classList.add('s');
-    if (bar) bar.classList.add('run');
-    btn.disabled = true; btn.classList.remove('q');
-    var kind = k === 'swf' ? 'wifi' : 'switch';
-    var params = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { on: to };
-    var part = k === 'sp' ? ('ROBOT=' + (to ? 1 : 0)) : k === 'sr' ? ('SKT=' + (to ? 1 : 0)) : k === 'sd' ? ('DISP=' + (to ? 1 : 0)) : ('WIFI=' + (to ? 1 : 0));
-    var smsCmd = 'RAYKA:SET,ID=' + b.id + ',' + part;
-    var metaPatch = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { wifi: to };
-
-    runUnifiedCommand(b, kind, params, smsCmd, function () {
-      b.sw[k] = to;
-      b.meta = Object.assign({}, b.meta || {}, metaPatch);
-      saveBuoyMeta(b);
-      applyBuoy(b.id);
-    }, function () {
-      applyBuoy(b.id);
-    }, T(SW_KEYS[k])).finally(function () {
-      if (p) p.classList.remove('s');
-      if (bar) bar.classList.remove('run');
-      btn.disabled = false;
-      syncCommandLockState();
-    });
-  }
-
-  ['sp', 'sr', 'sd', 'swf'].forEach(function (k) {
-    $(k).onclick = function () {
-      if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-      var b = curB(); if (!b) return;
-      if (k !== 'sp' && !b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-      var next = !b.sw[k], nm = T(SW_KEYS[k]), label = nm + ' · ' + (next ? 'ON' : 'OFF');
-      var part = k === 'sp' ? ('ROBOT=' + (next ? 1 : 0)) : k === 'sr' ? ('SKT=' + (next ? 1 : 0)) : k === 'sd' ? ('DISP=' + (next ? 1 : 0)) : ('WIFI=' + (next ? 1 : 0));
-      var smsLine = 'RAYKA:SET,ID=' + b.id + ',' + part;
-      var qLabel = lang === 'en' ? 'Queue' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
-      openConfirm(nm + (next ? (lang === 'en' ? ' ON?' : ' روشن شود؟') : (lang === 'en' ? ' OFF?' : ' خاموش شود؟')) + '\n[' + smsLine + ']', [
-        { label: T('cancelBtn') },
-        { label: qLabel, cls: 'btn-warn', fn: function () {
-          batchQ = batchQ.filter(function (x) { return x.k !== k; });
-          batchQ.push({ k: k, to: next, part: part, label: label, buoyId: b.id, phone: b.sim });
-          $(k).classList.add('q'); renderBatchQ();
-        }},
-        { label: T('sendBtn'), cls: 'btn-pri', fn: function () { executeSwitchCmd(k, next); } }
-      ]);
-    };
-  });
-
-  /* Unified Command Confirmation + SMS Command Dispatch Helper (with Queue option in BOTH Online & Offline modes) */
-  function dispatchCommandSms(cmdLabel, smsBody, targetBuoy, applyFn, revertFn, apiKind, apiParams, setParts) {
-    var b = targetBuoy || curB(); if (!b) return;
-    var msg = T('cmdSendConfirm', { lbl: cmdLabel }) + '\n[' + smsBody + ']';
-    var qLabel = lang === 'en' ? 'Queue SMS' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
-    openConfirm(msg, [
-      { label: T('cancelBtn'), fn: function () { if (revertFn) revertFn(); } },
-      { label: qLabel, cls: 'btn-warn', fn: function () {
-        batchQ.push({
-          k: null, kind: apiKind || null, params: apiParams || null, parts: setParts || null,
-          label: cmdLabel, body: smsBody, buoyId: b.id, phone: b.sim, applyFn: applyFn, revertFn: revertFn
-        });
-        renderBatchQ();
-      }},
-      { label: T('sendBtn'), cls: 'btn-pri', fn: function () {
-        if (apiKind) {
-          runUnifiedCommand(b, apiKind, apiParams, smsBody, applyFn, revertFn, cmdLabel);
-        } else {
-          if (applyFn) applyFn();
-          recordOutboxItem(b.sim, '', smsBody, b.id, 'wait');
-          if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, smsBody);
-          toastKey('cmdSentOk', 'ok', { lbl: cmdLabel });
-        }
-      }}
-    ]);
-  }
-  window.triggerInstantTelem = function () {
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var btn = $('btnTelem'), bar = $('bar-telem');
-    dispatchCommandSms(T('ctlTelem'), 'RAYKA:SET,ID=' + b.id + ',TELEM=1', b, function () {
-      if (btn) btn.classList.add('busy');
-      if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendingBtn');
-      if (bar) bar.classList.add('run');
-      setTimeout(function () {
-        if (btn) btn.classList.remove('busy');
-        if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendBtn');
-        if (bar) bar.classList.remove('run');
-      }, 1200);
-    }, null, 'telem', {}, ['TELEM=1']);
-  };
-
-  /* ---------------- Fleet Management ---------------- */
-  window.renderFleet = function () {
-    var grid = $('fleetGrid'), isHost = role === 'host', isOff = connMode !== 'online' || navigator.onLine === false;
-    $('btnAddBuoy').style.display = isHost ? '' : 'none';
-    $('fleetLockNote').style.display = (!isHost || isOff) ? 'block' : 'none';
-    $('fleetLockNote').textContent = !isHost ? T('fleetGuestLock') : T('fleetOffLock');
-
-    var stLabel = {
-      has_data: [T('stHasData'), 'var(--gr)'],
-      connected: [T('stConnected'), 'var(--bl)'],
-      pending_buoy: [T('stPendingBuoy'), 'var(--am)'],
-      pending_host: [T('stPendingHost'), 'var(--am)']
-    };
-    grid.innerHTML = buoys.map(function (b) {
-      var st = stLabel[b.pairStatus] || stLabel.connected;
-      var active = b.id === pendingBuoyId;
-      var menu = isHost ? (
-        '<div class="bc-dots" onclick="event.stopPropagation()">' +
-          '<button type="button" class="ib" style="width:30px;height:30px" onclick="toggleBuoyMenu(\'' + b.id + '\')">⋮</button>' +
-          '<div class="bc-menu" id="bmenu-' + b.id + '">' +
-            (b.pairStatus === 'pending_host' ? '<button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
-            (b.pairStatus === 'pending_buoy' ? '<button type="button" onclick="openModal(\'pairPassModal\',\'' + b.id + '\')">' + T('menuPairPass') + '</button><button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
-            '<button type="button" onclick="openModal(\'editModal\',\'' + b.id + '\')">' + T('menuEdit') + '</button>' +
-            '<button type="button" class="dng" onclick="deleteDemoBuoy(\'' + b.id + '\')">' + T('menuDelete') + '</button>' +
-          '</div>' +
-        '</div>'
-      ) : '';
-      return '<div class="g buoy-card ' + (active ? 'active' : '') + '" onclick="previewFleetBuoy(\'' + b.id + '\')">' +
-        '<div class="bc-top">' +
-          '<span class="bc-id">' + I('an', 14) + ' ' + esc(b.id) + '</span>' +
-          menu +
-        '</div>' +
-        '<div class="bc-st-row"><span class="pill-badge" style="--c:' + st[1] + '">' + esc(st[0]) + '</span></div>' +
-        '<div style="font-weight:800;font-size:.94rem;overflow-wrap:anywhere">' + esc(bName(b)) + '</div>' +
-        '<div style="font-size:.75rem;color:var(--mu);margin-top:2px;overflow-wrap:anywhere">' + esc(bPlace(b)) + '</div>' +
-        '<div class="bc-foot"><span>' + T('voltageLbl') + ' <b class="ltr">' + F(b.vbat, 1) + ' V</b></span><span class="pill-badge" style="--c:' + socToColor(b.soc) + '">' + F(b.soc) + (lang === 'en' ? '%' : '٪') + '</span></div>' +
-      '</div>';
-    }).join('');
-  };
-  window.previewFleetBuoy = function (id) { pendingBuoyId = id; renderFleet(); };
-  window.openBuoyDetail = function (id) { detailBuoyId = id; showSection('buoy-detail'); };
-  window.toggleBuoyMenu = function (id) {
-    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { if (m.id !== 'bmenu-' + id) m.classList.remove('s'); });
-    var el = $('bmenu-' + id); if (el) el.classList.toggle('s');
-  };
-  window.saveFleetSelection = function () { applyBuoy(pendingBuoyId); renderFleet(); toastKey('saved'); };
-  window.deleteDemoBuoy = async function (id) {
-    if (role
+      var er = await S.sendNearEspCommand(getEspBaseUrl(), { buoy_id: b.id, kind: kind, params: params

@@ -1,8 +1,8 @@
-const MANIFEST_V = '5.2.8aeff282';
+const MANIFEST_V = '5.2.e6b33496';
 const CACHE_NAME = 'sayra-pwa-v' + MANIFEST_V;
 const CHUNK_COUNTS = {
   libs: 21,
-  app: 12,
+  app: 13,
   imu: 2,
   map: 17,
   font: 5,
@@ -12,6 +12,7 @@ const CHUNK_COUNTS = {
 const CORE_ASSETS = [
   './',
   './index.html',
+  './auth-complete.html',
   './manifest.json',
   './cert/sayra-ca.crt',
   './cert/sayra-ca.mobileconfig',
@@ -88,12 +89,34 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
+  if (event.data.type === 'SHOW_ALERT_NOTIF' && self.registration && self.registration.showNotification) {
+    event.waitUntil(self.registration.showNotification(event.data.title || 'هشدار سامانه سایرا', {
+      body: event.data.body || '',
+      tag: event.data.tag || 'rayka-alert',
+      renotify: true,
+      requireInteraction: true,
+      silent: false,
+      vibrate: [500, 200, 500, 200, 900],
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { url: './' }
+    }));
+  }
 });
 
 self.addEventListener('fetch', (event) => {
+  const reqUrl = new URL(event.request.url);
+  if (event.request.method === 'POST' && /\/auth-complete\.html$/i.test(reqUrl.pathname)) {
+    event.respondWith(new Response('<!doctype html><html><body>OK</body></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+    }));
+    return;
+  }
   if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
+  const url = reqUrl;
   if (url.origin !== self.location.origin) return;
   if (url.searchParams.get('reset') === '1') return;
 
