@@ -1,4 +1,100 @@
-tion stx(k) { var t = SX_SHARE[lang] || SX_SHARE.fa; return t[k] !== undefined ? t[k] : SX_SHARE.fa[k]; }
+('msFarProxyBtn').onclick = function () { msView = 'hostlink'; renderModeSheet(); };
+    if ($('msProxyConnBtn')) $('msProxyConnBtn').onclick = function () {
+      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim();
+      if (u) {
+        localServerUrl = u;
+        try { localStorage.setItem('rayka_local_server_url', u); } catch (e) {}
+      }
+      setConnMode('sms', 'proxy');
+      closeModeSheet();
+      pollLocalNetwork();
+      toastKey('saved');
+    };
+    if ($('msOpenProxyTabBtn')) $('msOpenProxyTabBtn').onclick = function () {
+      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim() || localServerUrl;
+      if (u) { try { window.open(u, '_blank'); } catch (e) { location.href = u; } }
+    };
+    if ($('msBackFarBtn')) $('msBackFarBtn').onclick = function () { msView = 'far'; renderModeSheet(); };
+    if ($('msEspBtn')) $('msEspBtn').onclick = function () { setConnMode('esp', 'self'); closeModeSheet(); };
+    if ($('msEspOpenBtn')) $('msEspOpenBtn').onclick = function () { var u = getEspBaseUrl(); try { window.open(u, '_blank'); } catch (e) { location.href = u; } };
+    if ($('msCopyPass')) $('msCopyPass').onclick = function () { copyText('SAYRA-1405'); toastKey('copied'); };
+    if ($('msBackBtn')) $('msBackBtn').onclick = function () { msView = 'pick'; renderModeSheet(); };
+    if ($('msOnBtn')) $('msOnBtn').onclick = function () { setConnMode('online'); closeModeSheet(); };
+  }
+
+  /* Exact v4.6 Localized 5-Step Animated Share Wizard (centered Desktop & iPhone) */
+  var SX_SHARE = {
+    fa: {
+      title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیامک بویه را چگونه می‌گیرد؟',
+      host: 'میزبان', hostS: 'مدیریت کامل بویه', guest: 'مهمان', guestS: 'فقط مشاهده',
+      online: 'آنلاین', onlineS: 'از راه اینترنت و سرور', offline: 'آفلاین', offlineS: 'بدون اینترنت',
+      near: 'نزدیک بویه', nearS: 'وصل به وای‌فای خود بویه', far: 'دور از بویه', farS: 'پیامک',
+      fphone: 'اتصال به گوشی دریافت‌کننده', fphoneS: 'وای‌فای/هات‌اسپات گوشی‌ای که پیامک را می‌گیرد', fself: 'خودش دریافت‌کننده است', fselfS: 'سیم‌کارت خودش در لیست بویه',
+      fnone: 'از همه دور است', fnoneS: 'نه به بویه و نه به گوشی گیرنده دسترسی دارد',
+      s5: 'کدام گوشی پیامک بویه را می‌گیرد؟', wthis: 'همین گوشی', wthisS: 'لینک از اشتراک میزبان همین گوشی ساخته می‌شود', wother: 'گوشی دیگر', wotherS: 'گوشی‌ای که الان دست من نیست',
+      wifiQ: 'وای‌فای بویه', appQ: 'اپ / داشبورد', stepsT: 'مراحل', qrHint: 'این QR را با دوربین گوشی اسکن کنید.',
+      onlineN: 'آیفون: در PWA باز می‌شود. اندروید: اگر اپ نصب باشد همان اپ، وگرنه سایت.',
+      nearN: 'اول QR وای‌فای بویه را اسکن کنید و وصل شوید، بعد QR دوم (اپ) را. دسترسی نزدیک بویه برای گوشی متصل به شبکه محلی بویه است.',
+      hostPhoneN: 'اول شخص باید به وای‌فای یا هات‌اسپات «گوشی دریافت‌کننده» وصل شود، بعد این QR را اسکن کند.',
+      hoN: 'لینک گوشی دیگر از اینجا ساخته نمی‌شود، چون آدرس محلی آن گوشی فقط روی خودش معلوم است. اشتراک باید روی همان گوشی باز شود.',
+      selfN: 'شمارهٔ شخص باید در لیست شماره‌های واسط بویه ثبت شود (توسط میزبان). متن زیر را برای ثبت بفرستید:',
+      nnN: 'در این وضعیت راهی برای دیدن داده نیست مگر اینکه شماره‌اش در لیست واسط ثبت شود (اپ خودش شماره‌ای اضافه نمی‌کند):',
+      guide: 'برای دیدن داده‌های بویه به صورت آفلاین، شمارهٔ موبایل خود را به میزبان بدهید تا در «لیست شماره‌های واسط» بویه ثبت شود.',
+      ios: 'آیفون (PWA): لینک آنلاین، لینک گوشی دریافت‌کننده، وای‌فای بویه (192.168.4.1) و پیامک آفلاین از طریق شورت‌کات آیفون پشتیبانی می‌شود.',
+      onS1: 'QR را اسکن کنید', onS2: 'اپ/سایت باز می‌شود', onS3: 'وارد شوید یا ثبت‌نام کنید',
+      nrS1: 'QR وای‌فای بویه را اسکن و وصل شوید', nrS2: 'QR دوم (اپ) را اسکن کنید', nrS3: 'داشبورد بویه باز می‌شود',
+      hpS1: 'گوشی دریافت‌کننده: هات‌اسپات را روشن کنید', hpS2: 'گوشی مقابل: به وای‌فای آن گوشی وصل شود', hpS3: 'QR را اسکن کند تا داشبورد باز شود',
+      hoS1: 'روی گوشی دریافت‌کننده، همین «اشتراک‌گذاری» را باز کنید', hoS2: 'همان مسیر را تا QR نهایی بروید', hoS3: 'QR یا لینک را برای او بفرستید',
+      sfS1: 'شمارهٔ موبایل شخص را بگیرید', sfS2: 'میزبان آن را در «لیست شماره‌های واسط» ثبت کند', sfS3: 'بویه از این به بعد پیامک را برای او هم می‌فرستد'
+    },
+    en: {
+      title: 'Share the app and dashboard', s1: 'Who is it for?', s2: 'Does it have internet?', s3: 'Where is it?', s4: 'How does it get buoy SMS?',
+      host: 'Host', hostS: 'Full buoy control', guest: 'Guest', guestS: 'View only',
+      online: 'Online', onlineS: 'Via internet & server', offline: 'Offline', offlineS: 'No internet',
+      near: 'Near the buoy', nearS: 'Join buoy Wi-Fi', far: 'Far from the buoy', farS: 'SMS',
+      fphone: 'Connect to receiver phone', fphoneS: 'Hotspot of phone receiving SMS', fself: 'Receives SMS itself', fselfS: 'SIM is in buoy relay list',
+      fnone: 'Far from everything', fnoneS: 'No access to buoy or receiver phone',
+      s5: 'Which phone receives SMS?', wthis: 'This phone', wthisS: 'Build link from this device', wother: 'Another phone', wotherS: 'Phone I do not have right now',
+      wifiQ: 'Buoy Wi-Fi', appQ: 'App / Dashboard', stepsT: 'Steps', qrHint: 'Scan this QR with the phone camera.',
+      onlineN: 'Opens PWA on iPhone or web dashboard.',
+      nearN: 'Scan the buoy Wi-Fi QR first to join, then scan the second App QR.',
+      hostPhoneN: 'The other phone must join the receiver phone hotspot first, then scan this QR.',
+      hoN: 'Another phone link must be opened directly on that phone to read its local address.',
+      selfN: 'Their mobile number must be added to the buoy relay-number list by a Host. Send this guide:',
+      nnN: 'Without internet or proximity, registering their number in the relay list is required:',
+      guide: 'To view buoy data offline, give your mobile number to the host to add to the buoy relay-number list.',
+      ios: 'iPhone (PWA): Online link, receiver phone link, buoy Wi-Fi (192.168.4.1), and Offline iPhone Shortcuts SMS are supported.',
+      onS1: 'Scan the QR', onS2: 'The app opens', onS3: 'Sign in as Guest or Host',
+      nrS1: 'Scan buoy Wi-Fi QR and join', nrS2: 'Scan the second App QR', nrS3: 'Buoy dashboard opens locally',
+      hpS1: 'Receiver phone: turn on Hotspot sharing', hpS2: 'Other phone: join that hotspot', hpS3: 'Scan the QR to open dashboard',
+      hoS1: 'Open Share wizard on the receiver phone', hoS2: 'Follow until final QR', hoS3: 'Send the QR or link to them',
+      sfS1: 'Get their mobile number', sfS2: 'Host adds it to relay numbers list', sfS3: 'Buoy sends SMS directly to them too'
+    },
+    ar: {
+      title: 'مشاركة التطبيق ولوحة التحكم', s1: 'لمن؟', s2: 'هل لديه إنترنت؟', s3: 'أين هو؟', s4: 'كيف يستلم رسائل العوامة؟',
+      host: 'مضيف', hostS: 'تحكم كامل', guest: 'ضيف', guestS: 'عرض فقط',
+      online: 'متصل', onlineS: 'عبر الإنترنت والخادم', offline: 'دون اتصال', offlineS: 'بلا إنترنت',
+      near: 'قرب العوامة', nearS: 'واي فاي العوامة', far: 'بعيداً عن العوامة', farS: 'رسائل SMS',
+      fphone: 'الاتصال بهاتف الاستقبال', fphoneS: 'واي فاي هاتف الاستقبال', fself: 'يستقبل الرسائل بنفسه', fselfS: 'شريحته في قائمة العوامة',
+      fnone: 'بعيد عن الجميع', fnoneS: 'لا وصول للعوامة ولا لهاتف الاستقبال',
+      s5: 'أي هاتف يستقبل الرسائل؟', wthis: 'هذا الهاتف', wthisS: 'بناء الرابط من هذا الهاتف', wother: 'هاتف آخر', wotherS: 'هاتف ليس معي الآن',
+      wifiQ: 'واي فاي العوامة', appQ: 'التطبيق / اللوحة', stepsT: 'الخطوات', qrHint: 'امسح هذا الرمز بكاميرا الهاتف.',
+      onlineN: 'يفتح في آيفون كـ PWA أو لوحة الويب.',
+      nearN: 'امسح رمز واي فاي العوامة أولاً ثم رمز التطبيق.',
+      hostPhoneN: 'يجب الاتصال بنقطة اتصال هاتف الاستقبال أولاً ثم مسح الرمز.',
+      hoN: 'افتح المشاركة على الهاتف الآخر لبناء رابطه المحلي.',
+      selfN: 'يجب إضافة رقمه إلى قائمة الأرقام الوسيطة للعوامة بواسطة المضيف:',
+      nnN: 'في هذا الوضع لا يمكن المشاهدة إلا بتسجيل الرقم في قائمة العوامة:',
+      guide: 'لعرض بيانات العوامة دون اتصال، أرسل رقمك للمضيف لإضافته إلى قائمة أرقام العوامة.',
+      ios: 'آيفون (PWA): يدعم الاتصال والواي فاي المحلي واختصار الرسائل.',
+      onS1: 'امسح الرمز', onS2: 'يُفتح التطبيق', onS3: 'سجّل الدخول',
+      nrS1: 'امسح رمز واي فاي العوامة واتصل', nrS2: 'امسح رمز التطبيق', nrS3: 'تفتح اللوحة المحلية',
+      hpS1: 'شغّل نقطة الاتصال على هاتف الاستقبال', hpS2: 'اتصل بها من الهاتف الآخر', hpS3: 'امسح الرمز',
+      hoS1: 'افتح معالج المشاركة على هاتف الاستقبال', hoS2: 'أكمل حتى الرمز النهائي', hoS3: 'أرسل الرابط',
+      sfS1: 'احصل على الرقم', sfS2: 'أضفه لقائمة الأرقام الوسيطة', sfS3: 'ترسل العوامة الرسائل إليه أيضاً'
+    }
+  };
+  function stx(k) { var t = SX_SHARE[lang] || SX_SHARE.fa; return t[k] !== undefined ? t[k] : SX_SHARE.fa[k]; }
   var shSt = { step: 1, role: 'guest', net: 'online', dist: 'near', far: 'phone', who: '' };
   var shHist = [];
   window.openShareSheet = function () {
@@ -276,142 +372,4 @@ tion stx(k) { var t = SX_SHARE[lang] || SX_SHARE.fa; return t[k] !== undefined ?
   function mountIcons() {
     var map = {
       authLogo: ['an', 28], icRoleHost: ['shield', 22], icRoleGuest: ['user', 22], icScanQr: ['qr', 18],
-      mb: ['menu'], lo: ['out'], dx: ['x'], hdrLogo: ['an', 24], bli: ['tri'], imp: ['map'],
-      fs: ['exp'], hloc: ['map', 16], cp: ['cop', 16], hms: ['hg'], hti: ['th'], hto: ['wave'],
-      ipw: ['pw'], ipl: ['plug'], idp: ['disp'], iwf: ['wifi'], itm: ['bolt'], itmSendIc: ['send', 14],
-      icOnlineSmsRead: ['sms', 14],
-      icFleetH: ['lay'], icDetMis: ['hg'], icDetPw: ['bat'], icDetLoc: ['map'], icDetCopy: ['cop', 15],
-      icSysH: ['gear'], icShareBtn: ['share', 17], icBsH: ['life'], icAncEnt: ['an'], icAncChev: ['chvL'],
-      icLockBig: ['lock', 24], icLockGuests: ['lock', 22], icLockSms: ['lock', 22], icLockSmsHist: ['lock', 22],
-      icAncPage: ['an'], icAncOrb: ['an', 40], icSmsH: ['sms'], icSupH: ['head'],
-      mdIc: ['info', 24], oc: ['wave'], icSmsFab: ['sms', 17]
-    };
-    Object.keys(map).forEach(function (k) { if ($(k)) $(k).innerHTML = I(map[k][0], map[k][1]); });
-    [].forEach.call(document.querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
-    $('ctt').innerHTML = I('sl') + ' <span>' + esc(T('controlTitle')) + '</span>';
-    $('dt').innerHTML = I('cmp') + ' <span>' + esc(T('menuTitle')) + '</span>';
-    $('bgsm').innerHTML = '<span class="bars"><i></i><i></i><i></i><i></i></span><span class="lb">GSM</span><span class="val"></span><i class="led"></i>';
-    $('bgps').innerHTML = I('gps') + '<span class="lb">GPS</span><span class="val"></span><i class="led"></i>';
-    $('bcore').innerHTML = I('chip') + '<span class="lb">Core</span><span class="val"></span><i class="led"></i>';
-
-    $('navRecent').innerHTML = I('chart') + '<span>' + esc(T('navRecent')) + '</span>';
-    $('navFleetParent').innerHTML = I('lay') + '<span>' + esc(T('navFleetParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navFleet').innerHTML = I('list') + '<span>' + esc(T('navFleet')) + '</span>';
-    $('navDetail').innerHTML = I('info') + '<span>' + esc(T('navDetail')) + '</span>';
-    $('navSettingsParent').innerHTML = I('gear') + '<span>' + esc(T('navSettingsParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navSys').innerHTML = I('sl') + '<span>' + esc(T('navSys')) + '</span>';
-    $('navBuoySet').innerHTML = I('life') + '<span>' + esc(T('navBuoySet')) + '</span>';
-    $('navRelay').innerHTML = I('sms') + '<span>' + esc(T('navRelay')) + '</span>';
-    $('navSupport').innerHTML = I('head') + '<span>' + esc(T('navSupport')) + '</span>';
-  }
-
-  $('authThemeBtn').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('thm').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('snd').onclick = toggleSound;
-  $('mb').onclick = function () { dr(true); };
-  $('dx').onclick = $('sc').onclick = function () { dr(false); };
-  $('dr').onclick = function (e) {
-    var b = e.target.closest('.nl'); if (!b) return;
-    if (b.dataset.sub) { b.classList.toggle('o'); $(b.dataset.sub).classList.toggle('o'); tone(520, 0.1); }
-    else if (b.dataset.sec) showSection(b.dataset.sec);
-  };
-  $('qb').onclick = function (e) { e.stopPropagation(); $('mn2').classList.toggle('s'); };
-  document.addEventListener('click', function () {
-    $('mn2').classList.remove('s');
-    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { m.classList.remove('s'); });
-  });
-  var mvOrigParent = null, mvOrigNext = null;
-  function toggleMapFs(forceState) {
-    var m = $('mv'); if (!m) return;
-    var next = typeof forceState === 'boolean' ? forceState : !m.classList.contains('fs');
-    if (next && m.parentNode !== document.body) {
-      mvOrigParent = m.parentNode;
-      mvOrigNext = m.nextSibling;
-      document.body.appendChild(m);
-    } else if (!next && mvOrigParent && m.parentNode === document.body) {
-      mvOrigParent.insertBefore(m, mvOrigNext || null);
-    }
-    m.classList.toggle('fs', next);
-    document.body.classList.toggle('map-fs', next);
-    if ($('fs')) $('fs').innerHTML = I(next ? 'x' : 'exp');
-    if (liveMap) {
-      setTimeout(function () { liveMap.invalidateSize(true); }, 40);
-      setTimeout(function () { liveMap.invalidateSize(true); }, 220);
-    }
-  }
-  $('fs').onclick = function () { toggleMapFs(); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('mv') && $('mv').classList.contains('fs')) toggleMapFs(false); });
-  $('cp').onclick = function () { copyText($('valCoords').textContent); toastKey('copied'); };
-  $('bq').onclick = function (e) {
-    var r = e.target.closest('[data-rm]');
-    if (r) { var q = batchQ.splice(+r.dataset.rm, 1)[0]; if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); renderBatchQ(); return; }
-    if (e.target.closest('#bqx')) { bqOpen = !bqOpen; renderBatchQ(); return; }
-    if (e.target.closest('#bqn')) { batchQ.forEach(function (q) { if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); }); batchQ = []; renderBatchQ(); return; }
-    if (e.target.closest('#bqs')) {
-      var list = batchQ.slice(); batchQ = []; renderBatchQ();
-      if (!list.length) return;
-      var byBuoy = {};
-      list.forEach(function (q) {
-        if (q.k && $(q.k)) $(q.k).classList.remove('q');
-        var bid = q.buoyId || (curB() && curB().id) || '';
-        if (!byBuoy[bid]) byBuoy[bid] = [];
-        byBuoy[bid].push(q);
-      });
-      Object.keys(byBuoy).forEach(function (bid) {
-        var grp = byBuoy[bid];
-        var tb = buoys.find(function (x) { return x.id === bid; }) || curB();
-        if (!tb) return;
-        // Single queued command in Online mode runs unified SMS-first + server fallback; multiple commands open 1 compact SMS first then notify server fallback
-        if (grp.length === 1 && grp[0].k && connMode === 'online') {
-          executeSwitchCmd(grp[0].k, grp[0].to);
-          return;
-        }
-        if (grp.length === 1 && !grp[0].k && grp[0].kind && connMode === 'online') {
-          runUnifiedCommand(tb, grp[0].kind, grp[0].params, grp[0].body, grp[0].applyFn, grp[0].revertFn, grp[0].label);
-          return;
-        }
-        var parts = [];
-        grp.forEach(function (q) {
-          if (q.part) parts.push(q.part);
-          else if (Array.isArray(q.parts)) parts = parts.concat(q.parts);
-          else if (q.body) {
-            var pStr = q.body.replace(/^RA[IY]KA:(SET|CMD),?/i, '').replace(/ID=[^,]+,?/ig, '').replace(/SEQ=[^,]+,?/ig, '');
-            pStr.split(',').forEach(function (p) { if (p.trim()) parts.push(p.trim()); });
-          }
-          if (q.applyFn) q.applyFn();
-          if (q.k) { tb.sw[q.k] = q.to; }
-        });
-        applyBuoy(tb.id);
-        saveBuoyMeta(tb);
-        var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-        var msg = 'RAYKA:SET,ID=' + tb.id + ',SEQ=' + seq + ',' + parts.join(',');
-        recordOutboxItem(tb.sim, seq, msg, tb.id, 'wait');
-        if (S.openNativeSms && tb.sim) S.openNativeSms(tb.sim, msg);
-        if (connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL)) {
-          grp.forEach(function (q) {
-            var qKind = q.k ? (q.k === 'swf' ? 'wifi' : 'switch') : q.kind;
-            if (!qKind) return;
-            var qParams = q.k ? (q.k === 'sp' ? { robot: q.to } : q.k === 'sr' ? { rs485: q.to } : q.k === 'sd' ? { display: q.to } : { on: q.to }) : (q.params || {});
-            S.sb.functions.invoke('buoy-command', { body: Object.assign({ buoy_id: tb.id, kind: qKind }, qParams) }).catch(function () {});
-          });
-        }
-        toastKey('cmdSentOk', 'ok', { lbl: grp.map(function (g) { return g.label; }).join(' + ') });
-      });
-    }
-  };
-  document.addEventListener('click', function (e) {
-    if (vibe && e.target && e.target.closest && e.target.closest('button,.sw,.nl,.sh-cd,.buoy-card,.acc-h,.pls')) haptic(12);
-  }, { passive: true });
-  $('fseg').onclick = function (e) {
-    var btn = e.target.closest('button'); if (!btn) return;
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var nextM = +btn.dataset.m;
-    if (b.fan.m === nextM) return;
-    var onVal = nextM === 0 ? 0 : b.fan.on;
-    var parts = ['FANM=' + nextM, 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + onVal];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanTitle') + ' · ' + (nextM === 1 ? T('fanManual') : T('fanAuto')), sms, b, function () {
-      b.fan.m = nextM; if (nextM === 0) b.fan.on = 0;
-      b.meta = Object.assign({}, b.meta || {}
+      mb: ['menu'], lo: ['out'], dx: ['x'], hdrLogo: ['an', 24], bli: ['tri'], i

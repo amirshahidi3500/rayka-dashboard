@@ -1,4 +1,116 @@
-order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
+ !== 'host') return;
+    if (buoys.length <= 1) { toast(lang === 'en' ? 'Cannot delete the last buoy.' : 'امکان حذف آخرین بویه وجود ندارد.', 'err'); return; }
+    openConfirm((lang === 'en' ? 'Delete buoy ' : 'حذف دائمی بویه ') + id + '?', [
+      { label: T('cancelBtn') },
+      { label: T('menuDelete'), cls: 'btn-dng', fn: async function () {
+        var reach = (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false) ? (S.checkCloudReachable ? await S.checkCloudReachable(2000) : true) : false;
+        if (reach) {
+          var r = await S.sb.rpc('delete_buoy', { p_id: id });
+          if (r.error) { toast(r.error.message || T('errNet'), 'err'); return; }
+        } else if (S.enqueueOfflineCommand && !String(id).startsWith('OFF-')) {
+          S.enqueueOfflineCommand({ opType: 'delete_buoy', id: id });
+        }
+        if (S.purgeBuoyIdb) await S.purgeBuoyIdb(id);
+        buoys = buoys.filter(function (x) { return x.id !== id; });
+        if (activeBuoyId === id) applyBuoy(buoys[0] ? buoys[0].id : null);
+        persistBuoySnapshot();
+        renderFleet();
+        toastKey('saved');
+      }}
+    ]);
+  };
+
+  /* ---------------- Comprehensive Buoy Detail (Filtered Range + Synced Crosshair + All-Excel) ---------------- */
+  function fmtYMD(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function fmtShortDate(d) { return d.toLocaleDateString(dateLocale()); }
+
+  function haversineM(lat1, lon1, lat2, lon2) {
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return 0;
+    var R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function detailWindowRange() {
+    var tf = ($('dTimeFrom') && $('dTimeFrom').value) || '00:00';
+    var tt = ($('dTimeTo') && $('dTimeTo').value) || '23:59';
+    if (detailMode === 'live') {
+      var to0 = new Date();
+      return { from: new Date(to0.getTime() - 7 * 864e5), to: to0 };
+    }
+    var from = new Date(calFrom.getFullYear(), calFrom.getMonth(), calFrom.getDate(), +tf.split(':')[0] || 0, +tf.split(':')[1] || 0, 0);
+    var to = new Date(calTo.getFullYear(), calTo.getMonth(), calTo.getDate(), +tt.split(':')[0] || 23, +tt.split(':')[1] || 59, 59);
+    if (to < from) { var tmp = from; from = to; to = tmp; }
+    return { from: from, to: to };
+  }
+
+  function normalizeDetailRows(rawRows, b) {
+    if (!Array.isArray(rawRows) || !rawRows.length) return [];
+    var baseLat = null, baseLon = null;
+    rawRows.forEach(function (r) {
+      if (baseLat === null && r.lat != null && r.lon != null) { baseLat = Number(r.lat); baseLon = Number(r.lon); }
+    });
+    if (baseLat === null && b && b.lat != null && b.lon != null) { baseLat = Number(b.lat); baseLon = Number(b.lon); }
+    var span = rawRows.length > 1 ? Math.abs(Date.parse(rawRows[rawRows.length - 1].device_ts || rawRows[rawRows.length - 1].cached_at) - Date.parse(rawRows[0].device_ts || rawRows[0].cached_at)) : 0;
+    return rawRows.map(function (r) {
+      var t = new Date(r.device_ts || r.cached_at || Date.now());
+      var hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+      var la = r.lat != null ? Number(r.lat) : null, lo = r.lon != null ? Number(r.lon) : null;
+      return {
+        t: t,
+        lbl: span > 26 * 3600000 ? ((t.getMonth() + 1) + '/' + t.getDate() + ' ' + hm) : hm,
+        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
+        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
+        curr: r.current_ma != null ? Number(r.current_ma) : null,
+        rssi: r.rssi != null ? Number(r.rssi) : null,
+        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
+        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
+        rh: r.hum_int != null ? Number(r.hum_int) : null,
+        to: r.temp_ext != null ? Number(r.temp_ext) : null,
+        lat: la,
+        lon: lo,
+        roll: r.roll != null ? Number(r.roll) : null,
+        pitch: r.pitch != null ? Number(r.pitch) : null,
+        yaw: r.yaw != null ? Number(r.yaw) : null
+      };
+    });
+  }
+
+  function getFilteredDetailRows(b) {
+    b = b || detB();
+    if (!b) return [];
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (seriesCache.key === ck) return seriesCache.rows;
+    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
+  }
+
+  var detailFetchBusy = false;
+  async function loadDetailData(forceRefetch) {
+    var b = detB(); if (!b) return;
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
+      renderDetailAll();
+      return;
+    }
+    if (detailFetchBusy) return;
+    detailFetchBusy = true;
+    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
+    var rowsRaw = null;
+    try {
+      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+        try {
+          var PAGE = 1000, cols = 'device_ts,created_at,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
+          if (detailMode === 'live') {
+            var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+              .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
+            if (!r0.error && Array.isArray(r0.data)) {
+              rowsRaw = r0.data;
+              var p = 1;
+              while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
+                var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+                  .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
                 if (!rn.error && Array.isArray(rn.data) && rn.data.length) rowsRaw = rowsRaw.concat(rn.data);
                 else break;
                 if (rn.data.length < PAGE) break;
@@ -319,129 +431,4 @@ order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
       '</div>';
 
     renderDetailBoxes(rows);
-    renderDetailMap(b, rows);
-  };
-
-  window.saveDetCap = function () {
-    var v = parseFloat($('pwCapInp').value);
-    if (!(v > 0)) return;
-    var b = detB(); if (!b) return;
-    b.batCap = v;
-    b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
-    saveBuoyMeta(b);
-    renderDetailAll();
-    toastKey('saved');
-  };
-
-  function mountDetailChartCanvas(d, rows) {
-    var body = $('accB-' + d.id); if (!body) return;
-    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
-    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
-    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
-    if (typeof Chart === 'undefined') return;
-    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
-    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
-    if (d.id === 'bat') {
-      yScale.suggestedMin = 5.8;
-      yScale.suggestedMax = 8.0;
-    }
-    var cfg = {
-      type: 'line',
-      _isBatChart: d.id === 'bat',
-      plugins: [detailCursorPlugin],
-      data: {
-        labels: rows.map(function (r) { return r.lbl; }),
-        datasets: Array.isArray(d.datasets) ? d.datasets.map(function (ds) {
-          return { label: ds.label, data: ds.data, borderColor: ds.color, backgroundColor: ds.color + '1a', fill: false, tension: 0.3, borderWidth: 1.9, pointRadius: rows.length > 40 ? 1 : 2.5, pointHoverRadius: 5 };
-        }) : [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: !!(Array.isArray(d.datasets) && d.datasets.length > 1), labels: { color: tickCol } } },
-        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
-        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
-      }
-    };
-    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
-  }
-
-  var chartIo = null;
-  function renderDetailBoxes(rows) {
-    var b = detB();
-    rows = rows || getFilteredDetailRows(b);
-    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
-    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
-    detailCharts = {};
-    if (chartIo) { chartIo.disconnect(); chartIo = null; }
-
-    var defs = detailDefs(b, s, rows);
-    $('detailBoxes').innerHTML = defs.map(function (d) {
-      var open = detailOpen.has(d.id);
-      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
-        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
-          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
-          '<span>' + esc(d.title) + '</span>' +
-          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
-          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
-        '</button>' +
-        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
-      '</div>';
-    }).join('');
-
-    /* Draw opened charts immediately when visible or on scroll into view */
-    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
-    if ('IntersectionObserver' in window) {
-      chartIo = new IntersectionObserver(function (entries) {
-        entries.forEach(function (ent) {
-          if (!ent.isIntersecting) return;
-          var id = ent.target.getAttribute('data-did');
-          var d = defs.find(function (x) { return x.id === id; });
-          if (d) drawDef(d);
-          chartIo.unobserve(ent.target);
-        });
-      }, { rootMargin: '180px' });
-      defs.forEach(function (d) {
-        if (detailOpen.has(d.id)) {
-          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
-          if (box) {
-            var r = box.getBoundingClientRect();
-            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
-            else chartIo.observe(box);
-          }
-        }
-      });
-    } else {
-      defs.forEach(drawDef);
-    }
-    $('detailNote').textContent = F(rows.length) + ' ' + (lang === 'en' ? 'records loaded — click any point to sync all charts & map.' : lang === 'ar' ? 'سجلاً محملاً — انقر على أي نقطة لمزامنة الرسوم والخريطة.' : 'رکورد بارگذاری شد — با زدن روی هر نقطه، خط فرضی روی همه نمودارها و نقشه هماهنگ می‌شود.');
-  }
-  window.toggleDetAcc = function (id) {
-    if (detailOpen.has(id)) detailOpen.delete(id); else detailOpen.add(id);
-    renderDetailBoxes();
-  };
-
-  /* ---------------- Date/Time Filtered Excel Downloads (Single & Global All-Charts) ---------------- */
-  async function writeExcelWorkbook(sheets, fileBase) {
-    try {
-      if (typeof window.XLSX === 'undefined' && window.__sayraEnsure) {
-        toast(lang === 'en' ? 'Preparing Excel engine...' : 'در حال آماده‌سازی خروجی اکسل...', 'info');
-        await window.__sayraEnsure('xlsx');
-      }
-      if (typeof window.XLSX !== 'undefined') {
-        var wb = window.XLSX.utils.book_new();
-        sheets.forEach(function (sh) {
-          var ws = window.XLSX.utils.aoa_to_sheet(sh.aoa);
-          window.XLSX.utils.book_append_sheet(wb, ws, String(sh.name).slice(0, 31));
-        });
-        window.XLSX.writeFile(wb, fileBase + '.xlsx');
-        toastKey('xlReady');
-        return;
-      }
-    } catch (e) {}
-    var aoa = sheets[0].aoa;
-    var csv = '\ufeff' + aoa.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = fileBase + '.csv';
- 
+  

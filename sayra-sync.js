@@ -837,6 +837,8 @@
     if (misFlag !== null) metaPatch.missionOn = misFlag;
     if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
     if (kv.OP !== undefined) metaPatch.powerOn = String(kv.OP).trim() !== '0';
+    var cycNum = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
+    if (cycNum !== null && cycNum >= 0) metaPatch.batCycles = Math.round(cycNum);
     if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
       metaPatch.fan = {
         m: kv.FANM !== undefined ? Math.round(num(kv.FANM) || 0) : undefined,
@@ -1341,14 +1343,16 @@
   }
 
   function pollNearEsp(ipBase) {
-    var base = String(ipBase || 'http://192.168.4.1').replace(/\/+$/, '');
+    var defBase = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'https://192.168.4.1' : 'http://192.168.4.1';
+    var base = String(ipBase || defBase).replace(/\/+$/, '');
     return fetch(base + '/api/status', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; });
   }
 
   function sendNearEspCommand(ipBase, cmdPayload) {
-    var base = String(ipBase || 'http://192.168.4.1').replace(/\/+$/, '');
+    var defBase = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'https://192.168.4.1' : 'http://192.168.4.1';
+    var base = String(ipBase || defBase).replace(/\/+$/, '');
     return fetch(base + '/api/cmd', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cmdPayload || {})
     }).then(function (r) { return r.json(); }).catch(function (e) { return { ok: false, error: String(e) }; });

@@ -1,4 +1,122 @@
-</b></div>';
+IOS_SHORTCUT_URL, '_blank'); } catch (e) {}
+    if (!w) { try { location.href = IOS_SHORTCUT_URL; } catch (e) {} }
+  };
+  window.copyKeywordAndOpenShortcuts = function () {
+    copyText('RAYKA:');
+    toast(lang === 'en' ? 'Copied RAYKA: & opening Apple Shortcuts…' : lang === 'ar' ? 'تم نسخ RAYKA: وفتح تطبيق Shortcuts…' : 'عبارت RAYKA: کپی شد؛ در حال باز کردن اپ Shortcuts آیفون…', 'ok');
+    setTimeout(function () { try { location.href = 'shortcuts://'; } catch (e) {} }, 250);
+  };
+  var filmTimers = {};
+  function mountIosFilmPlayer(targetId) {
+    var host = $(targetId); if (!host) return;
+    if (filmTimers[targetId]) { clearInterval(filmTimers[targetId]); delete filmTimers[targetId]; }
+    var caps = lang === 'en' ? [
+      'Open Apple Shortcuts -> tap Automation at the bottom.',
+      'Tap + or Create Personal Automation -> Message (green icon).',
+      'Tap Message in Communication triggers.',
+      'Switch Sender to Message, tap Contains, type RAYKA:, pick Run Immediately.',
+      'Select Run Shortcut -> search/tap SAYRA-SMS.',
+      'Pick SAYRA-SMS from the shortcuts list.',
+      'Expand arrow next to SAYRA-SMS -> tap Input -> Choose Variable.',
+      'Select Shortcut Input as input.',
+      'Tap Done so the Automation turns ON.'
+    ] : lang === 'ar' ? [
+      'افتح تطبيق Shortcuts ← انتقل لتبويب Automation.',
+      'اضغط + واختر Create Personal Automation ← Message.',
+      'اختر المشغّل Message (الرسائل).',
+      'تأكد من اختيار Message، اكتب RAYKA: واختر Run Immediately.',
+      'اختر Run Shortcut وحدد SAYRA-SMS.',
+      'اختر SAYRA-SMS من القائمة.',
+      'افتح السهم واختر Choose Variable أمام Input.',
+      'حدد Shortcut Input.',
+      'اضغط Done لحفظ الربط التلقائي.'
+    ] : [
+      'اپ Shortcuts آیفون را باز کنید و به تب Automation در پایین بروید.',
+      'روی + بزنید و گزینهٔ Create Personal Automation را انتخاب کنید.',
+      'روی Message (آیکون سبز پیامک) ضربه بزنید.',
+      'در فیلد Message Contains دقیقاً RAYKA: بنویسید و Run Immediately را بزنید.',
+      'در مرحله بعد روی Run Shortcut بزنید.',
+      'شورت‌کات SAYRA-SMS را از لیست انتخاب کنید.',
+      'فلش کنار SAYRA-SMS را باز کنید و مقابل Input روی Choose Variable بزنید.',
+      'گزینهٔ Shortcut Input را به‌عنوان ورودی انتخاب کنید.',
+      'در پایان Done را بزنید تا اتصال خودکار فعال شود.'
+    ];
+    var uid = targetId.replace(/[^a-z0-9]/gi, '');
+    var cur = 0, playing = true;
+    var imgs = REAL_FILM_STEPS.map(function (st, idx) {
+      return '<img class="sx-real-img' + (idx === 0 ? ' on' : '') + '" src="' + st.img + '" alt="Step ' + (idx + 1) + '">';
+    }).join('');
+    var dots = REAL_FILM_STEPS.map(function (_, idx) {
+      return '<button type="button" class="sx-sca-dot' + (idx === 0 ? ' on' : '') + '" data-fi="' + idx + '">' + F(idx + 1) + '</button>';
+    }).join('');
+    host.innerHTML =
+      '<div class="sx-sc-anim">' +
+        '<div class="sx-sca-head">' +
+          '<span class="sx-sca-title">' + (lang === 'en' ? 'Interactive Setup Film' : lang === 'ar' ? 'فيديو الخطوات التفاعلي' : 'فیلم آموزشی مراحل آیفون') + '</span>' +
+          '<span class="sx-sca-stepcnt" id="' + uid + 'Cnt"></span>' +
+        '</div>' +
+        '<div class="sx-sca-prog"><div class="sx-sca-prog-in" id="' + uid + 'Prog"></div></div>' +
+        '<div class="sx-real-wrap"><div class="sx-real-phone" id="' + uid + 'Phone">' + imgs +
+          '<span class="sx-tap-dot" id="' + uid + 'T1"></span>' +
+          '<span class="sx-tap-dot alt" id="' + uid + 'T2" style="display:none"></span>' +
+        '</div></div>' +
+        '<div class="sx-sca-cap" id="' + uid + 'Cap"></div>' +
+        '<div class="sx-sca-ctrls">' +
+          '<button type="button" class="sx-sca-btn" id="' + uid + 'Prev">‹</button>' +
+          '<button type="button" class="sx-sca-btn play" id="' + uid + 'Play">❚❚</button>' +
+          '<button type="button" class="sx-sca-btn" id="' + uid + 'Next">›</button>' +
+        '</div>' +
+        '<div class="sx-sca-dots">' + dots + '</div>' +
+      '</div>';
+    var imgEls = host.querySelectorAll('.sx-real-img'), dotEls = host.querySelectorAll('.sx-sca-dot');
+    var draw = function (idx) {
+      cur = (idx + REAL_FILM_STEPS.length) % REAL_FILM_STEPS.length;
+      var s = REAL_FILM_STEPS[cur];
+      for (var i = 0; i < imgEls.length; i++) { imgEls[i].classList.toggle('on', i === cur); dotEls[i].classList.toggle('on', i === cur); }
+      $(uid + 'Cap').textContent = caps[cur] || '';
+      $(uid + 'Cnt').textContent = F(cur + 1) + ' / ' + F(REAL_FILM_STEPS.length);
+      $(uid + 'Prog').style.width = (((cur + 1) / REAL_FILM_STEPS.length) * 100).toFixed(1) + '%';
+      $(uid + 'T1').style.left = s.x + '%'; $(uid + 'T1').style.top = s.y + '%';
+      if (s.x2 != null && s.y2 != null) { $(uid + 'T2').style.display = 'block'; $(uid + 'T2').style.left = s.x2 + '%'; $(uid + 'T2').style.top = s.y2 + '%'; }
+      else $(uid + 'T2').style.display = 'none';
+    };
+    var restartTimer = function () {
+      if (filmTimers[targetId]) { clearInterval(filmTimers[targetId]); delete filmTimers[targetId]; }
+      if (playing) filmTimers[targetId] = setInterval(function () { if (document.body.contains(host)) draw(cur + 1); else clearInterval(filmTimers[targetId]); }, 3200);
+    };
+    [].forEach.call(dotEls, function (dBtn) { dBtn.onclick = function () { draw(+this.dataset.fi); restartTimer(); }; });
+    $(uid + 'Prev').onclick = function () { draw(cur - 1); restartTimer(); };
+    $(uid + 'Next').onclick = function () { draw(cur + 1); restartTimer(); };
+    $(uid + 'Play').onclick = function () { playing = !playing; this.textContent = playing ? '❚❚' : '▶'; restartTimer(); };
+    $(uid + 'Phone').onclick = function () { this.classList.toggle('zoom'); };
+    draw(0); restartTimer();
+  }
+  window.openIosWizardModal = function () {
+    $('genMdBox').innerHTML =
+      '<div class="md-head"><h4>' + esc(T('smsWizBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack">' +
+        '<button type="button" class="btn btn-pri" onclick="openShortcutInstaller()">' + esc(T('smsScInstallBtn')) + '</button>' +
+        '<div id="wizFilmMount"></div>' +
+        '<button type="button" class="btn btn-sm btn-warn" onclick="copyKeywordAndOpenShortcuts()">' + esc(T('smsOpenAutoBtn')) + '</button>' +
+      '</div>';
+    $('genMd').classList.add('s');
+    mountIosFilmPlayer('wizFilmMount');
+  };
+
+  /* ---------------- Support (Full v4.6 Rows), Fleet Modals & Sheets ---------------- */
+  function renderSupport() {
+    var rows = [
+      ['pin', 'var(--bl)', T('supWork'), { fa: 'یزد / بلوار دانشگاه / دانشگاه یزد', en: 'Yazd / University Blvd / Yazd University', ar: 'يزد / شارع الجامعة / جامعة يزد' }, ''],
+      ['shield', 'var(--vi)', T('supLeadElec'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['bolt', 'var(--am)', T('supElec'), { fa: 'سید امیر حسین محسنی', en: 'Seyed Amir Hossein Mohseni', ar: 'سيد أمير حسين محسني' }, ''],
+      ['gear', 'var(--aq)', T('supMech'), { fa: 'علی فرچ‌نژاد', en: 'Ali Farajnejad', ar: 'علي فرج‌نژاد' }, ''],
+      ['code', 'var(--gr)', T('supDev'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['phone', 'var(--gr)', T('supPhone'), '09135383485', 'tel:09135383485']
+    ];
+    $('supportList').innerHTML = rows.map(function (r) {
+      var val = typeof r[3] === 'object' ? (r[3][lang] || r[3].fa) : r[3];
+      var isLtr = !!r[4];
+      var inner = '<div class="hi" style="--c:' + r[1] + '">' + I(r[0]) + '</div><div><small>' + esc(r[2]) + '</small><b class="' + (isLtr ? 'ltr' : '') + '">' + esc(val) + '</b></div>';
       return r[4] ? '<a class="sup-row" href="' + r[4] + '"' + (r[4].indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>' : '<div class="sup-row">' + inner + '</div>';
     }).join('');
   }
@@ -235,12 +353,22 @@
           '<button type="button" class="btn btn-sm" id="msBackFarBtn">' + esc(T('backBtn')) + '</button>' +
         '</div></div>';
     } else {
-      h += '<div class="sh-st"><b>' + esc(T('llWifiJoin')) + '</b><br>SSID: <code class="ltr">SAYRA-Buoy</code> &nbsp; ' + esc(T('wifiPass')) + ' <code class="ltr">SAYRA-1405</code>' +
+      h += '<div class="sh-st"><b>' + esc(T('llWifiJoin')) + '</b><br>SSID: <code class="ltr">SAYRA-Buoy</code> / <code class="ltr">sayra-1405</code> &nbsp; ' + esc(T('wifiPass')) + ' <code class="ltr">SAYRA-1405</code> / <code class="ltr">1234567890</code>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
           '<button type="button" class="btn btn-sm btn-ok" id="msEspBtn">192.168.4.1</button>' +
           '<button type="button" class="btn btn-sm" id="msEspOpenBtn">' + esc(lang === 'en' ? 'Open 192.168.4.1' : 'باز کردن پنل بویه') + '</button>' +
           '<button type="button" class="btn btn-sm" id="msCopyPass">' + esc(T('copyBtn')) + '</button>' +
-        '</div></div><div style="margin-top:10px"><button type="button" class="btn btn-sm" id="msBackBtn">' + esc(T('backBtn')) + '</button></div>';
+        '</div></div>' +
+        '<div class="sh-st" id="msCertBox" style="margin-top:10px">' +
+          '<b>' + esc(T('espCertTitle')) + '</b>' +
+          '<p class="note-muted" style="margin:6px 0 8px">' + esc(T('espCertDesc')) + '</p>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+            '<a class="btn btn-sm btn-pri" id="msCertMobileCfg" href="./cert/sayra-ca.mobileconfig" download="sayra-ca.mobileconfig" target="_blank">' + esc(T('espCertBtn')) + '</a>' +
+            '<a class="btn btn-sm" id="msCertCrt" href="./cert/sayra-ca.crt" download="sayra-ca.crt" target="_blank">' + esc(T('espCertCrtBtn')) + '</a>' +
+          '</div>' +
+          '<p class="note-muted" style="margin:8px 0 0;line-height:1.8">' + esc(T('espCertSteps')) + '</p>' +
+        '</div>' +
+        '<div style="margin-top:10px"><button type="button" class="btn btn-sm" id="msBackBtn">' + esc(T('backBtn')) + '</button></div>';
     }
     h += '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
       (connMode !== 'online' ? '<button type="button" class="btn btn-sm btn-pri" id="msOnBtn">' + esc(T('onlineServer')) + '</button>' : '<span></span>') +
@@ -249,100 +377,4 @@
     if ($('msNearBtn')) $('msNearBtn').onclick = function () { msView = 'wifi'; renderModeSheet(); };
     if ($('msFarBtn')) $('msFarBtn').onclick = function () { msView = 'far'; renderModeSheet(); };
     if ($('msFarSelfBtn')) $('msFarSelfBtn').onclick = function () { setConnMode('sms', 'self'); closeModeSheet(); };
-    if ($('msFarProxyBtn')) $('msFarProxyBtn').onclick = function () { msView = 'hostlink'; renderModeSheet(); };
-    if ($('msProxyConnBtn')) $('msProxyConnBtn').onclick = function () {
-      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim();
-      if (u) {
-        localServerUrl = u;
-        try { localStorage.setItem('rayka_local_server_url', u); } catch (e) {}
-      }
-      setConnMode('sms', 'proxy');
-      closeModeSheet();
-      pollLocalNetwork();
-      toastKey('saved');
-    };
-    if ($('msOpenProxyTabBtn')) $('msOpenProxyTabBtn').onclick = function () {
-      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim() || localServerUrl;
-      if (u) { try { window.open(u, '_blank'); } catch (e) { location.href = u; } }
-    };
-    if ($('msBackFarBtn')) $('msBackFarBtn').onclick = function () { msView = 'far'; renderModeSheet(); };
-    if ($('msEspBtn')) $('msEspBtn').onclick = function () { setConnMode('esp', 'self'); closeModeSheet(); };
-    if ($('msEspOpenBtn')) $('msEspOpenBtn').onclick = function () { try { window.open('http://192.168.4.1', '_blank'); } catch (e) { location.href = 'http://192.168.4.1'; } };
-    if ($('msCopyPass')) $('msCopyPass').onclick = function () { copyText('SAYRA-1405'); toastKey('copied'); };
-    if ($('msBackBtn')) $('msBackBtn').onclick = function () { msView = 'pick'; renderModeSheet(); };
-    if ($('msOnBtn')) $('msOnBtn').onclick = function () { setConnMode('online'); closeModeSheet(); };
-  }
-
-  /* Exact v4.6 Localized 5-Step Animated Share Wizard (centered Desktop & iPhone) */
-  var SX_SHARE = {
-    fa: {
-      title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیامک بویه را چگونه می‌گیرد؟',
-      host: 'میزبان', hostS: 'مدیریت کامل بویه', guest: 'مهمان', guestS: 'فقط مشاهده',
-      online: 'آنلاین', onlineS: 'از راه اینترنت و سرور', offline: 'آفلاین', offlineS: 'بدون اینترنت',
-      near: 'نزدیک بویه', nearS: 'وصل به وای‌فای خود بویه', far: 'دور از بویه', farS: 'پیامک',
-      fphone: 'اتصال به گوشی دریافت‌کننده', fphoneS: 'وای‌فای/هات‌اسپات گوشی‌ای که پیامک را می‌گیرد', fself: 'خودش دریافت‌کننده است', fselfS: 'سیم‌کارت خودش در لیست بویه',
-      fnone: 'از همه دور است', fnoneS: 'نه به بویه و نه به گوشی گیرنده دسترسی دارد',
-      s5: 'کدام گوشی پیامک بویه را می‌گیرد؟', wthis: 'همین گوشی', wthisS: 'لینک از اشتراک میزبان همین گوشی ساخته می‌شود', wother: 'گوشی دیگر', wotherS: 'گوشی‌ای که الان دست من نیست',
-      wifiQ: 'وای‌فای بویه', appQ: 'اپ / داشبورد', stepsT: 'مراحل', qrHint: 'این QR را با دوربین گوشی اسکن کنید.',
-      onlineN: 'آیفون: در PWA باز می‌شود. اندروید: اگر اپ نصب باشد همان اپ، وگرنه سایت.',
-      nearN: 'اول QR وای‌فای بویه را اسکن کنید و وصل شوید، بعد QR دوم (اپ) را. دسترسی نزدیک بویه برای گوشی متصل به شبکه محلی بویه است.',
-      hostPhoneN: 'اول شخص باید به وای‌فای یا هات‌اسپات «گوشی دریافت‌کننده» وصل شود، بعد این QR را اسکن کند.',
-      hoN: 'لینک گوشی دیگر از اینجا ساخته نمی‌شود، چون آدرس محلی آن گوشی فقط روی خودش معلوم است. اشتراک باید روی همان گوشی باز شود.',
-      selfN: 'شمارهٔ شخص باید در لیست شماره‌های واسط بویه ثبت شود (توسط میزبان). متن زیر را برای ثبت بفرستید:',
-      nnN: 'در این وضعیت راهی برای دیدن داده نیست مگر اینکه شماره‌اش در لیست واسط ثبت شود (اپ خودش شماره‌ای اضافه نمی‌کند):',
-      guide: 'برای دیدن داده‌های بویه به صورت آفلاین، شمارهٔ موبایل خود را به میزبان بدهید تا در «لیست شماره‌های واسط» بویه ثبت شود.',
-      ios: 'آیفون (PWA): لینک آنلاین، لینک گوشی دریافت‌کننده، وای‌فای بویه (192.168.4.1) و پیامک آفلاین از طریق شورت‌کات آیفون پشتیبانی می‌شود.',
-      onS1: 'QR را اسکن کنید', onS2: 'اپ/سایت باز می‌شود', onS3: 'وارد شوید یا ثبت‌نام کنید',
-      nrS1: 'QR وای‌فای بویه را اسکن و وصل شوید', nrS2: 'QR دوم (اپ) را اسکن کنید', nrS3: 'داشبورد بویه باز می‌شود',
-      hpS1: 'گوشی دریافت‌کننده: هات‌اسپات را روشن کنید', hpS2: 'گوشی مقابل: به وای‌فای آن گوشی وصل شود', hpS3: 'QR را اسکن کند تا داشبورد باز شود',
-      hoS1: 'روی گوشی دریافت‌کننده، همین «اشتراک‌گذاری» را باز کنید', hoS2: 'همان مسیر را تا QR نهایی بروید', hoS3: 'QR یا لینک را برای او بفرستید',
-      sfS1: 'شمارهٔ موبایل شخص را بگیرید', sfS2: 'میزبان آن را در «لیست شماره‌های واسط» ثبت کند', sfS3: 'بویه از این به بعد پیامک را برای او هم می‌فرستد'
-    },
-    en: {
-      title: 'Share the app and dashboard', s1: 'Who is it for?', s2: 'Does it have internet?', s3: 'Where is it?', s4: 'How does it get buoy SMS?',
-      host: 'Host', hostS: 'Full buoy control', guest: 'Guest', guestS: 'View only',
-      online: 'Online', onlineS: 'Via internet & server', offline: 'Offline', offlineS: 'No internet',
-      near: 'Near the buoy', nearS: 'Join buoy Wi-Fi', far: 'Far from the buoy', farS: 'SMS',
-      fphone: 'Connect to receiver phone', fphoneS: 'Hotspot of phone receiving SMS', fself: 'Receives SMS itself', fselfS: 'SIM is in buoy relay list',
-      fnone: 'Far from everything', fnoneS: 'No access to buoy or receiver phone',
-      s5: 'Which phone receives SMS?', wthis: 'This phone', wthisS: 'Build link from this device', wother: 'Another phone', wotherS: 'Phone I do not have right now',
-      wifiQ: 'Buoy Wi-Fi', appQ: 'App / Dashboard', stepsT: 'Steps', qrHint: 'Scan this QR with the phone camera.',
-      onlineN: 'Opens PWA on iPhone or web dashboard.',
-      nearN: 'Scan the buoy Wi-Fi QR first to join, then scan the second App QR.',
-      hostPhoneN: 'The other phone must join the receiver phone hotspot first, then scan this QR.',
-      hoN: 'Another phone link must be opened directly on that phone to read its local address.',
-      selfN: 'Their mobile number must be added to the buoy relay-number list by a Host. Send this guide:',
-      nnN: 'Without internet or proximity, registering their number in the relay list is required:',
-      guide: 'To view buoy data offline, give your mobile number to the host to add to the buoy relay-number list.',
-      ios: 'iPhone (PWA): Online link, receiver phone link, buoy Wi-Fi (192.168.4.1), and Offline iPhone Shortcuts SMS are supported.',
-      onS1: 'Scan the QR', onS2: 'The app opens', onS3: 'Sign in as Guest or Host',
-      nrS1: 'Scan buoy Wi-Fi QR and join', nrS2: 'Scan the second App QR', nrS3: 'Buoy dashboard opens locally',
-      hpS1: 'Receiver phone: turn on Hotspot sharing', hpS2: 'Other phone: join that hotspot', hpS3: 'Scan the QR to open dashboard',
-      hoS1: 'Open Share wizard on the receiver phone', hoS2: 'Follow until final QR', hoS3: 'Send the QR or link to them',
-      sfS1: 'Get their mobile number', sfS2: 'Host adds it to relay numbers list', sfS3: 'Buoy sends SMS directly to them too'
-    },
-    ar: {
-      title: 'مشاركة التطبيق ولوحة التحكم', s1: 'لمن؟', s2: 'هل لديه إنترنت؟', s3: 'أين هو؟', s4: 'كيف يستلم رسائل العوامة؟',
-      host: 'مضيف', hostS: 'تحكم كامل', guest: 'ضيف', guestS: 'عرض فقط',
-      online: 'متصل', onlineS: 'عبر الإنترنت والخادم', offline: 'دون اتصال', offlineS: 'بلا إنترنت',
-      near: 'قرب العوامة', nearS: 'واي فاي العوامة', far: 'بعيداً عن العوامة', farS: 'رسائل SMS',
-      fphone: 'الاتصال بهاتف الاستقبال', fphoneS: 'واي فاي هاتف الاستقبال', fself: 'يستقبل الرسائل بنفسه', fselfS: 'شريحته في قائمة العوامة',
-      fnone: 'بعيد عن الجميع', fnoneS: 'لا وصول للعوامة ولا لهاتف الاستقبال',
-      s5: 'أي هاتف يستقبل الرسائل؟', wthis: 'هذا الهاتف', wthisS: 'بناء الرابط من هذا الهاتف', wother: 'هاتف آخر', wotherS: 'هاتف ليس معي الآن',
-      wifiQ: 'واي فاي العوامة', appQ: 'التطبيق / اللوحة', stepsT: 'الخطوات', qrHint: 'امسح هذا الرمز بكاميرا الهاتف.',
-      onlineN: 'يفتح في آيفون كـ PWA أو لوحة الويب.',
-      nearN: 'امسح رمز واي فاي العوامة أولاً ثم رمز التطبيق.',
-      hostPhoneN: 'يجب الاتصال بنقطة اتصال هاتف الاستقبال أولاً ثم مسح الرمز.',
-      hoN: 'افتح المشاركة على الهاتف الآخر لبناء رابطه المحلي.',
-      selfN: 'يجب إضافة رقمه إلى قائمة الأرقام الوسيطة للعوامة بواسطة المضيف:',
-      nnN: 'في هذا الوضع لا يمكن المشاهدة إلا بتسجيل الرقم في قائمة العوامة:',
-      guide: 'لعرض بيانات العوامة دون اتصال، أرسل رقمك للمضيف لإضافته إلى قائمة أرقام العوامة.',
-      ios: 'آيفون (PWA): يدعم الاتصال والواي فاي المحلي واختصار الرسائل.',
-      onS1: 'امسح الرمز', onS2: 'يُفتح التطبيق', onS3: 'سجّل الدخول',
-      nrS1: 'امسح رمز واي فاي العوامة واتصل', nrS2: 'امسح رمز التطبيق', nrS3: 'تفتح اللوحة المحلية',
-      hpS1: 'شغّل نقطة الاتصال على هاتف الاستقبال', hpS2: 'اتصل بها من الهاتف الآخر', hpS3: 'امسح الرمز',
-      hoS1: 'افتح معالج المشاركة على هاتف الاستقبال', hoS2: 'أكمل حتى الرمز النهائي', hoS3: 'أرسل الرابط',
-      sfS1: 'احصل على الرقم', sfS2: 'أضفه لقائمة الأرقام الوسيطة', sfS3: 'ترسل العوامة الرسائل إليه أيضاً'
-    }
-  };
-  func
+    if ($('msFarProxyBtn')) $

@@ -488,26 +488,36 @@ frontLine[col] = top;
   function startImuPoll(espBaseUrl, onSample) {
     stopImuPoll();
     onImuSampleCb = onSample || null;
-    var base = String(espBaseUrl || 'http://192.168.4.1').replace(/\/$/, '');
+    var defaultBase = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'https://192.168.4.1' : 'http://192.168.4.1';
+    var base = String(espBaseUrl || defaultBase).replace(/\/$/, '');
     var failCount = 0;
+    var useAltPath = false;
+    function fetchJsonPath(path) {
+      if (typeof root.__ESP_FETCH === 'function') {
+        return root.__ESP_FETCH(path, { method: 'GET' }).then(function (r) {
+          if (!r || !r.ok) throw new Error('status_' + (r ? r.status : 0));
+          return r.text().then(function (txt) { return JSON.parse(txt); });
+        });
+      }
+      var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      var tm = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 1200) : null;
+      return fetch(base + path, { cache: 'no-store', mode: 'cors', signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
+        if (tm) clearTimeout(tm);
+        if (!r || !r.ok) throw new Error('http_' + (r ? r.status : 0));
+        return r.json();
+      }, function (e) { if (tm) clearTimeout(tm); throw e; });
+    }
     function tick() {
       if (isPollingImu || document.hidden) return;
       isPollingImu = true;
-      var p;
-      if (typeof root.__ESP_FETCH === 'function') {
-        p = root.__ESP_FETCH('/imu', { method: 'GET' }).then(function (r) {
-          if (!r || !r.ok) throw new Error('status');
-          return r.text().then(function (txt) { return JSON.parse(txt); });
-        });
-      } else {
-        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-        var tm = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 1200) : null;
-        p = fetch(base + '/imu', { cache: 'no-store', mode: 'cors', signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
-          if (tm) clearTimeout(tm);
-          if (!r || !r.ok) throw new Error('http');
-          return r.json();
-        }, function (e) { if (tm) clearTimeout(tm); throw e; });
-      }
+      var primary = useAltPath ? '/imu' : '/api/att';
+      var fallback = useAltPath ? '/api/att' : '/imu';
+      var p = fetchJsonPath(primary).catch(function (err) {
+        if (err && /404|status_0|http_404/.test(String(err.message || ''))) {
+          return fetchJsonPath(fallback).then(function (d) { useAltPath = !useAltPath; return d; });
+        }
+        throw err;
+      });
       p.then(function (data) {
         failCount = 0;
         applyImuData(data, true);

@@ -15,7 +15,7 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.a8d2c63d">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.8aeff282">
   <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
@@ -111,9 +111,9 @@
 
         <!-- Host Login -->
         <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
-          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username">
+          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username" required>
           <div class="pw-wrap">
-            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
+            <input class="inp" id="hostPass" name="password" type="password" enterkeyhint="go" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password" required>
             <button type="button" class="pw-eye" onclick="toggleEye('hostPass', this)" aria-label="نمایش رمز"></button>
           </div>
           <button type="submit" class="btn btn-pri" id="btnHostLoginSubmit" data-i18n="btnHostLogin">ورود به عنوان میزبان</button>
@@ -123,17 +123,17 @@
         </form>
 
         <!-- Host Forgot Password -->
-        <div id="hostForgotForm" class="f-stack" style="display:none">
+        <form id="hostForgotForm" class="f-stack" autocomplete="off" style="display:none" onsubmit="event.preventDefault()">
           <div id="forgotStep1" class="f-stack">
             <p class="note-muted" data-i18n="forgotHint">ایمیل حساب خود را وارد کنید تا کد بازیابی ارسال شود.</p>
-            <input class="inp" id="forgotEmail" type="email" data-i18n-ph="phEmail" placeholder="ایمیل">
+            <input class="inp" id="forgotEmail" type="email" disabled data-i18n-ph="phEmail" placeholder="ایمیل">
             <button type="button" class="btn btn-pri" id="btnSendResetCode" onclick="sendResetCode(false)" data-i18n="btnSendResetCode">ارسال کد بازیابی</button>
           </div>
           <div id="forgotStep2" class="f-stack" style="display:none">
             <p class="note-muted" data-i18n="resetHint">کد بازیابی به ایمیل شما ارسال شد.</p>
-            <input class="inp ltr" id="resetCode" type="text" inputmode="numeric" data-i18n-ph="phResetCode" placeholder="کد بازیابی">
+            <input class="inp ltr" id="resetCode" type="text" inputmode="numeric" disabled data-i18n-ph="phResetCode" placeholder="کد بازیابی">
             <div class="pw-wrap">
-              <input class="inp" id="resetPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phNewPass" placeholder="رمز عبور جدید">
+              <input class="inp" id="resetPass" name="new-password" type="password" autocomplete="new-password" disabled data-i18n-ph="phNewPass" placeholder="رمز عبور جدید">
               <button type="button" class="pw-eye" onclick="toggleEye('resetPass', this)" aria-label="نمایش رمز"></button>
             </div>
             <button type="button" class="btn btn-ok" id="btnConfirmReset" onclick="confirmReset()" data-i18n="btnResetPassword">تغییر رمز عبور</button>
@@ -145,38 +145,38 @@
           <div style="text-align:center">
             <button type="button" class="btn-link" onclick="setHostMode('login')" data-i18n="btnBackToLogin">بازگشت به ورود</button>
           </div>
-        </div>
+        </form>
 
         <!-- Host Signup -->
-        <div id="hostSignupForm" class="f-stack" style="display:none">
+        <form id="hostSignupForm" class="f-stack" autocomplete="off" style="display:none" onsubmit="event.preventDefault()">
           <div id="signupStep1" class="f-stack">
-            <input class="inp" id="suUser" name="name" type="text" autocomplete="name" data-i18n-ph="phUsername" placeholder="نام کاربری">
-            <input class="inp" id="suEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" data-i18n-ph="phEmail" placeholder="ایمیل">
+            <input class="inp" id="suUser" name="name" type="text" autocomplete="off" disabled data-i18n-ph="phUsername" placeholder="نام کاربری">
+            <input class="inp" id="suEmail" name="signup-email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" disabled data-i18n-ph="phEmail" placeholder="ایمیل">
             <div class="pw-wrap">
-              <input class="inp" id="suPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phPassMin" placeholder="رمز عبور (حداقل ۶ کاراکتر)">
+              <input class="inp" id="suPass" name="new-password" type="password" autocomplete="new-password" disabled data-i18n-ph="phPassMin" placeholder="رمز عبور (حداقل ۶ کاراکتر)">
               <button type="button" class="pw-eye" onclick="toggleEye('suPass', this)" aria-label="نمایش رمز"></button>
             </div>
-            <input class="inp ltr" id="suMobile" type="tel" data-i18n-ph="phMobile" placeholder="09xxxxxxxxx">
+            <input class="inp ltr" id="suMobile" type="tel" disabled data-i18n-ph="phMobile" placeholder="09xxxxxxxxx">
             <button type="button" class="btn btn-pri" id="btnSendSignupCode" onclick="sendActivationCode(false)" data-i18n="btnSendCode">ارسال کد فعال‌سازی</button>
           </div>
           <div id="signupStep2" class="f-stack" style="display:none">
             <p class="note-muted" data-i18n="activationHint">کد فعال‌سازی به ایمیل شما ارسال شد.</p>
-            <input class="inp ltr" id="suCode" type="text" inputmode="numeric" data-i18n-ph="phActivationCode" placeholder="کد فعال‌سازی">
+            <input class="inp ltr" id="suCode" type="text" inputmode="numeric" disabled data-i18n-ph="phActivationCode" placeholder="کد فعال‌سازی">
             <button type="button" class="btn btn-ok" id="btnConfirmSignup" onclick="confirmActivation()" data-i18n="btnActivate">فعال‌سازی و ورود</button>
             <div style="display:flex;justify-content:space-between">
               <button type="button" class="btn-link" onclick="sendActivationCode(true)" data-i18n="btnResendCode">ارسال مجدد کد</button>
               <button type="button" class="btn-link" onclick="backSignup1()" data-i18n="btnBackEditEmail">ویرایش ایمیل</button>
             </div>
           </div>
-        </div>
+        </form>
       </div>
 
       <!-- GUEST PANEL -->
       <form id="guestPanel" class="f-stack" autocomplete="on" style="display:none" onsubmit="event.preventDefault(); guestLoginSubmit()">
         <p class="note-muted" data-i18n="guestDesc">اطلاعات میزبان اصلی را برای ورود مهمان وارد کنید.</p>
-        <input class="inp" id="guestUser" name="guest-name" type="text" autocomplete="nickname" data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
-        <input class="inp ltr" id="guestMobile" name="tel" type="tel" autocomplete="tel" data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
-        <input class="inp ltr" id="guestRef" name="referral" type="text" autocapitalize="characters" autocomplete="off" data-i18n-ph="phHostRef" placeholder="کد معرف میزبان">
+        <input class="inp" id="guestUser" name="guest-name" type="text" autocomplete="nickname" disabled data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
+        <input class="inp ltr" id="guestMobile" name="tel" type="tel" autocomplete="tel" disabled data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
+        <input class="inp ltr" id="guestRef" name="referral" type="text" autocapitalize="characters" autocomplete="off" disabled data-i18n-ph="phHostRef" placeholder="کد معرف میزبان">
         <button type="button" class="btn" onclick="openQrCameraScanner()">
           <span id="icScanQr"></span>
           <span data-i18n="btnScanQr">اسکن QR میزبان با دوربین</span>
@@ -352,6 +352,20 @@
               <div class="sv" id="valBatStatus">متصل</div>
               <small class="bat-pct-pill" id="valBatPct">۹۲٪</small>
             </div>
+            <div class="bat-stats">
+              <div class="mis-box-row">
+                <small data-i18n="batCurrLbl">آمپر لحظه‌ای</small>
+                <b class="ltr" id="valBatCurr">—</b>
+              </div>
+              <div class="mis-box-row">
+                <small data-i18n="batFlowLbl">وضعیت جریان</small>
+                <b id="valBatFlow">—</b>
+              </div>
+              <div class="mis-box-row full">
+                <small data-i18n="batHealthLbl">سلامت باتری (سایکل)</small>
+                <b id="valBatHealth">—</b>
+              </div>
+            </div>
             <div class="bat-warn-pill" id="batWarnPill" style="display:none"></div>
           </article>
 
@@ -415,7 +429,6 @@
             <div class="pb"><span id="tbi" style="background:linear-gradient(90deg,var(--bl),var(--am),var(--rd))"></span></div>
             <div class="rw" style="margin-top:8px"><span data-i18n="rhInLbl">رطوبت داخل:</span><span class="bg" style="--c:var(--am)"><span id="rh">42</span>%</span></div>
             <div class="pb"><span id="rbi" style="background:linear-gradient(90deg,var(--aq),var(--bl))"></span></div>
-            <div class="spkw"><span data-i18n="last24h">۲۴ ساعت اخیر</span><svg class="spk" id="spi" viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
           </article>
 
           <!-- Outside Temp & RH -->
@@ -424,7 +437,6 @@
             <div class="rw"><span data-i18n="tempOutLbl">دمای بیرون:</span><span class="bg" style="--c:var(--aq)"><span id="to2">31.2</span> °C</span></div>
             <div class="pb"><span id="tbo" style="background:linear-gradient(90deg,var(--aq),var(--bl))"></span></div>
             <div class="rw" style="margin-top:8px"><span data-i18n="rhOutLbl">رطوبت بیرون:</span><span class="bg" style="--c:var(--mu)" id="rho">—</span></div>
-            <div class="spkw"><span data-i18n="last24h">۲۴ ساعت اخیر</span><svg class="spk" id="spo" viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
           </article>
 
           <!-- Fan Control Card -->
@@ -468,12 +480,7 @@
           <article class="g c ctl in" id="ctlCard" style="--i:9;--c:var(--bl)">
             <div class="tp">
               <span style="display:flex;gap:8px;align-items:center" id="ctt"></span>
-              <div style="display:flex;align-items:center;gap:6px">
-                <button type="button" class="sms-read-inline" id="btnOnlineSmsRead" onclick="readSmsClipboardOrSheet()" title="خواندن پیامک شورت‌کات / فایل">
-                  <span id="icOnlineSmsRead"></span><span data-i18n="fabRead">خواندن SMS</span>
-                </button>
-                <span id="ctlLockBadge" style="display:none;font-size:.7rem;color:var(--am)" data-i18n="hostOnlyTag">فقط میزبان</span>
-              </div>
+              <span id="ctlLockBadge" style="display:none;font-size:.7rem;color:var(--am)" data-i18n="hostOnlyTag">فقط میزبان</span>
             </div>
             <div class="buoy-off-note" id="buoyOffNotice" style="display:none" data-i18n="buoyOffLockNote">بویه خاموش است — فقط مشاهده داده‌ها و روشن کردن مجدد بویه فعال است.</div>
 
@@ -493,11 +500,11 @@
               <span class="sr-bar" id="bar-sr"><i></i></span>
             </div>
 
-            <div class="sr is-on" style="--c:var(--bl)">
-              <div class="hi" id="idp"></div>
-              <div class="sl"><b data-i18n="ctlDisp">نمایشگر بویه</b><small data-i18n="ctlDispSub">صفحه‌ی نمایش روی بدنه</small></div>
+            <div class="sr is-on" style="--c:var(--rd)">
+              <div class="hi led-red" id="idp"></div>
+              <div class="sl"><b data-i18n="ctlDisp">چراغ‌های بویه</b><small data-i18n="ctlDispSub">کنترل وضعیت چراغ‌های بویه</small></div>
               <span class="pd" id="pd"><i></i><span data-i18n="waitAck">منتظر تأیید…</span></span>
-              <button type="button" class="sw on" id="sd" aria-label="نمایشگر بویه"></button>
+              <button type="button" class="sw on" id="sd" aria-label="چراغ‌های بویه"></button>
               <span class="sr-bar" id="bar-sd"><i></i></span>
             </div>
 
@@ -642,8 +649,9 @@
           <div class="tpane on" id="sysPane0">
             <div class="set-blk">
               <div class="set-ttl" data-i18n="themeHeading">تم ظاهری داشبورد</div>
-              <div class="choice-grid">
-                <button type="button" class="choice-btn on" id="btnThmDark" onclick="setTheme('dark')" data-i18n="btnDark">حالت تاریک (Dark)</button>
+              <div class="choice-grid cols3">
+                <button type="button" class="choice-btn on" id="btnThmAuto" onclick="setTheme('auto')" data-i18n="btnAuto">خودکار (ساعت گوشی)</button>
+                <button type="button" class="choice-btn" id="btnThmDark" onclick="setTheme('dark')" data-i18n="btnDark">حالت تاریک (Dark)</button>
                 <button type="button" class="choice-btn" id="btnThmLight" onclick="setTheme('light')" data-i18n="btnLight">حالت روشن (Light)</button>
               </div>
             </div>
@@ -804,6 +812,14 @@
                     <button type="button" class="btn btn-sm" id="bsBatBtn" onclick="toggleBsBatCap()" data-i18n="editBtn">ویرایش</button>
                   </div>
                   <p class="note-muted" style="margin-top:4px" data-i18n="bsCapNote">فقط از همین‌جا قابل ویرایش است.</p>
+                </div>
+                <div style="margin-top:10px">
+                  <label class="df-lbl" data-i18n="bsCyclesLbl">سلامت باتری (تعداد سایکل)</label>
+                  <div style="display:flex;gap:8px">
+                    <input class="inp inp-sm ltr" id="bsBatCycles" type="number" min="0" step="1" disabled placeholder="0">
+                    <button type="button" class="btn btn-sm" id="bsCycBtn" onclick="toggleBsBatCycles()" data-i18n="editBtn">ویرایش</button>
+                  </div>
+                  <p class="note-muted" style="margin-top:4px" data-i18n="bsCyclesNote">بعداً با بررسی یا تعویض باتری تعداد سایکل را ثبت/ویرایش کنید.</p>
                 </div>
               </div>
 
@@ -1010,7 +1026,7 @@
   </div></div>
 
   <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
-  <script data-cfasync="false" src="sayra-boot.js?v=5.2.a8d2c63d"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.8aeff282"></script>
   <script data-cfasync="false">
     setTimeout(function () {
       if (typeof window.selectRole === 'function' || navigator.onLine === false) return;

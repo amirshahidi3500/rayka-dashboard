@@ -5,7 +5,7 @@
   window.$ = $;
 
   var S = window.SayraSync || {};
-  var lang = 'fa', theme = 'dark', sound = true, vibe = true, lite = false;
+  var lang = 'fa', themeMode = (function () { try { return localStorage.getItem('sayra_theme_mode') || 'auto'; } catch (e) { return 'auto'; } })(), theme = 'dark', sound = true, vibe = true, lite = false;
   var role = 'host', connMode = 'online', smsReceiver = 'self'; // 'online' | 'sms' | 'esp'; 'self' | 'proxy'
   var currentUser = null, pendingSignup = null, pendingReset = null, guestSessionId = null, guestPingTimer = null, gsTimer = null;
   var curSection = 'recent-data', activeBuoyId = null, pendingBuoyId = null, detailBuoyId = null;
@@ -70,7 +70,7 @@
       controlTitle: 'کنترل بویه', hostOnlyTag: 'فقط میزبان', waitAck: 'منتظر تأیید…',
       ctlPower: 'روشن / خاموش بویه', ctlPowerSub: 'قطع و وصل برق اصلی',
       ctlRs485: 'سوکت RS485', ctlRs485Sub: 'سنسورها و ماژول‌های جانبی',
-      ctlDisp: 'نمایشگر بویه', ctlDispSub: 'صفحه‌ی نمایش روی بدنه',
+      ctlDisp: 'چراغ‌های بویه', ctlDispSub: 'وضعیت LED قرمز ۵ میلی‌متری بویه',
       ctlWifi: 'بخش آفلاین / وای‌فای', ctlWifiSub: 'داشبورد محلی بدون اینترنت',
       ctlTelem: 'ارسال آنی تلمتری', ctlTelemSub: 'همین الان یک تلمتری ذخیره و پیامک شود',
       sendBtn: 'ارسال', sendingBtn: 'در حال ارسال…',
@@ -88,7 +88,7 @@
       pwEnough: 'تا روز آخر کافی است', pwNotEnough: 'تا روز آخر نمی‌رسد',
       dSoon: 'به‌زودی', dSoonNote: 'این سنسور در نسخهٔ بعدی فعال می‌شود.',
       sysHeading: 'تنظیمات سیستم و تم', sysTab0: 'ظاهر و سیستم', sysTab1: 'اتصال و اشتراک', sysTab2: 'ورود و خروج مهمان‌ها',
-      themeHeading: 'تم ظاهری داشبورد', btnDark: 'حالت تاریک (Dark)', btnLight: 'حالت روشن (Light)',
+      themeHeading: 'تم ظاهری داشبورد', btnAuto: 'خودکار (ساعت گوشی)', btnDark: 'حالت تاریک (Dark)', btnLight: 'حالت روشن (Light)',
       perfHeading: 'بهینه‌سازی مصرف', perfNormal: 'مصرف عادی (بهینه‌سازی‌شده)', perfLite: 'مصرف بهینه (سبک)', perfNote: 'مصرف بهینه همهٔ انیمیشن‌ها و سایه‌ها را خاموش می‌کند تا حداکثر صرفه‌جویی انجام شود.',
       langHeading: 'زبان داشبورد (Language)', fxTitle: 'صدا و ویبره', fxSound: 'صدای کلیدها و اعلان‌ها', fxVibe: 'ویبره لمسی', saveBtn: 'ذخیره',
       connHeading: 'حالت اتصال داده (آنلاین / آفلاین)', offlineShort: 'آفلاین', onlineServer: 'آنلاین (سرور)', connDesc: 'آنلاین: اطلاعات از سرور. آفلاین: نزدیک بویه (وای‌فای مستقیم) یا دور از بویه (پیامک آیفون).',
@@ -192,7 +192,16 @@
       routeNoGps: 'امکان دریافت موقعیت فعلی وجود ندارد؛ GPS و مجوز مکان را بررسی کنید.',
       routeActiveLbl: 'مسیر تا بویه', gmapsOpen: 'باز کردن در Google Maps',
       savedTriggerLbl: 'انتخاب از حساب‌های ذخیره‌شده (تأیید با قفل گوشی)',
-      savedManualLbl: 'تایپ ایمیل دیگر / ورود دستی'
+      savedManualLbl: 'تایپ ایمیل دیگر / ورود دستی',
+      batCurrLbl: 'جریان لحظه‌ای:', batFlowLbl: 'وضعیت جریان:', batHealthLbl: 'سلامت (سایکل):',
+      batFlowChg: 'در حال شارژ', batFlowDis: 'در حال دشارژ', batFlowIdle: 'بدون بار',
+      batCyclesUnit: 'سایکل', batCyclesUnset: 'ثبت‌نشده',
+      bsCycLbl: 'تعداد سایکل باتری (سلامت)', bsCycNote: 'پس از خواندن یا اندازه‌گیری سلامت باتری بویه، تعداد سایکل شارژ را اینجا ثبت کنید تا در کارت باتری نمایش داده شود.',
+      espCertTitle: 'گواهی امنیتی اتصال مستقیم بویه (HTTPS)',
+      espCertDesc: 'برای خواندن زندهٔ سنسور و افق مصنوعی از وای‌فای بویه بدون خطای مرورگر، گواهی عمومی را روی آیفون نصب و فعال کنید:',
+      espCertBtn: 'دریافت و نصب گواهی امنیتی بویه',
+      espCertCrtBtn: 'فایل گواهی (.crt)',
+      espCertSteps: '۱) پس از زدن دکمه و تأیید Allow، به Settings → General → VPN & Device Management بروید و پروفایل «SAYRA Buoy CA» را Install کنید. ۲) سپس در Settings → General → About → Certificate Trust Settings تیک اعتماد «SAYRA Buoy CA» را روشن کنید.'
     },
     en: {
       pageTitle: 'SAYRA System | New UI Preview (iPhone PWA & Desktop)',
@@ -240,7 +249,7 @@
       controlTitle: 'Buoy Controls', hostOnlyTag: 'Host only', waitAck: 'Awaiting ACK…',
       ctlPower: 'Main Buoy Power', ctlPowerSub: 'Toggle main power relay',
       ctlRs485: 'RS485 Socket', ctlRs485Sub: 'External sensors & modules',
-      ctlDisp: 'Buoy Display', ctlDispSub: 'Onboard status screen',
+      ctlDisp: 'Buoy LEDs', ctlDispSub: '5mm red LED indicator status',
       ctlWifi: 'Offline / Wi-Fi AP', ctlWifiSub: 'Local direct dashboard',
       ctlTelem: 'Instant Telemetry', ctlTelemSub: 'Capture & send telemetry right now',
       sendBtn: 'Send', sendingBtn: 'Sending…',
@@ -258,7 +267,7 @@
       pwEnough: 'Enough until mission end', pwNotEnough: 'Insufficient battery',
       dSoon: 'Coming Soon', dSoonNote: 'This sensor activates in the next hardware revision.',
       sysHeading: 'System & Theme Settings', sysTab0: 'Appearance', sysTab1: 'Connection & Share', sysTab2: 'Guest Access Log',
-      themeHeading: 'Dashboard Theme', btnDark: 'Dark Mode', btnLight: 'Light Mode',
+      themeHeading: 'Dashboard Theme', btnAuto: 'Auto (Phone Clock)', btnDark: 'Dark Mode', btnLight: 'Light Mode',
       perfHeading: 'Power Optimization', perfNormal: 'Normal (Optimized)', perfLite: 'Power Saving (Lite)', perfNote: 'Power Saving disables all visual blurs & animations for maximum battery life.',
       langHeading: 'Dashboard Language', fxTitle: 'Sound & Haptics', fxSound: 'Button & alert tones', fxVibe: 'Touch vibration', saveBtn: 'Save',
       connHeading: 'Data Connection Mode (Online / Offline)', offlineShort: 'Offline', onlineServer: 'Online (Server)', connDesc: 'Online: cloud sync. Offline: direct buoy Wi-Fi or iPhone SMS relay.',
@@ -266,14 +275,4 @@
       llHeading: 'Local Server Link (Offline)', llNote: 'Turn on buoy Wi-Fi via SMS below, connect to it, then choose Offline -> Near Buoy.',
       llWifiJoin: 'Connect to Buoy Wi-Fi', wifiSsid: 'SSID:', wifiPass: 'Password:', llSmsToggle: 'Enable Buoy Wi-Fi via SMS',
       llSimLbl: 'Buoy SIM', llCodeLbl: 'Activation Code', llMinLbl: 'Duration (min)', llSendOn: 'Send Wi-Fi ON SMS', llSendOff: 'Send Wi-Fi OFF SMS',
-      pushTitle: 'Push Alarm Notifications', pushStat: 'Status: Ready for iOS PWA notifications', pushEnable: 'Enable Notifications', pushTest: 'Send Test Notification',
-      secTitle: 'Account Security & Passwords', secNote: 'Security PIN is separate from Login Password; update either independently.', secChangeBtn: 'Change Security PIN', loginPassChangeBtn: 'Change Login Password',
-      secTabPwd: 'Verify Login Password', secTabPin: 'Verify Current PIN', secTabOtp: 'Email OTP',
-      oldLoginPassLbl: 'Current Login Password', newLoginPassLbl: 'New Login Password',
-      curSecPinLbl: 'Current Security PIN', newSecPinLbl: 'New Security PIN',
-      pinSameWarn: 'Keep Security PIN distinct from your Login Password.',
-      cloudTitle: 'Cloud Server Status', cloudOk: 'Connected to Cloud Server (Auto sync active)',
-      guestsLogTitle: 'Guest Sign-in / Out History', refreshBtn: 'Refresh', xlDownloadSimple: 'Export Excel',
-      gsName: 'Guest', gsIn: 'Signed In', gsOut: 'Signed Out', gsDur: 'Duration',
-      bsHeading: 'Buoy Settings', relockBtn: 'Re-lock Settings', ancTitle: 'Anchor Setup & Deployment', ancSub: 'Configure buoy moorings & anchors',
-      bsSpecsTitle: 'Buoy Specifications', bsBuoy: 'Buoy', bsRobotW: 'Buoy Mass (kg)', bsA
+      pushTitle: 'Push Alarm Notifications', pushStat: 'Status: Ready for iOS PWA noti

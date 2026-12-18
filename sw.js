@@ -1,4 +1,4 @@
-const MANIFEST_V = '5.2.a8d2c63d';
+const MANIFEST_V = '5.2.8aeff282';
 const CACHE_NAME = 'sayra-pwa-v' + MANIFEST_V;
 const CHUNK_COUNTS = {
   libs: 21,
@@ -13,6 +13,8 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './cert/sayra-ca.crt',
+  './cert/sayra-ca.mobileconfig',
   './sayra-boot.js?v=' + MANIFEST_V,
   './sayra-sync.js?v=' + MANIFEST_V,
   './skin/qr.js?v=' + MANIFEST_V,

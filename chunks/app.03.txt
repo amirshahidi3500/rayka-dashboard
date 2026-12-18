@@ -1,4 +1,95 @@
-yle.display = 'none';
+    u = ($('suUser') && $('suUser').value || '').trim();
+      em = ($('suEmail') && $('suEmail').value || '').trim().toLowerCase();
+      pw = ($('suPass') && $('suPass').value || '').trim();
+      mob = S.cleanPhone ? S.cleanPhone(($('suMobile') && $('suMobile').value) || '') : (($('suMobile') && $('suMobile').value) || '').trim();
+    }
+    if (!u || !em || !pw || !mob) { showAuthError(T('errFillAllFields')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
+    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
+    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
+
+    pendingSignup = { username: u, email: em, password: pw, mobile: mob };
+    var btn = $('btnSendSignupCode'); if (btn) btn.disabled = true;
+    try {
+      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true } });
+      if (r.error) {
+        var m = String(r.error.message || '').toLowerCase();
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
+        return;
+      }
+      $('signupStep1').style.display = 'none';
+      $('signupStep2').style.display = 'flex';
+      toastKey('codeResent', 'info');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.confirmActivation = async function () {
+    hideAuthError();
+    var code = S.normDigits(($('suCode') && $('suCode').value) || '').trim().replace(/\s+/g, '');
+    if (!pendingSignup || !code) { showAuthError(T('errWrongCode')); return; }
+    var btn = $('btnConfirmSignup'); if (btn) btn.disabled = true;
+    try {
+      var v = await S.sb.auth.verifyOtp({ email: pendingSignup.email, token: code, type: 'email' });
+      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
+      var uid = v.data.user.id;
+      var ex = await S.sb.from('hosts').select('id').eq('id', uid).maybeSingle();
+      if (ex.data) {
+        await S.sb.auth.signOut();
+        pendingSignup = null; backSignup1();
+        showAuthError(lang === 'en' ? 'This email is already registered.' : 'این ایمیل قبلاً ثبت‌نام شده است.');
+        return;
+      }
+      var pwRes = await S.sb.auth.updateUser({ password: pendingSignup.password });
+      var samePw = pwRes.error && (pwRes.error.code === 'same_password' || /different from the old/i.test(pwRes.error.message || ''));
+      if (pwRes.error && !samePw) { showAuthError(T('errWeakPassword')); return; }
+
+      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', row = null, dbErr = null;
+      for (var attempt = 0; attempt < 5; attempt++) {
+        var rc = ''; for (var k = 0; k < 6; k++) rc += chars[Math.floor(Math.random() * chars.length)];
+        var ur = await S.sb.from('hosts').upsert({
+          id: uid, username: pendingSignup.username, email: pendingSignup.email,
+          mobile: pendingSignup.mobile, referral_code: rc
+        }).select().single();
+        row = ur.data; dbErr = ur.error;
+        if (!dbErr || dbErr.code !== '23505') break;
+      }
+      if (dbErr || !row) { showAuthError(T('errNet')); return; }
+      if (row.host_code && row.referral_code !== row.host_code) {
+        var r2 = await S.sb.from('hosts').update({ referral_code: row.host_code }).eq('id', uid).select().single();
+        if (!r2.error && r2.data) row = r2.data;
+      }
+      currentUser = {
+        role: 'host', uid: uid, username: row.username, email: row.email,
+        mobile: row.mobile, referralCode: row.referral_code || row.host_code
+      };
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pendingSignup.password);
+      pendingSignup = null;
+      enterApp();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.sendResetCode = async function (isResend) {
+    hideAuthError();
+    var em = (isResend && pendingReset) ? pendingReset.email : (($('forgotEmail') && $('forgotEmail').value) || '').trim().toLowerCase();
+    if (!em) { showAuthError(T('errFillAllFields')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
+    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
+    var btn = $('btnSendResetCode'); if (btn) btn.disabled = true;
+    try {
+      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
+      if (r.error) {
+        var m = String(r.error.message || '').toLowerCase();
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
+        return;
+      }
+      pendingReset = { email: em };
+      $('forgotStep1').style.display = 'none';
       $('forgotStep2').style.display = 'flex';
       toastKey('codeResent', 'info');
     } finally {
@@ -266,6 +357,7 @@ yle.display = 'none';
     if (t.temp_ext !== null && t.temp_ext !== undefined) b.to = Number(t.temp_ext);
     if (t.hum_int !== null && t.hum_int !== undefined) b.rh = Number(t.hum_int);
     if (t.current_ma !== null && t.current_ma !== undefined) b.curr = Number(t.current_ma);
+    if (t.bat_cycles !== null && t.bat_cycles !== undefined && isFinite(Number(t.bat_cycles))) b.batCycles = Number(t.bat_cycles);
     if (t.rssi !== null && t.rssi !== undefined) { b.rssi = Number(t.rssi); b.gsm = 1; }
     if (t.sat !== null && t.sat !== undefined) { b.sat = Number(t.sat); }
     if ((t.roll == null || t.pitch == null || t.yaw == null) && t.raw_sms && S.parseRaykaSms) {
@@ -342,6 +434,7 @@ yle.display = 'none';
     if (b.meta.anchorLengthM != null) b.ancLen = b.meta.anchorLengthM;
     if (b.meta.anchorWeightKg != null) b.ancW = b.meta.anchorWeightKg;
     if (b.meta.powerCapacityMah != null) b.batCap = b.meta.powerCapacityMah;
+    if (b.meta.batCycles != null) b.batCycles = Number(b.meta.batCycles);
     b.day = calcMissionDay(b.msStart, b.msEnd);
     persistBuoySnapshot();
     if (b.id === activeBuoyId) applyBuoy(b.id);
@@ -488,111 +581,4 @@ yle.display = 'none';
 
   function enterApp(r) {
     role = (currentUser && currentUser.role) || r || role || 'host';
-    $('authScreen').classList.add('hidden');
-    $('appShell').style.display = 'block';
-    startOceanAuto();
-    var isHost = role === 'host';
-    $('userRoleBadge').textContent = T(isHost ? 'roleHostLabel' : 'roleGuestLabel');
-    $('userRoleBadge').classList.toggle('guest', !isHost);
-    [].forEach.call(document.querySelectorAll('[data-host-only="1"]'), function (el) { el.style.display = isHost ? '' : 'none'; });
-    if ($('sysTabGuestsBtn')) $('sysTabGuestsBtn').style.display = isHost ? '' : 'none';
-    $('ctlLockBadge').style.display = isHost ? 'none' : '';
-    if ($('btnOnlineSmsRead')) $('btnOnlineSmsRead').style.display = isHost ? '' : 'none';
-    if ($('refCodeTxt')) $('refCodeTxt').textContent = (currentUser && currentUser.referralCode) || '—';
-    if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue || '—';
-
-    showSection('recent-data');
-    setConnMode(connMode);
-    initLiveMap();
-    applyBuoy(activeBuoyId);
-    renderFleet();
-    renderSupport();
-    renderGuestTable();
-    renderSmsLists();
-    updateFanUI();
-    updWifiSms();
-    if (liveMap) setTimeout(function () { liveMap.invalidateSize(); focusLiveBuoy(curB()); }, 80);
-    if (!window.SAYRA_MAP && window.__sayraEnsure) {
-      window.__sayraEnsure('map').then(function () { try { window.dispatchEvent(new Event('sayra-map-ready')); } catch (e) {} }).catch(function () {});
-    }
-    lastClkSec = -1; tickClk(true);
-    try { localStorage.removeItem('sx_off_logged_out'); } catch (e) {}
-
-    if (window.SayraImuHorizon) {
-      window.SayraImuHorizon.setActive(curSection === 'recent-data');
-      window.SayraImuHorizon.redrawNow();
-    }
-
-    if (S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-      if (isHost) {
-        loadRelayKey();
-        if (S.SecurityService) S.SecurityService.syncFromServer(false, currentUser && currentUser.uid);
-        startAlertWatch();
-        if ('Notification' in window && Notification.permission === 'granted' && S.ensurePushSubscription) {
-          S.ensurePushSubscription(false, role).then(updatePushStatusText);
-        }
-      }
-      Promise.resolve(S.syncAllToCloud ? S.syncAllToCloud({ connMode: connMode, role: role }) : null)
-        .then(function () { return loadFleetFromServer(); })
-        .then(function () { return fetchLatestTelemetryForAllBuoys(); })
-        .then(function () { return isHost ? loadGuestSessions(false) : null; });
-    }
-    toast(lang === 'en' ? (isHost ? 'Signed in as Host' : 'Signed in as Guest') : lang === 'ar' ? (isHost ? 'تم الدخول كمضيف' : 'تم الدخول كضيف') : (isHost ? 'با دسترسی میزبان وارد شدید' : 'با دسترسی مهمان وارد شدید'), 'info');
-  }
-  window.demoEnter = enterApp;
-
-  window.appLogout = async function () {
-    dr(false);
-    lockAllSensitive();
-    clearInterval(onlinePollTimer); onlinePollTimer = null;
-    clearInterval(localPollTimer); localPollTimer = null;
-    clearInterval(alertPollTimer); alertPollTimer = null;
-    clearInterval(pairPollTimer); pairPollTimer = null;
-    clearInterval(gsTimer); gsTimer = null;
-    clearBuoyRoute(); liveInitialFocusDone = false;
-    if (window.SayraImuHorizon) {
-      window.SayraImuHorizon.stopImuPoll();
-      window.SayraImuHorizon.setActive(false);
-    }
-    if (S.unsubscribeRealtime) S.unsubscribeRealtime();
-    stopSirenLoop();
-    try { if (S.removeThisDevicePush) await Promise.race([S.removeThisDevicePush(), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
-    if (guestSessionId && S.sb) {
-      var sid = guestSessionId; guestSessionId = null; clearInterval(guestPingTimer);
-      try { await Promise.race([S.sb.rpc('guest_session_end', { p_id: sid }), new Promise(function (r) { setTimeout(r, 1200); })]); } catch (e) {}
-    }
-    if (S.sb) try { await S.sb.auth.signOut(); } catch (e) {}
-    try { localStorage.setItem('sx_off_logged_out', '1'); } catch (e) {}
-    currentUser = null;
-    $('appShell').style.display = 'none';
-    $('authScreen').classList.remove('hidden');
-    if (window.renderSavedLogins) window.renderSavedLogins();
-    syncSmsFab();
-  };
-  window.demoLogout = window.appLogout;
-
-  function lockAllSensitive(exceptSec) {
-    if (exceptSec !== 'buoy-settings' && exceptSec !== 'buoy') {
-      bsUnlocked = false;
-      if ($('bsProtected')) $('bsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'guests') {
-      guestsUnlocked = false;
-      if ($('guestsProtected')) $('guestsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'relay-settings' && exceptSec !== 'smsSecrets') {
-      smsSecretsUnlocked = false;
-      if ($('smsSecretsProtected')) $('smsSecretsProtected').classList.remove('open');
-    }
-    if (exceptSec !== 'smsHistory') {
-      smsHistoryUnlocked = false;
-      if ($('smsHistoryProtected')) $('smsHistoryProtected').classList.remove('open');
-    }
-  }
-
-  /* ---------------- Navigation & Drawer + Auto Re-Lock ---------------- */
-  window.dr = function (open) { $('dr').classList.toggle('s', open); $('sc').classList.toggle('s', open); tone(open ? 580 : 420, 0.12); };
-
-  window.showSection = function (sec) {
-    if (role !== 'host' && sec !== 'recent-data' && sec !== 'buoy-detail') sec = 'recent-data';
-    /* Immediate PIN/Password re-lock whenever user leaves ANY sec
+    $('authScreen
