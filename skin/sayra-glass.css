@@ -306,6 +306,9 @@ body.sx-lite .in,body.sx-lite .sweep,body.sx-lite .rad,body.sx-lite .pin,body.sx
   border:1px solid var(--st2);box-shadow:var(--sh);transition:background .3s,box-shadow .3s
 }
 .isl.sc2{background:color-mix(in srgb,var(--sf) 96%,var(--bg) 15%);box-shadow:0 16px 44px rgba(0,0,0,.22)}
+/* iPhone PWA-only Dynamic Island clearance (zero effect on Desktop or Android) */
+body.ios-pwa .isl{top:calc(max(10px,env(safe-area-inset-top,0px)) + 8px)}
+body.ios-pwa .wrap{padding-top:calc(max(10px,env(safe-area-inset-top,0px)) + 82px)}
 .ib{
   position:relative;width:40px;height:40px;border-radius:50%;border:1px solid var(--st);
   background:var(--sf2);display:grid;place-items:center;color:var(--tx);
@@ -613,12 +616,12 @@ html[dir="ltr"] .pl input:checked+.pls::after{transform:translateX(18px)}
 /* 3D Marine Buoy Horizon & MPU-9250 Attitude Card (Sea-Glass card surface + 4.ino 3D horizon circle) */
 .att.imu-card{
   --c:var(--aq);
-  display:grid;grid-template-columns:236px minmax(0,1fr);gap:16px;align-items:center;
-  padding:16px 18px;color:var(--tx)
+  display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:center;
+  padding:12px 18px;color:var(--tx)
 }
 .horizon-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
-.horizon-title{width:100%;text-align:start;font-size:.82rem;font-weight:700;color:var(--mu);margin-bottom:4px;padding-inline-start:4px}
-canvas#horizonCanvas{width:228px;height:228px;max-width:100%;aspect-ratio:1/1;display:block}
+.horizon-title{width:100%;text-align:start;font-size:.82rem;font-weight:700;color:var(--mu);margin-bottom:2px;padding-inline-start:4px}
+canvas#horizonCanvas{width:236px;height:236px;max-width:100%;aspect-ratio:1/1;display:block}
 .stats-panel{display:flex;flex-direction:column;gap:9px;min-width:0}
 .imu-badge-row{display:flex;justify-content:flex-start;align-items:center;margin-bottom:2px}
 .imu-badge{
@@ -636,29 +639,34 @@ canvas#horizonCanvas{width:228px;height:228px;max-width:100%;aspect-ratio:1/1;di
 
 /* Desktop Bento Placement (24 columns):
    Row 1: Live Map (14) + 5-key Controls (10)
-   Row 2: Mission Status (full 24 columns)
-   Row 3: Battery (10) + 3D Marine Buoy Horizon MPU-9250 (14)
-   Row 4: GSM (6) + GPS (6) + Inside Temp/RH (6) + Outside Temp/RH (6)
-   Row 5: Fan Control (full 24 columns) */
+   Row 2 (50/50 centered): Battery (6) + Mission (6) [Right Half 1..12] | 3D Horizon MPU-9250 (12) [Left Half 13..24]
+   Row 3 (50/50 centered): GSM (6) + GPS (6) | Inside Temp/RH (6) + Outside Temp/RH (6)
+   Row 4: Fan Control (full 24 columns) */
 .L>.mp{grid-column:1/span 14;grid-row:1}
 .L>.ctl{grid-column:15/span 10;grid-row:1;justify-content:space-between;padding:18px 20px 16px}
 .L>.ctl .tp{margin-bottom:4px}
 .L>.ctl .sr{flex:1;padding:13px 4px}
-.L>.mis{grid-column:1/-1;grid-row:2}
-.L>.bat{grid-column:1/span 10;grid-row:3}
-.L>.att{grid-column:11/span 14;grid-row:3}
-.L>.gsm{grid-column:1/span 6;grid-row:4}
-.L>.gps{grid-column:7/span 6;grid-row:4}
-.L>.tin{grid-column:13/span 6;grid-row:4}
-.L>.tout{grid-column:19/span 6;grid-row:4}
-.L>.fan{grid-column:1/-1;grid-row:5}
+.L>.bat{grid-column:1/span 6;grid-row:2}
+.L>.mis{grid-column:7/span 6;grid-row:2}
+.L>.att{grid-column:13/span 12;grid-row:2}
+.L>.gsm{grid-column:1/span 6;grid-row:3}
+.L>.gps{grid-column:7/span 6;grid-row:3}
+.L>.tin{grid-column:13/span 6;grid-row:3}
+.L>.tout{grid-column:19/span 6;grid-row:3}
+.L>.fan{grid-column:1/-1;grid-row:4}
 @media(min-width:901px){
-  .L>.mis .mrw{gap:20px}
-  .L>.mis .mis-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .L>.bat .bat-arc-wrap{width:min(168px,92%)}
+  .L>.bat .bat-val-box strong{font-size:1.72rem}
+  .L>.mis .mrw{flex-direction:column;align-items:stretch;gap:8px}
+  .L>.mis .mr{width:74px;height:74px;margin:0 auto}
+  .L>.mis .mr .rcn strong{font-size:1.18rem}
+  .L>.mis .mtx{width:100%;gap:5px}
+  .L>.mis .mtx .v{text-align:center;font-size:1.38rem}
+  .L>.mis .mis-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 }
 @media(max-width:1060px) and (min-width:701px){
-  .att.imu-card{grid-template-columns:212px minmax(0,1fr);gap:12px;padding:14px}
-  canvas#horizonCanvas{width:212px;height:212px}
+  .att.imu-card{grid-template-columns:212px minmax(0,1fr);gap:12px;padding:12px 14px}
+  canvas#horizonCanvas{width:210px;height:210px}
 }
 
 /* Tablet / Compact Desktop */
@@ -666,8 +674,8 @@ canvas#horizonCanvas{width:228px;height:228px;max-width:100%;aspect-ratio:1/1;di
   .L>.mp{order:1;grid-column:1/-1;grid-row:auto}.L>.mv,.mv{min-height:300px}
   .L>.ctl{order:2;grid-column:1/-1;grid-row:auto}
   .L>.mis{order:3;grid-column:1/-1;grid-row:auto}
-  .L>.bat{order:4;grid-column:span 11;grid-row:auto}
-  .L>.att{order:5;grid-column:span 13;grid-row:auto}
+  .L>.bat{order:4;grid-column:span 12;grid-row:auto}
+  .L>.att{order:5;grid-column:span 12;grid-row:auto}
   .L>.gsm{order:6;grid-column:span 12;grid-row:auto}
   .L>.gps{order:7;grid-column:span 12;grid-row:auto}
   .L>.tin{order:8;grid-column:span 12;grid-row:auto}
@@ -691,6 +699,7 @@ canvas#horizonCanvas{width:228px;height:228px;max-width:100%;aspect-ratio:1/1;di
   .f-stack{gap:8px}
   .auth-card .inp,.auth-card .btn{padding:9px 12px}
   .wrap{padding:calc(max(10px,env(safe-area-inset-top,0px)) + 64px) 10px calc(72px + env(safe-area-inset-bottom,0px))}
+  body.ios-pwa .wrap{padding-top:calc(max(10px,env(safe-area-inset-top,0px)) + 72px)}
   .isl{width:calc(100% - 14px);padding:5px 6px;gap:4px}
   .ib{width:34px;height:34px}
   .bd{gap:4px;overflow:visible}.b{padding:4px 6px;gap:4px}.b .lb,.b .led{display:none}.b .val{font-size:.62rem}
@@ -714,17 +723,17 @@ canvas#horizonCanvas{width:228px;height:228px;max-width:100%;aspect-ratio:1/1;di
   .sx-coords-line{font-size:.7rem;padding:7px 4px 0}.sx-coords-line .co-val{font-size:.8rem}
   .L>.ctl{order:2;grid-column:1/-1;grid-row:auto}
   .L>.mis{order:3;grid-column:1/-1;grid-row:auto}
-  .L>.bat{order:4;grid-column:span 11;grid-row:auto}
-  .L>.att{order:5;grid-column:span 13;grid-row:auto}
+  .L>.bat{order:4;grid-column:span 12;grid-row:auto}
+  .L>.att{order:5;grid-column:span 12;grid-row:auto}
   .L>.gsm{order:6;grid-column:span 12;grid-row:auto}
   .L>.gps{order:7;grid-column:span 12;grid-row:auto}
   .L>.tin{order:8;grid-column:span 12;grid-row:auto}
   .L>.tout{order:9;grid-column:span 12;grid-row:auto}
   .L>.fan{order:10;grid-column:1/-1;grid-row:auto}
   .bat-val-box strong{font-size:1.38rem}.bat-arc-wrap{width:min(148px,92%)}
-  .att.imu-card{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;gap:6px;padding:10px}
-  .horizon-title{font-size:.76rem;text-align:center;padding-inline-start:0;margin-bottom:2px}
-  canvas#horizonCanvas{width:136px;height:136px}
+  .att.imu-card{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;gap:5px;padding:9px 8px}
+  .horizon-title{font-size:.74rem;text-align:center;padding-inline-start:0;margin-bottom:0}
+  canvas#horizonCanvas{width:150px;height:150px}
   .stats-panel{gap:4px}
   .imu-badge-row{justify-content:center;margin-bottom:0}
   .imu-badge{font-size:.58rem;padding:2px 8px}

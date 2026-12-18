@@ -118,6 +118,10 @@ frontLine[col] = top;
     var tName = currentTheme();
     var T = THEMES[tName];
     ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.scale(1.14, 1.14);
+    ctx.translate(-CX, -CY);
 
     var st = extractSwingTwist(q);
     var rollDeg = st.rollDeg, pitchDeg = st.pitchDeg, uz = st.uz;
@@ -327,6 +331,7 @@ frontLine[col] = top;
     ctx.strokeStyle = T.rimOuter; ctx.lineWidth = 1.0; ctx.stroke();
     ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2);
     ctx.strokeStyle = T.rim; ctx.lineWidth = 2.0; ctx.stroke();
+    ctx.restore();
     ctx.restore();
 
     return { rollDeg: rollDeg, pitchDeg: pitchDeg };

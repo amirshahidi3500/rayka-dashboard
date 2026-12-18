@@ -15,7 +15,7 @@
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
-  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.26afb68a">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.a8d2c63d">
   <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
 </head>
 <body>
@@ -111,16 +111,11 @@
 
         <!-- Host Login -->
         <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
-          <div id="savedHostBox" class="saved-accts" style="display:none"></div>
-          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username" onclick="openSavedHostPicker()">
+          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username">
           <div class="pw-wrap">
-            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password" onclick="openSavedHostPicker()">
+            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
             <button type="button" class="pw-eye" onclick="toggleEye('hostPass', this)" aria-label="نمایش رمز"></button>
           </div>
-          <div id="savedHostTrigRow" style="display:none;justify-content:space-between;align-items:center">
-            <button type="button" class="saved-trig" onclick="openSavedHostPicker(true)" id="btnOpenSavedAccts"></button>
-          </div>
-          <label class="rem-row"><input type="checkbox" id="remHostChk" checked><span data-i18n="rememberHostLbl">ذخیره حساب و پیشنهاد در ورود بعدی</span></label>
           <button type="submit" class="btn btn-pri" id="btnHostLoginSubmit" data-i18n="btnHostLogin">ورود به عنوان میزبان</button>
           <div style="text-align:center">
             <button type="button" class="btn-link" onclick="setHostMode('forgot')" data-i18n="linkForgot">فراموشی رمز عبور</button>
@@ -178,7 +173,6 @@
 
       <!-- GUEST PANEL -->
       <form id="guestPanel" class="f-stack" autocomplete="on" style="display:none" onsubmit="event.preventDefault(); guestLoginSubmit()">
-        <div id="savedGuestBox" class="saved-accts" style="display:none"></div>
         <p class="note-muted" data-i18n="guestDesc">اطلاعات میزبان اصلی را برای ورود مهمان وارد کنید.</p>
         <input class="inp" id="guestUser" name="guest-name" type="text" autocomplete="nickname" data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
         <input class="inp ltr" id="guestMobile" name="tel" type="tel" autocomplete="tel" data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
@@ -1016,7 +1010,7 @@
   </div></div>
 
   <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
-  <script data-cfasync="false" src="sayra-boot.js?v=5.2.26afb68a"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.a8d2c63d"></script>
   <script data-cfasync="false">
     setTimeout(function () {
       if (typeof window.selectRole === 'function' || navigator.onLine === false) return;

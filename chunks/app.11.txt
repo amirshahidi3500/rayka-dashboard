@@ -1,37 +1,4 @@
-else if (Array.isArray(q.parts)) parts = parts.concat(q.parts);
-          else if (q.body) {
-            var pStr = q.body.replace(/^RA[IY]KA:(SET|CMD),?/i, '').replace(/ID=[^,]+,?/ig, '').replace(/SEQ=[^,]+,?/ig, '');
-            pStr.split(',').forEach(function (p) { if (p.trim()) parts.push(p.trim()); });
-          }
-          if (q.applyFn) q.applyFn();
-          if (q.k) { tb.sw[q.k] = q.to; }
-        });
-        applyBuoy(tb.id);
-        saveBuoyMeta(tb);
-        var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-        var msg = 'RAYKA:SET,ID=' + tb.id + ',SEQ=' + seq + ',' + parts.join(',');
-        recordOutboxItem(tb.sim, seq, msg, tb.id, 'wait');
-        if (S.openNativeSms && tb.sim) S.openNativeSms(tb.sim, msg);
-        toastKey('cmdSentOk', 'ok', { lbl: grp.map(function (g) { return g.label; }).join(' + ') });
-      });
-    }
-  };
-  document.addEventListener('click', function (e) {
-    if (vibe && e.target && e.target.closest && e.target.closest('button,.sw,.nl,.sh-cd,.buoy-card,.acc-h,.pls')) haptic(12);
-  }, { passive: true });
-  $('fseg').onclick = function (e) {
-    var btn = e.target.closest('button'); if (!btn) return;
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var nextM = +btn.dataset.m;
-    if (b.fan.m === nextM) return;
-    var onVal = nextM === 0 ? 0 : b.fan.on;
-    var parts = ['FANM=' + nextM, 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + onVal];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanTitle') + ' · ' + (nextM === 1 ? T('fanManual') : T('fanAuto')), sms, b, function () {
-      b.fan.m = nextM; if (nextM === 0) b.fan.on = 0;
-      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
+, { fan: Object.assign({}, b.fan) });
       saveBuoyMeta(b);
       updateFanUI(); tone(560, 0.12);
     }, null, 'fan', { m: nextM, a: b.fan.a, p: b.fan.p, l: b.fan.l, on: onVal }, parts);
@@ -270,6 +237,7 @@ else if (Array.isArray(q.parts)) parts = parts.concat(q.parts);
     return false;
   }
 
+  document.body.classList.toggle('ios-pwa', !!(S.isIOS && S.isIOS() && !window.RaykaNative));
   mountIcons();
   syncThemeUI();
   renderSmsSetupSteps();

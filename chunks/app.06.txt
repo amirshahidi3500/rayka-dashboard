@@ -1,56 +1,4 @@
- + 1) + '/' + t.getDate() + ' ' + hm) : hm,
-        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
-        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
-        curr: r.current_ma != null ? Number(r.current_ma) : null,
-        rssi: r.rssi != null ? Number(r.rssi) : null,
-        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
-        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
-        rh: r.hum_int != null ? Number(r.hum_int) : null,
-        to: r.temp_ext != null ? Number(r.temp_ext) : null,
-        lat: la,
-        lon: lo,
-        roll: r.roll != null ? Number(r.roll) : null,
-        pitch: r.pitch != null ? Number(r.pitch) : null,
-        yaw: r.yaw != null ? Number(r.yaw) : null
-      };
-    });
-  }
-
-  function getFilteredDetailRows(b) {
-    b = b || detB();
-    if (!b) return [];
-    var win = detailWindowRange();
-    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
-    if (seriesCache.key === ck) return seriesCache.rows;
-    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
-  }
-
-  var detailFetchBusy = false;
-  async function loadDetailData(forceRefetch) {
-    var b = detB(); if (!b) return;
-    var win = detailWindowRange();
-    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
-    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
-      renderDetailAll();
-      return;
-    }
-    if (detailFetchBusy) return;
-    detailFetchBusy = true;
-    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
-    var rowsRaw = null;
-    try {
-      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-        try {
-          var PAGE = 1000, cols = 'device_ts,created_at,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
-          if (detailMode === 'live') {
-            var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-              .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
-            if (!r0.error && Array.isArray(r0.data)) {
-              rowsRaw = r0.data;
-              var p = 1;
-              while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
-                var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-                  .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
+order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
                 if (!rn.error && Array.isArray(rn.data) && rn.data.length) rowsRaw = rowsRaw.concat(rn.data);
                 else break;
                 if (rn.data.length < PAGE) break;
@@ -441,4 +389,59 @@
       '</div>';
     }).join('');
 
-    
+    /* Draw opened charts immediately when visible or on scroll into view */
+    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
+    if ('IntersectionObserver' in window) {
+      chartIo = new IntersectionObserver(function (entries) {
+        entries.forEach(function (ent) {
+          if (!ent.isIntersecting) return;
+          var id = ent.target.getAttribute('data-did');
+          var d = defs.find(function (x) { return x.id === id; });
+          if (d) drawDef(d);
+          chartIo.unobserve(ent.target);
+        });
+      }, { rootMargin: '180px' });
+      defs.forEach(function (d) {
+        if (detailOpen.has(d.id)) {
+          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
+          if (box) {
+            var r = box.getBoundingClientRect();
+            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
+            else chartIo.observe(box);
+          }
+        }
+      });
+    } else {
+      defs.forEach(drawDef);
+    }
+    $('detailNote').textContent = F(rows.length) + ' ' + (lang === 'en' ? 'records loaded — click any point to sync all charts & map.' : lang === 'ar' ? 'سجلاً محملاً — انقر على أي نقطة لمزامنة الرسوم والخريطة.' : 'رکورد بارگذاری شد — با زدن روی هر نقطه، خط فرضی روی همه نمودارها و نقشه هماهنگ می‌شود.');
+  }
+  window.toggleDetAcc = function (id) {
+    if (detailOpen.has(id)) detailOpen.delete(id); else detailOpen.add(id);
+    renderDetailBoxes();
+  };
+
+  /* ---------------- Date/Time Filtered Excel Downloads (Single & Global All-Charts) ---------------- */
+  async function writeExcelWorkbook(sheets, fileBase) {
+    try {
+      if (typeof window.XLSX === 'undefined' && window.__sayraEnsure) {
+        toast(lang === 'en' ? 'Preparing Excel engine...' : 'در حال آماده‌سازی خروجی اکسل...', 'info');
+        await window.__sayraEnsure('xlsx');
+      }
+      if (typeof window.XLSX !== 'undefined') {
+        var wb = window.XLSX.utils.book_new();
+        sheets.forEach(function (sh) {
+          var ws = window.XLSX.utils.aoa_to_sheet(sh.aoa);
+          window.XLSX.utils.book_append_sheet(wb, ws, String(sh.name).slice(0, 31));
+        });
+        window.XLSX.writeFile(wb, fileBase + '.xlsx');
+        toastKey('xlReady');
+        return;
+      }
+    } catch (e) {}
+    var aoa = sheets[0].aoa;
+    var csv = '\ufeff' + aoa.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = fileBase + '.csv';
+ 

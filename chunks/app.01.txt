@@ -1,4 +1,4 @@
-sRobotW: 'Buoy Mass (kg)', bsAnchorLen: 'Anchor Line (m)', bsAnchorW: 'Anchor Weight (kg)',
+nchorLen: 'Anchor Line (m)', bsAnchorW: 'Anchor Weight (kg)',
       pwCapacity: 'Battery Capacity (mAh)', editBtn: 'Edit', bsCapNote: 'Editable only from here.',
       msTitle: 'Mission', msToggle: 'Enable Mission', msStart: 'Start Date & Time', msEnd: 'End Date & Time',
       intTitle: 'Periodic Shore SMS Interval', intH: 'Hours', intM: 'Minutes', intS: 'Seconds',
@@ -309,4 +309,4 @@ sRobotW: 'Buoy Mass (kg)', bsAnchorLen: 'Anchor Line (m)', bsAnchorW: 'Anchor We
     lay: '<path d="M12 2l10 5-10 5L2 7zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 

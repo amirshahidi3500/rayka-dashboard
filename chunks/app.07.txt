@@ -1,59 +1,4 @@
-/* Draw opened charts immediately when visible or on scroll into view */
-    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
-    if ('IntersectionObserver' in window) {
-      chartIo = new IntersectionObserver(function (entries) {
-        entries.forEach(function (ent) {
-          if (!ent.isIntersecting) return;
-          var id = ent.target.getAttribute('data-did');
-          var d = defs.find(function (x) { return x.id === id; });
-          if (d) drawDef(d);
-          chartIo.unobserve(ent.target);
-        });
-      }, { rootMargin: '180px' });
-      defs.forEach(function (d) {
-        if (detailOpen.has(d.id)) {
-          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
-          if (box) {
-            var r = box.getBoundingClientRect();
-            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
-            else chartIo.observe(box);
-          }
-        }
-      });
-    } else {
-      defs.forEach(drawDef);
-    }
-    $('detailNote').textContent = F(rows.length) + ' ' + (lang === 'en' ? 'records loaded — click any point to sync all charts & map.' : lang === 'ar' ? 'سجلاً محملاً — انقر على أي نقطة لمزامنة الرسوم والخريطة.' : 'رکورد بارگذاری شد — با زدن روی هر نقطه، خط فرضی روی همه نمودارها و نقشه هماهنگ می‌شود.');
-  }
-  window.toggleDetAcc = function (id) {
-    if (detailOpen.has(id)) detailOpen.delete(id); else detailOpen.add(id);
-    renderDetailBoxes();
-  };
-
-  /* ---------------- Date/Time Filtered Excel Downloads (Single & Global All-Charts) ---------------- */
-  async function writeExcelWorkbook(sheets, fileBase) {
-    try {
-      if (typeof window.XLSX === 'undefined' && window.__sayraEnsure) {
-        toast(lang === 'en' ? 'Preparing Excel engine...' : 'در حال آماده‌سازی خروجی اکسل...', 'info');
-        await window.__sayraEnsure('xlsx');
-      }
-      if (typeof window.XLSX !== 'undefined') {
-        var wb = window.XLSX.utils.book_new();
-        sheets.forEach(function (sh) {
-          var ws = window.XLSX.utils.aoa_to_sheet(sh.aoa);
-          window.XLSX.utils.book_append_sheet(wb, ws, String(sh.name).slice(0, 31));
-        });
-        window.XLSX.writeFile(wb, fileBase + '.xlsx');
-        toastKey('xlReady');
-        return;
-      }
-    } catch (e) {}
-    var aoa = sheets[0].aoa;
-    var csv = '\ufeff' + aoa.map(function (r) { return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = fileBase + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
+   document.body.appendChild(a); a.click(); a.remove();
     toastKey('xlCsvFallback');
   }
 
@@ -410,4 +355,54 @@
     if (!b) { syncBsLockState(null); return; }
     $('bsRobotW').value = b.robotW != null ? b.robotW : '';
     $('bsAncLen').value = b.ancLen != null ? b.ancLen : '';
-    $('bsAncW').value = b.
+    $('bsAncW').value = b.ancW != null ? b.ancW : '';
+    var hasCap = !!(b.batCap && Number(b.batCap) > 0);
+    $('bsBatCap').value = hasCap ? b.batCap : '';
+    $('bsBatCap').placeholder = '10000';
+    $('bsBatCap').disabled = hasCap;
+    if ($('bsBatBtn')) $('bsBatBtn').textContent = T(hasCap ? 'editBtn' : 'saveBtn');
+    var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+    if (capNote) {
+      capNote.textContent = T(hasCap ? 'bsCapNote' : 'bsCapFirstNote');
+      capNote.style.color = hasCap ? '' : 'var(--am)';
+    }
+    $('swMission').classList.toggle('on', !!b.missionOn);
+    $('msStart').value = String(b.msStart || '').slice(0, 16);
+    $('msEnd').value = String(b.msEnd || '').slice(0, 16);
+    $('intH').value = Math.floor((b.intervalSec || 900) / 3600);
+    $('intM').value = Math.floor(((b.intervalSec || 900) % 3600) / 60);
+    $('intS').value = (b.intervalSec || 900) % 60;
+    updIntPreview(); renderPhoneRows(b);
+    syncBsLockState(b);
+  };
+  function syncBsLockState(b) {
+    b = b || activeBsBuoy();
+    var allow = !!b && (role === 'host') && !!(b.sw && b.sw.sp);
+    var isHost = !!b && (role === 'host');
+    if ($('bsInnerBox')) $('bsInnerBox').classList.toggle('cmd-off', !allow);
+    if ($('bsBuoyOffNotice')) $('bsBuoyOffNotice').style.display = (b && role === 'host' && !b.sw.sp) ? 'block' : 'none';
+    ['bsRobotW', 'bsAncLen', 'bsAncW', 'swMission', 'msStart', 'msEnd', 'intH', 'intM', 'intS', 'btnSaveBsForm'].forEach(function (id) {
+      if ($(id)) $(id).disabled = !allow;
+    });
+    if ($('bsBatBtn')) $('bsBatBtn').disabled = !isHost;
+    if ($('phoneRows')) [].forEach.call($('phoneRows').querySelectorAll('input,button'), function (el) { el.disabled = !allow; });
+  }
+  window.toggleBsBatCap = function () {
+    var inp = $('bsBatCap'), btn = $('bsBatBtn');
+    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
+    else {
+      var b = activeBsBuoy();
+      var v = parseFloat(S.normDigits(inp.value || ''));
+      if (!(v > 0)) { toast(lang === 'en' ? 'Enter a valid battery capacity (mAh)' : 'مقدار ظرفیت باتری (mAh) معتبر نیست', 'err'); return; }
+      inp.disabled = true; btn.textContent = T('editBtn');
+      if (b) {
+        b.batCap = v;
+        b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+        saveBuoyMeta(b);
+        persistBuoySnapshot();
+        if (b.id === activeBuoyId) applyBuoy(b.id);
+        if (b.id === detailBuoyId) renderDetailAll();
+      }
+      var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+      if (capNote) { capNote.textContent = T('bsCapNote'); capNote.style.color = ''; }
+      toas

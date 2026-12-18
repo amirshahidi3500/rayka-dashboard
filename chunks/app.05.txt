@@ -1,78 +1,4 @@
- '—';
-    var coordsTxt = (isFinite(Number(b.lat)) && isFinite(Number(b.lon))) ? (Number(b.lat).toFixed(4) + ', ' + Number(b.lon).toFixed(4)) : '—';
-    return '<div class="sx-pop">' +
-      '<div class="sx-pop-head"><span>' + esc(bPlace(b)) + '</span><span class="pill-badge" style="--c:' + col + ';padding:1px 7px;font-size:.58rem">' + esc(T(stKey)) + '</span></div>' +
-      '<div class="sx-pop-title">' +
-        '<span class="sx-pop-dot" style="background:' + col + '">' + I('an', 14) + '</span>' +
-        '<div><div style="font-weight:800;font-size:.82rem">' + esc(bName(b)) + '</div><div class="ltr" style="font-size:.62rem;color:var(--mu)">' + esc(b.id) + '</div></div>' +
-      '</div>' +
-      '<div class="sx-pop-grid">' +
-        '<div class="sx-pop-tile"><small>' + T('batTitle') + '</small><b>' + (hasBat ? (F(b.vbat, 2) + ' V · ' + F(soc) + (lang === 'en' ? '%' : '٪')) : '—') + '</b></div>' +
-        '<div class="sx-pop-tile"><small>' + T('tempInTitle') + '</small><b>' + (b.ti != null ? (F(b.ti, 1) + ' °C') : '—') + (b.rh != null ? (' · ' + F(b.rh) + '%') : '') + '</b></div>' +
-        '<div class="sx-pop-tile"><small>' + T('tempOutLbl') + '</small><b>' + (b.to != null ? (F(b.to, 1) + ' °C') : '—') + '</b></div>' +
-        '<div class="sx-pop-tile"><small>GSM · GPS</small><b>' + (b.rssi != null ? (b.rssi + ' dBm') : '—') + ' · ' + (b.gps && b.sat ? F(b.sat) : '—') + '</b></div>' +
-        '<div class="sx-pop-tile"><small>' + T('missionTitle') + '</small><b>' + F(calcMissionDay(b.msStart, b.msEnd)) + ' ' + T('of14Days') + '</b></div>' +
-        '<div class="sx-pop-tile"><small>MPU R / P</small><b class="ltr">' + imuTxt + '</b></div>' +
-        '<div class="sx-pop-tile" style="grid-column:1/-1"><small>GPS</small><b class="ltr">' + coordsTxt + '</b></div>' +
-      '</div>' +
-      '<div class="sx-pop-actions">' +
-        '<button type="button" class="sx-pop-more" onclick="openBuoyDetail(\'' + esc(b.id) + '\')">' + I('info', 13) + ' <span>' + esc(T('moreInfo')) + '</span></button>' +
-        '<button type="button" class="sx-pop-route" onclick="routeToBuoy(\'' + esc(b.id) + '\')">' + I('map', 13) + ' <span>' + esc(T('routeBtn')) + '</span></button>' +
-      '</div></div>';
-  }
-  function updateLiveMarkers() {
-    if (!liveMap) return;
-    Object.keys(liveMarkers).forEach(function (id) {
-      if (!buoys.some(function (b) { return b.id === id; })) {
-        try { liveMap.removeLayer(liveMarkers[id]); } catch (e) {}
-        delete liveMarkers[id];
-      }
-    });
-    buoys.forEach(function (b) {
-      var hasPos = isFinite(Number(b.lat)) && isFinite(Number(b.lon)) && !(Number(b.lat) === 0 && Number(b.lon) === 0);
-      if (!hasPos) {
-        if (liveMarkers[b.id]) { try { liveMap.removeLayer(liveMarkers[b.id]); } catch (e) {} delete liveMarkers[b.id]; }
-        return;
-      }
-      var col = socToColor(b.soc);
-      var icon = L.divIcon({
-        className: 'custom-buoy-icon' + (b.id === activeBuoyId ? ' active' : ''),
-        html: '<div class="buoy-marker-circle" style="background:' + col + ';box-shadow:0 0 12px ' + col + '">' + I('an', 14) + '</div>',
-        iconSize: [30, 30], iconAnchor: [15, 15]
-      });
-      var existing = liveMarkers[b.id];
-      if (existing) {
-        existing.setLatLng([Number(b.lat), Number(b.lon)]);
-        existing.setIcon(icon);
-        existing.setPopupContent(popupHtml(b));
-      } else {
-        var m = L.marker([Number(b.lat), Number(b.lon)], { icon: icon }).addTo(liveMap);
-        m.bindPopup(popupHtml(b), { className: 'sx-popup', maxWidth: 300, autoPanPaddingTopLeft: L.point(10, 10), autoPanPaddingBottomRight: L.point(10, 14) });
-        m.on('click', function () {
-          applyBuoy(b.id, { skipFocus: true });
-          m.openPopup();
-        });
-        liveMarkers[b.id] = m;
-      }
-    });
-  }
-  function focusLiveBuoy(b) {
-    if (!liveMap || !b || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return;
-    if (!$('sec-recent-data').classList.contains('on')) return;
-    try {
-      liveMap.invalidateSize();
-      var sz = liveMap.getSize();
-      if (!sz || sz.x < 10 || sz.y < 10) return;
-      var z = liveInitialFocusDone ? Math.max(liveMap.getZoom() || 10, 10) : 10;
-      liveInitialFocusDone = true;
-      liveMap.stop();
-      liveMap.setView([b.lat, b.lon], z, { animate: false });
-    } catch (e) {}
-  }
-  window.clearBuoyRoute = function () {
-    liveRouteLayers.forEach(function (l) { try { if (liveMap) liveMap.removeLayer(l); } catch (e) {} });
-    liveRouteLayers = [];
-    if ($('sxRouteBar')) { $('sxRouteBar').classList.remove('show'); $('sxRouteBar').innerHTML = ''; }
+ ($('sxRouteBar')) { $('sxRouteBar').classList.remove('show'); $('sxRouteBar').innerHTML = ''; }
   };
   window.routeToBuoy = function (id) {
     var b = buoys.find(function (x) { return x.id === id; }) || curB();
@@ -195,6 +121,18 @@
 
   async function runUnifiedCommand(b, kind, params, smsBody, applyFn, revertFn, label) {
     if (!b || role !== 'host') { revertFn && revertFn(); return 'denied'; }
+    // iPhone Online Mode: synchronously open Messages FIRST (preserving user gesture & zero wait),
+    // then immediately invoke server buoy-command WITHOUT deliver:'client' so relay phone handles fallback if unsent.
+    var isIosOnline = !window.RaykaNative && S.isIOS && S.isIOS() && connMode === 'online';
+    var iosSeq = '', iosSmsOpened = false;
+    if (isIosOnline && b.sim && smsBody) {
+      iosSeq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
+      var iosSms = String(smsBody).replace(/,SEQ=[A-Z0-9]+/i, '');
+      if (!/^RAYKA:SET,/i.test(iosSms) && iosSms.indexOf('SEQ=') === -1) iosSms = iosSms + ',SEQ=' + iosSeq;
+      else if (iosSms.indexOf('SEQ=') === -1) iosSms = iosSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + iosSeq + ',');
+      recordOutboxItem(b.sim, iosSeq, iosSms, b.id, 'wait');
+      if (S.openNativeSms) iosSmsOpened = !!S.openNativeSms(b.sim, iosSms);
+    }
     var onlineCapable = connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL);
     if (onlineCapable && S.checkCloudReachable) {
       onlineCapable = await S.checkCloudReachable(2200);
@@ -202,10 +140,15 @@
     if (onlineCapable) {
       try {
         var body = Object.assign({ buoy_id: b.id, kind: kind }, params || {});
-        if (S.isIOS && S.isIOS()) body.deliver = 'client';
         var res = await S.sb.functions.invoke('buoy-command', { body: body });
         var d = res && res.data;
         if (res.error || !d || !d.ok) {
+          if (iosSmsOpened) {
+            if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: body });
+            applyFn && applyFn();
+            toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+            return 'sms_opened';
+          }
           revertFn && revertFn();
           toast((d && d.state === 'not_connected') ? T('stPendingBuoy') : T('errNet'), 'err');
           return 'error';
@@ -215,25 +158,33 @@
           toastKey('saved');
           return 'saved';
         }
-        if (d.state === 'client_send' && d.message) {
-          recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
-          if (S.openNativeSms) S.openNativeSms(d.phone || b.sim, d.message);
-        } else if (d.message) {
-          recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
+        if (!iosSmsOpened) {
+          if (d.state === 'client_send' && d.message) {
+            recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
+            if (S.openNativeSms) S.openNativeSms(d.phone || b.sim, d.message);
+          } else if (d.message) {
+            recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
+          }
         }
         toastKey('cmdSentOk', 'info', { lbl: label || kind });
         var finalSt = await pollCommandUntilAck(d.command_id, b.id, function () {
           applyFn && applyFn();
-          if (S.updateOutboxAck) S.updateOutboxAck(d.seq, true, b.id);
+          if (S.updateOutboxAck) S.updateOutboxAck(d.seq || iosSeq, true, b.id);
           renderSmsLists();
           toast(lang === 'en' ? 'Buoy confirmed command' : lang === 'ar' ? 'تم تأكيد الأمر من العوامة' : 'بویه تأیید کرد؛ تغییر اعمال شد.', 'ok');
         }, function () {
-          if (S.updateOutboxAck) S.updateOutboxAck(d.seq, false, b.id);
+          if (S.updateOutboxAck) S.updateOutboxAck(d.seq || iosSeq, false, b.id);
           renderSmsLists();
           toast(lang === 'en' ? 'Buoy rejected command' : 'بویه فرمان را رد کرد یا منقضی شد', 'err');
         });
         return finalSt;
       } catch (e) {
+        if (iosSmsOpened) {
+          if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
+          applyFn && applyFn();
+          toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+          return 'sms_opened';
+        }
         revertFn && revertFn();
         toastKey('errNet', 'err');
         return 'error';
@@ -255,6 +206,13 @@
     if (connMode === 'esp' && S.sendNearEspCommand) {
       var er = await S.sendNearEspCommand('http://192.168.4.1', { buoy_id: b.id, kind: kind, params: params, sms: smsBody });
       if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
+    }
+
+    if (iosSmsOpened) {
+      if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
+      applyFn && applyFn();
+      toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+      return 'sms_opened';
     }
 
     // Offline SMS Self (or offline queue): stamp SEQ and open Messages directly, and sync metadata/queue cleanly when back online
@@ -468,4 +426,56 @@
       var la = r.lat != null ? Number(r.lat) : null, lo = r.lon != null ? Number(r.lon) : null;
       return {
         t: t,
-        lbl: span > 26 * 3600000 ? ((t.getMonth()
+        lbl: span > 26 * 3600000 ? ((t.getMonth() + 1) + '/' + t.getDate() + ' ' + hm) : hm,
+        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
+        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
+        curr: r.current_ma != null ? Number(r.current_ma) : null,
+        rssi: r.rssi != null ? Number(r.rssi) : null,
+        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
+        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
+        rh: r.hum_int != null ? Number(r.hum_int) : null,
+        to: r.temp_ext != null ? Number(r.temp_ext) : null,
+        lat: la,
+        lon: lo,
+        roll: r.roll != null ? Number(r.roll) : null,
+        pitch: r.pitch != null ? Number(r.pitch) : null,
+        yaw: r.yaw != null ? Number(r.yaw) : null
+      };
+    });
+  }
+
+  function getFilteredDetailRows(b) {
+    b = b || detB();
+    if (!b) return [];
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (seriesCache.key === ck) return seriesCache.rows;
+    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
+  }
+
+  var detailFetchBusy = false;
+  async function loadDetailData(forceRefetch) {
+    var b = detB(); if (!b) return;
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
+      renderDetailAll();
+      return;
+    }
+    if (detailFetchBusy) return;
+    detailFetchBusy = true;
+    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
+    var rowsRaw = null;
+    try {
+      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+        try {
+          var PAGE = 1000, cols = 'device_ts,created_at,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
+          if (detailMode === 'live') {
+            var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+              .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
+            if (!r0.error && Array.isArray(r0.data)) {
+              rowsRaw = r0.data;
+              var p = 1;
+              while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
+                var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+                  .gte('device_ts', fromIso).lte('device_ts', toIso).
