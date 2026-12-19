@@ -1,3 +1,50 @@
+ق من الإنترنت.',
+      errOfflineNeedCache: 'لتفعيل الدخول دون إنترنت، سجّل الدخول مرة واحدة بوجود الإنترنت على هذا الجهاز.',
+      errSmtpFailed: 'فشل خادم البريد SMTP (تحقق من كلمة مرور تطبيق Gmail في إعدادات Supabase). استخدم التحقق بكلمة المرور أو الرمز الحالي.',
+      errBuoySmtpFailed: 'تعذر إرسال رمز التحقق عبر البريد من خادم Supabase (خطأ SMTP). يرجى التحقق من إعدادات SMTP.',
+      pairSmsTitle: 'رسالة ربط العوامة جاهزة',
+      pairSmsHint: 'أرسل هذه الرسالة من تطبيق الرسائل إلى شريحة العوامة لإتمام الربط:',
+      pairSmsQueuedHint: 'تمت إضافة رسالة الربط إلى قائمة الإرسال في تطبيق أندرويد؛ ويمكنك إرسالها يدوياً أيضاً:',
+      pairSmsOpenBtn: 'فتح تطبيق الرسائل والإرسال',
+      pairSmsCopyBtn: 'نسخ نص الرسالة',
+      pairSmsOfflineId: 'تم حفظ هذه العوامة دون إنترنت ولا تملك معرّف الخادم بعد؛ اتصل بالإنترنت مرة واحدة للحصول على المعرّف وتأكيد البريد.',
+      buoyOffLockNote: 'العوامة متوقفة — العرض متاح فقط، والأوامر معطلة حتى إعادة التشغيل.',
+      netOffT: 'لا يوجد اتصال بالإنترنت', netOffQ: 'هل تريد الانتقال إلى وضع عدم الاتصال؟',
+      netBackT: 'عاد الإنترنت', netBackQ: 'هل نعود إلى وضع الاتصال؟', backOnline: 'عاد الإنترنت؛ تمت مزامنة بيانات عدم الاتصال.',
+      cloudOffline: 'غير متصل / لا يوجد إنترنت',
+      sheetNoNet: 'لا يوجد إنترنت؛ اختر طريقة العمل دون اتصال',
+      calToday: 'اليوم',
+      pushNote: 'عند التفعيل تصلك تنبيهات التسرب وانخفاض البطارية والرسائل الجديدة حتى خارج التطبيق (في آيفون ثبّت التطبيق أولاً عبر الشاشة الرئيسية).',
+      pushStatOk: 'الحالة: مفعّل ✓ (يستقبل الإشعارات خارج التطبيق)',
+      pushStatDenied: 'الحالة: محظور في إعدادات المتصفح.',
+      pushStatDefault: 'الحالة: غير مفعّل — اضغط تفعيل الإشعارات.',
+      pushStatUnsup: 'الحالة: أضف التطبيق للشاشة الرئيسية في آيفون لتفعيل الإشعارات.',
+      smsPushTitle: 'سايرا · رسالة عوامة جديدة',
+      smsPushBody: 'تم استلام {n} رسالة جديدة من العوامة.',
+      cmdSendConfirm: 'هل تريد إرسال رسالة الأمر «{lbl}» إلى العوامة؟',
+      cmdSentOk: 'تم تنفيذ الأمر «{lbl}» وإرسال رسالة SMS للعوامة.',
+      supWork: 'مقر العمل', supLeadElec: 'مشرف الفريق والكهرباء', supElec: 'مهندس الكهرباء', supMech: 'مهندس الميكانيك',
+      supDev: 'تطوير الويب والتطبيق', supPhone: 'رقم التواصل',
+      routeBtn: 'توجيه', routeActiveBtn: 'المسار نشط (إلغاء)', routeLocWait: 'جارٍ تحديد موقعك وحساب المسار البري...',
+      routeNoGps: 'تعذّر الحصول على موقع GPS؛ فعّل إذن الموقع.',
+      routeActiveLbl: 'المسار إلى العوامة', routeLandLbl: 'بري', routeSeaLbl: 'بحري', routeRoadDirect: 'خط مباشر (بدون نت)', gmapsOpen: 'خرائط غوغل',
+      savedTriggerLbl: 'اختيار حساب محفوظ (قفل الهاتف)',
+      savedManualLbl: 'إدخال بريد آخر يدوياً',
+      batCurrLbl: 'التيار اللحظي:', batFlowLbl: 'حالة الشحن:', batHealthLbl: 'الصحة (الدورات):',
+      batFlowChg: 'قيد الشحن', batFlowDis: 'قيد التفريغ', batFlowIdle: 'ساكن',
+      batCyclesUnit: 'دورة', batCyclesUnset: 'غير مسجّل',
+      bsCycLbl: 'عدد دورات البطارية (الصحة)', bsCycNote: 'أدخل عدد دورات البطارية هنا ليظهر في بطاقة البطارية بالصفحة الرئيسية.',
+      espCertTitle: 'شهادة الأمان للاتصال المباشر بالعوامة (HTTPS)',
+      espCertDesc: 'ثبّت الشهادة العامة وفعّلها مرة واحدة على آيفون لقراءة الأفق والحساسات عبر واي فاي العوامة بأمان:',
+      espCertBtn: 'تنزيل وتثبيت شهادة العوامة',
+      espCertCrtBtn: 'ملف الشهادة (.crt)',
+      espCertSteps: '١) اضغط الزر واسمح بالتنزيل ثم افتح Settings ← General ← VPN & Device Management وثبّت "SAYRA Buoy CA". ٢) من Settings ← General ← About ← Certificate Trust Settings فعّل الثقة لـ "SAYRA Buoy CA".'
+    }
+  };
+
+  function T(k, vars) {
+    var d = I18N[lang] || I18N.fa;
+    var s = (d[k] !== undefined ? d[k] : (I18N.fa[k] !== undefined ? I18N.fa[k] : k));
     if (vars) Object.keys(vars).forEach(function (v) { s = s.replace(new RegExp('\\{' + v + '\\}', 'g'), String(vars[v])); });
     return s;
   }
@@ -399,242 +446,4 @@
     el.innerHTML = items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
   }
 
-  /* ---------------- Auth / Login + Real Camera QR Scanner ---------------- */
-  var hostAuthMode = 'login';
-  function syncAuthFormInputsState() {
-    var setFormDisabled = function (id, off) {
-      var box = $(id); if (!box) return;
-      [].forEach.call(box.querySelectorAll('input,button,select,textarea'), function (el) {
-        if (off) { el.setAttribute('disabled', 'disabled'); el.disabled = true; }
-        else { el.removeAttribute('disabled'); el.disabled = false; }
-      });
-    };
-    setFormDisabled('hostLoginForm', !(role === 'host' && hostAuthMode === 'login'));
-    setFormDisabled('hostSignupForm', !(role === 'host' && hostAuthMode === 'signup'));
-    setFormDisabled('hostForgotForm', !(role === 'host' && hostAuthMode === 'forgot'));
-    setFormDisabled('guestPanel', role !== 'guest');
-  }
-  window.selectRole = function (r) {
-    role = r;
-    $('roleBtnHost').classList.toggle('on', r === 'host');
-    $('roleBtnGuest').classList.toggle('on', r === 'guest');
-    $('hostPanel').style.display = r === 'host' ? 'block' : 'none';
-    $('guestPanel').style.display = r === 'guest' ? 'flex' : 'none';
-    syncAuthFormInputsState();
-    tone(520, 0.12);
-  };
-  function showAuthError(msg) {
-    var el = $('authErr');
-    if (el) el.textContent = msg || '';
-  }
-  function hideAuthError() { showAuthError(''); }
-
-  window.setHostMode = function (m) {
-    hostAuthMode = m;
-    $('btnModeLogin').classList.toggle('on', m === 'login');
-    $('btnModeSignup').classList.toggle('on', m === 'signup');
-    $('hostSubSeg').style.display = m === 'forgot' ? 'none' : 'flex';
-    $('hostLoginForm').style.display = m === 'login' ? 'flex' : 'none';
-    $('hostSignupForm').style.display = m === 'signup' ? 'flex' : 'none';
-    $('hostForgotForm').style.display = m === 'forgot' ? 'flex' : 'none';
-    syncAuthFormInputsState();
-    hideAuthError();
-    tone(500, 0.1);
-  };
-  window.backForgot1 = function () { $('forgotStep2').style.display = 'none'; $('forgotStep1').style.display = 'flex'; hideAuthError(); };
-  window.backSignup1 = function () { $('signupStep2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
-  window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
-
-  /* Native browser / OS Password Manager (Google / Apple Keychain) handles credential suggestions directly on #hostEmail/#hostPass */
-  window.renderSavedLogins = function () {};
-
-  function notifyPasswordManagerLogin(email, pass) {
-    try {
-      var frm = $('hostLoginForm');
-      if (frm && frm.target === 'sxAuthSink') {
-        try { HTMLFormElement.prototype.submit.call(frm); } catch (e) {}
-      }
-      if (window.history && window.history.pushState) {
-        var baseUrl = location.pathname + (location.search || '');
-        window.history.pushState({ sayra: 'app' }, '', baseUrl + '#dashboard');
-      }
-      if (navigator.credentials && window.PasswordCredential && email && pass) {
-        var cred = new window.PasswordCredential({
-          id: email,
-          password: pass,
-          name: (currentUser && currentUser.username) || email
-        });
-        navigator.credentials.store(cred).catch(function () {});
-      }
-    } catch (e) {}
-  }
-
-  window.hostLoginSubmit = async function () {
-    var email = (($('hostEmail') && $('hostEmail').value) || '').trim().toLowerCase();
-    var pass = (($('hostPass') && $('hostPass').value) || '');
-    hideAuthError();
-    if (!email || !pass) { showAuthError(T('errFillAllFields')); return; }
-
-    var netOffline = navigator.onLine === false || !S.sb || !S.ready;
-    if (!netOffline && S.checkCloudReachable) {
-      try { if (!(await S.checkCloudReachable(3500))) netOffline = true; } catch (e) {}
-    }
-    if (netOffline) {
-      var off = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
-      if (!off.ok) { showAuthError(off.reason === 'bad_creds' ? T('errBadCreds') : T('errOfflineNeedCache')); return; }
-      currentUser = off.user;
-      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, true);
-      connMode = connMode === 'online' ? 'sms' : connMode;
-      notifyPasswordManagerLogin(email, pass);
-      enterApp();
-      return;
-    }
-
-    var btn = $('btnHostLoginSubmit'); if (btn) btn.disabled = true;
-    try {
-      var res = await S.sb.auth.signInWithPassword({ email: email, password: pass });
-      if (res.error || !res.data || !res.data.user) {
-        if (/fetch|network|timeout|abort|failed/i.test(res.error && res.error.message || '')) {
-          var off2 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
-          if (off2.ok) { currentUser = off2.user; connMode = 'sms'; notifyPasswordManagerLogin(email, pass); enterApp(); return; }
-        }
-        showAuthError(T('errBadCreds'));
-        return;
-      }
-      var uid = res.data.user.id;
-      var hr = await S.sb.from('hosts').select('*').eq('id', uid).maybeSingle();
-      var row = hr.data;
-      if (hr.error || !row) { showAuthError(T('errBadCreds')); return; }
-      currentUser = {
-        role: 'host', uid: uid, username: row.username,
-        email: row.email, mobile: row.mobile, referralCode: row.referral_code || row.host_code || ''
-      };
-      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, true);
-      notifyPasswordManagerLogin(email, pass);
-      enterApp();
-    } catch (e) {
-      var off3 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
-      if (off3.ok) { currentUser = off3.user; connMode = 'sms'; notifyPasswordManagerLogin(email, pass); enterApp(); return; }
-      showAuthError(T('errNet'));
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.sendActivationCode = async function (isResend) {
-    hideAuthError();
-    var u, em, pw, mob;
-    if (isResend && pendingSignup) {
-      u = pendingSignup.username; em = pendingSignup.email; pw = pendingSignup.password; mob = pendingSignup.mobile;
-    } else {
-      u = ($('suUser') && $('suUser').value || '').trim();
-      em = ($('suEmail') && $('suEmail').value || '').trim().toLowerCase();
-      pw = ($('suPass') && $('suPass').value || '').trim();
-      mob = S.cleanPhone ? S.cleanPhone(($('suMobile') && $('suMobile').value) || '') : (($('suMobile') && $('suMobile').value) || '').trim();
-    }
-    if (!u || !em || !pw || !mob) { showAuthError(T('errFillAllFields')); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
-    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
-    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
-
-    pendingSignup = { username: u, email: em, password: pw, mobile: mob };
-    var btn = $('btnSendSignupCode'); if (btn) btn.disabled = true;
-    try {
-      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true } });
-      if (r.error) {
-        var m = String(r.error.message || '').toLowerCase();
-        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
-        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
-        return;
-      }
-      $('signupStep1').style.display = 'none';
-      $('signupStep2').style.display = 'flex';
-      toastKey('codeResent', 'info');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.confirmActivation = async function () {
-    hideAuthError();
-    var code = S.normDigits(($('suCode') && $('suCode').value) || '').trim().replace(/\s+/g, '');
-    if (!pendingSignup || !code) { showAuthError(T('errWrongCode')); return; }
-    var btn = $('btnConfirmSignup'); if (btn) btn.disabled = true;
-    try {
-      var v = await S.sb.auth.verifyOtp({ email: pendingSignup.email, token: code, type: 'email' });
-      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
-      var uid = v.data.user.id;
-      var ex = await S.sb.from('hosts').select('id').eq('id', uid).maybeSingle();
-      if (ex.data) {
-        await S.sb.auth.signOut();
-        pendingSignup = null; backSignup1();
-        showAuthError(lang === 'en' ? 'This email is already registered.' : 'این ایمیل قبلاً ثبت‌نام شده است.');
-        return;
-      }
-      var pwRes = await S.sb.auth.updateUser({ password: pendingSignup.password });
-      var samePw = pwRes.error && (pwRes.error.code === 'same_password' || /different from the old/i.test(pwRes.error.message || ''));
-      if (pwRes.error && !samePw) { showAuthError(T('errWeakPassword')); return; }
-
-      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', row = null, dbErr = null;
-      for (var attempt = 0; attempt < 5; attempt++) {
-        var rc = ''; for (var k = 0; k < 6; k++) rc += chars[Math.floor(Math.random() * chars.length)];
-        var ur = await S.sb.from('hosts').upsert({
-          id: uid, username: pendingSignup.username, email: pendingSignup.email,
-          mobile: pendingSignup.mobile, referral_code: rc
-        }).select().single();
-        row = ur.data; dbErr = ur.error;
-        if (!dbErr || dbErr.code !== '23505') break;
-      }
-      if (dbErr || !row) { showAuthError(T('errNet')); return; }
-      if (row.host_code && row.referral_code !== row.host_code) {
-        var r2 = await S.sb.from('hosts').update({ referral_code: row.host_code }).eq('id', uid).select().single();
-        if (!r2.error && r2.data) row = r2.data;
-      }
-      currentUser = {
-        role: 'host', uid: uid, username: row.username, email: row.email,
-        mobile: row.mobile, referralCode: row.referral_code || row.host_code
-      };
-      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pendingSignup.password);
-      pendingSignup = null;
-      enterApp();
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.sendResetCode = async function (isResend) {
-    hideAuthError();
-    var em = (isResend && pendingReset) ? pendingReset.email : (($('forgotEmail') && $('forgotEmail').value) || '').trim().toLowerCase();
-    if (!em) { showAuthError(T('errFillAllFields')); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
-    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
-    var btn = $('btnSendResetCode'); if (btn) btn.disabled = true;
-    try {
-      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
-      if (r.error) {
-        var m = String(r.error.message || '').toLowerCase();
-        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
-        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
-        return;
-      }
-      pendingReset = { email: em };
-      $('forgotStep1').style.display = 'none';
-      $('forgotStep2').style.display = 'flex';
-      toastKey('codeResent', 'info');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.confirmReset = async function () {
-    hideAuthError();
-    var code = S.normDigits(($('resetCode') && $('resetCode').value) || '').trim().replace(/\s+/g, '');
-    var pw = (($('resetPass') && $('resetPass').value) || '').trim();
-    if (!pendingReset || !code) { showAuthError(T('errWrongCode')); return; }
-    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
-    var btn = $('btnConfirmReset'); if (btn) btn.disabled = true;
-    try {
-      var v = await S.sb.auth.verifyOtp({ email: pendingReset.email, token: code, type: 'email' });
-      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
-      var u = await S.sb.auth.updateUser({ password: pw });
-      var samePw = u.error && (u.error.code === 'same_password' || /different from the old/i.test(u.error.message || ''));
+  /* ---------------- Auth / Login + Real Camera QR Scanner --------

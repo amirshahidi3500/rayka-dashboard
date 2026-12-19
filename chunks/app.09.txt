@@ -1,606 +1,477 @@
-      return '<div class="sh-st"><b>' + esc(stx('stepsT')) + '</b><ol style="margin:4px 0 0;padding-inline-start:18px">' +
-        keys.map(function (k) { return '<li>' + esc(stx(k)) + '</li>'; }).join('') + '</ol></div>';
-    };
-    var qbox = function (txt, label, link) {
-      return '<div class="sh-qb"><div class="q">' + (window.sayraQR ? window.sayraQR(txt, 156) : '') + '</div>' +
-        (label ? '<b style="margin-bottom:4px">' + esc(label) + '</b>' : '') +
-        (link ? '<div class="ref-code" style="font-size:.7rem;margin:6px auto">' + esc(link) + '</div><button type="button" class="btn btn-sm" style="margin:4px auto 0" data-copy="' + esc(link) + '">' + esc(T('copyBtn')) + '</button>' : '') + '</div>';
-    };
-    var tot = shTotalSteps(), h = '<div class="gr"></div><h4 style="font-weight:800;margin-bottom:2px;text-align:center">' + esc(stx('title')) + '</h4><div class="sh-dots">';
-    for (var di = 1; di <= tot; di++) h += '<i class="' + (di <= shSt.step ? 'on' : '') + '"></i>';
-    h += '</div>';
-
-    if (shSt.step === 1) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s1')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="role:host"><div class="sh-an shx">' + ico('c3', 'shield', 24) + ico('c1', 'life', 22) + '</div><b>' + esc(stx('host')) + '</b><small>' + esc(stx('hostS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="role:guest"><div class="sh-an shx">' + ico('c2', 'user', 24) + ico('c1', 'eye', 22) + '</div><b>' + esc(stx('guest')) + '</b><small>' + esc(stx('guestS')) + '</small></button></div>';
-    } else if (shSt.step === 2) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s2')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="net:online"><div class="sh-an shx">' + ico('c1', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c2', 'cloud', 22) + '</div><b>' + esc(stx('online')) + '</b><small>' + esc(stx('onlineS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="net:offline"><div class="sh-an shx">' + ico('c3', 'phone', 22) + ico('c4', 'plane', 20) + ico('c3', 'ban', 20) + '</div><b>' + esc(stx('offline')) + '</b><small>' + esc(stx('offlineS')) + '</small></button></div>';
-    } else if (shSt.step === 3 && shSt.net === 'offline') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s3')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="dist:near"><div class="sh-an shx">' + ico('c3', 'life', 23) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22) + '</div><b>' + esc(stx('near')) + '</b><small>' + esc(stx('nearS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="dist:far"><div class="sh-an shx">' + ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'phone', 22) + '</div><b>' + esc(stx('far')) + '</b><small>' + esc(stx('farS')) + '</small></button></div>';
-    } else if (shSt.step === 4 && shSt.net === 'offline' && shSt.dist === 'far') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s4')) + '</p><div class="sh-grid sh-grid-3">' +
-        '<button type="button" class="sh-cd" data-sh="far:phone"><div class="sh-an shx">' + ico('c1', 'phone', 20) + ico('c1 fl', 'wifi', 17) + ico('c2', 'phone', 20) + '</div><b>' + esc(stx('fphone')) + '</b><small>' + esc(stx('fphoneS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="far:self"><div class="sh-an shx">' + ico('c4', 'tw', 20) + ico('c3 fl', 'sms', 17) + ico('c2', 'sim', 20) + '</div><b>' + esc(stx('fself')) + '</b><small>' + esc(stx('fselfS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="far:none"><div class="sh-an shx">' + ico('c4', 'tw', 20) + ico('c3 fl', 'linkOff', 17) + ico('c2', 'phone', 20) + '</div><b>' + esc(stx('fnone')) + '</b><small>' + esc(stx('fnoneS')) + '</small></button></div>';
-    } else if (shSt.step === 5 && shSt.net === 'offline' && shSt.dist === 'far' && shSt.far === 'phone' && !shSt.who) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s5')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="who:this"><div class="sh-an shx">' + ico('c2', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c1', 'user', 22) + '</div><b>' + esc(stx('wthis')) + '</b><small>' + esc(stx('wthisS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="who:other"><div class="sh-an shx">' + ico('c3', 'phone', 22) + ico('c4 fl', 'share', 18) + ico('c1', 'user', 22) + '</div><b>' + esc(stx('wother')) + '</b><small>' + esc(stx('wotherS')) + '</small></button></div>';
-    } else {
-      var ref = (currentUser && currentUser.referralCode) || ($('refCodeTxt') && $('refCodeTxt').textContent) || '';
-      var hm = (currentUser && currentUser.mobile) || '';
-      var baseUrl = 'https://sayra-buoy.amirsh00.ir/?role=' + shSt.role + (shSt.role === 'guest' && ref ? ('&hm=' + encodeURIComponent(hm) + '&ref=' + encodeURIComponent(ref)) : '');
-      var warnIos = '<div class="sh-st warn">' + esc(stx('ios')) + '</div>';
-      if (shSt.net === 'online') {
-        h += scene(ico('c1', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c2', 'cloud', 22) + ico('c3', 'life', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(baseUrl, '', baseUrl) + '</div>' +
-          stepsHtml(['onS1', 'onS2', 'onS3']) + '<div class="sh-st">' + esc(stx('onlineN')) + '</div>';
-      } else if (shSt.dist === 'near') {
-        var wifiStr = 'WIFI:T:WPA;S:SAYRA-Buoy;P:SAYRA-1405;;', appLocal = 'http://192.168.4.1/';
-        h += scene(ico('c3', 'life', 23) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(wifiStr, stx('wifiQ'), 'SAYRA-Buoy / SAYRA-1405') + qbox(appLocal, stx('appQ'), appLocal) + '</div>' +
-          stepsHtml(['nrS1', 'nrS2', 'nrS3']) + '<div class="sh-st warn">' + esc(stx('nearN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'phone' && shSt.who === 'other') {
-        h += scene(ico('c3', 'phone', 22) + ico('c4 fl', 'share', 18) + ico('c2', 'phone', 22)) +
-          stepsHtml(['hoS1', 'hoS2', 'hoS3']) + '<div class="sh-st warn">' + esc(stx('hoN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'phone') {
-        var hotUrl = 'http://192.168.43.1:8787/?role=' + shSt.role;
-        h += scene(ico('c2', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(hotUrl, '', hotUrl) + '</div>' +
-          stepsHtml(['hpS1', 'hpS2', 'hpS3']) + '<div class="sh-st">' + esc(stx('hostPhoneN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'none') {
-        var gTxt = stx('guide');
-        h += scene(ico('c4', 'tw', 22) + ico('c3 fl', 'linkOff', 18) + ico('c2', 'phone', 22)) +
-          '<div class="sh-st warn">' + esc(stx('nnN')) + '<div class="ref-code" style="font-size:.76rem;margin:8px 0;direction:inherit">' + esc(gTxt) + '</div>' +
-          '<button type="button" class="btn btn-sm" data-copy="' + esc(gTxt) + '">' + esc(T('copyBtn')) + '</button></div>' + stepsHtml(['sfS1', 'sfS2', 'sfS3']);
-      } else {
-        var smsLink = baseUrl + '&mode=sms', gTxt2 = stx('guide');
-        h += scene(ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'sim', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(smsLink, stx('appQ'), smsLink) + '</div>' +
-          stepsHtml(['sfS1', 'sfS2', 'sfS3']) +
-          '<div class="sh-st warn">' + esc(stx('selfN')) + '<div class="ref-code" style="font-size:.76rem;margin:8px 0;direction:inherit">' + esc(gTxt2) + '</div>' +
-          '<button type="button" class="btn btn-sm" data-copy="' + esc(gTxt2) + '">' + esc(T('copyBtn')) + '</button></div>' + warnIos;
-      }
+ function fmtUtcCompact(isoOrLocal) {
+    var d = new Date(isoOrLocal);
+    if (isNaN(d.getTime())) return '0000000000';
+    var z = function (n) { return String(n).padStart(2, '0'); };
+    return z(d.getUTCFullYear() % 100) + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + z(d.getUTCHours()) + z(d.getUTCMinutes());
+  }
+  function relaysStr(b) {
+    var list = (b && b.recipients && b.recipients.length) ? b.recipients.slice() : [(b && b.relay) || ''].filter(Boolean);
+    var idx = Math.max(0, Math.min(list.length - 1, (b && b.mainIdx) || 0));
+    var main = list[idx] || '';
+    return [main].concat(list.filter(function (_, k) { return k !== idx; })).filter(Boolean).join(';');
+  }
+  function activeBsBuoy() {
+    var sel = $('bsBuoySelect');
+    return buoys.find(function (x) { return x.id === (sel && sel.value); }) || curB();
+  }
+  window.askMissionToggle = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var next = !$('swMission').classList.contains('on');
+    var sIso = new Date($('msStart').value || b.msStart).toISOString();
+    var eIso = new Date($('msEnd').value || b.msEnd).toISOString();
+    var parts = ['MISSION=' + (next ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('msToggle') + ' (' + (next ? 'ON' : 'OFF') + ')', sms, b, function () {
+      b.missionOn = next;
+      b.meta = Object.assign({}, b.meta || {}, { missionOn: next, missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      $('swMission').classList.toggle('on', next);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, null, 'mission', { on: next, start: sIso, end: eIso }, parts);
+  };
+  window.confirmMissionDateChange = function (which) {
+    var b = activeBsBuoy(); if (!b) return;
+    var prevVal = b[which] || String(b[which] || '').slice(0, 16);
+    var newVal = $(which) && $(which).value;
+    if (!newVal || newVal === prevVal) return;
+    var sVal = which === 'msStart' ? newVal : ($('msStart').value || b.msStart);
+    var eVal = which === 'msEnd' ? newVal : ($('msEnd').value || b.msEnd);
+    var sIso = new Date(sVal).toISOString(), eIso = new Date(eVal).toISOString();
+    var parts = ['MISSION=' + (b.missionOn ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T(which), sms, b, function () {
+      b[which] = newVal;
+      b.meta = Object.assign({}, b.meta || {}, { missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      if ($(which)) $(which).value = prevVal;
+    }, 'mission', { on: !!b.missionOn, start: sIso, end: eIso }, parts);
+  };
+  window.confirmIntervalChange = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var newSec = ((+$('intH').value || 0) * 3600) + ((+$('intM').value || 0) * 60) + (+$('intS').value || 0);
+    if (newSec < 30) newSec = 30;
+    if (newSec === b.intervalSec) return;
+    dispatchCommandSms(T('intTitle'), 'RAYKA:SET,ID=' + b.id + ',INT=' + newSec, b, function () {
+      b.intervalSec = newSec;
+      b.meta = Object.assign({}, b.meta || {}, { intervalSeconds: newSec });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      $('intH').value = Math.floor(b.intervalSec / 3600);
+      $('intM').value = Math.floor((b.intervalSec % 3600) / 60);
+      $('intS').value = b.intervalSec % 60;
+      updIntPreview();
+    }, 'interval', { seconds: newSec }, ['INT=' + newSec]);
+  };
+  window.updIntPreview = function () {
+    var h = +$('intH').value || 0, m = +$('intM').value || 0, s = +$('intS').value || 0;
+    if ($('intPreview')) {
+      $('intPreview').textContent = lang === 'en'
+        ? ('Buoy sends SMS every ' + (h ? h + 'h ' : '') + (m ? m + 'm ' : '') + s + 's.')
+        : lang === 'ar'
+          ? ('ترسل العوامة رسالة كل ' + (h ? F(h) + ' ساعة و ' : '') + (m ? F(m) + ' دقيقة و ' : '') + F(s) + ' ثانية.')
+          : ('هر ' + (h ? F(h) + ' ساعت و ' : '') + (m ? F(m) + ' دقیقه و ' : '') + F(s) + ' ثانیه یک‌بار پیامک ارسال می‌شود.');
     }
-    h += '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
-      (shHist.length ? '<button type="button" class="btn btn-sm" id="shBackBtn">' + esc(T('backBtn')) + '</button>' : '<span></span>') +
-      '<button type="button" class="btn btn-sm" onclick="closeShareSheet()">' + esc(T('closeBtn')) + '</button></div>';
-    $('sxshPn').innerHTML = h;
-    [].forEach.call($('sxshPn').querySelectorAll('[data-sh]'), function (btn) {
+  };
+  function renderPhoneRows(b) {
+    b = b || activeBsBuoy();
+    if (!b) { $('phoneRows').innerHTML = ''; return; }
+    var recips = Array.isArray(b.recipients) ? b.recipients : [];
+    $('phoneRows').innerHTML = recips.map(function (ph, i) {
+      return '<div class="ph-row"><button type="button" class="star-btn ' + (i === (b.mainIdx || 0) ? 'on' : '') + '" data-star="' + i + '" title="' + esc(T('nbRelay')) + '">★</button>' +
+        '<input class="inp inp-sm ltr" data-ph="' + i + '" value="' + esc(ph) + '">' +
+        '<button type="button" class="btn btn-sm btn-dng" data-del="' + i + '">✕</button></div>';
+    }).join('');
+    [].forEach.call($('phoneRows').querySelectorAll('[data-star]'), function (btn) {
       btn.onclick = function () {
-        shHist.push(JSON.stringify(shSt));
-        var p = this.dataset.sh.split(':');
-        if (p[0] === 'role') { shSt.role = p[1]; shSt.step = 2; }
-        else if (p[0] === 'net') { shSt.net = p[1]; shSt.step = (p[1] === 'online') ? 5 : 3; }
-        else if (p[0] === 'dist') { shSt.dist = p[1]; shSt.step = (p[1] === 'near') ? 5 : 4; }
-        else if (p[0] === 'far') { shSt.far = p[1]; shSt.who = ''; shSt.step = p[1] === 'phone' ? 5 : 6; }
-        else if (p[0] === 'who') { shSt.who = p[1]; shSt.step = 6; }
-        renderShareSheet();
+        var idx = +this.dataset.star;
+        if (idx === (b.mainIdx || 0)) return;
+        var simList = b.recipients.slice();
+        var csv = [simList[idx]].concat(simList.filter(function (_, k) { return k !== idx; })).join(';');
+        dispatchCommandSms(lang === 'en' ? 'Primary Relay' : lang === 'ar' ? 'الرقم الوسيط الرئيسي' : 'تغییر سردسته واسط‌ها', 'RAYKA:SET,ID=' + b.id + ',RELAYS=' + csv, b, function () {
+          b.mainIdx = idx; b.relay = b.recipients[idx];
+          b.meta = Object.assign({}, b.meta || {}, { recipients: b.recipients.slice(), mainIdx: idx, relayPhone: b.relay });
+          saveBuoyMeta(b, { relay_phone: b.relay });
+          renderPhoneRows(b);
+        }, null, 'relays', { recipients: simList, main_idx: idx }, ['RELAYS=' + csv]);
       };
     });
-    [].forEach.call($('sxshPn').querySelectorAll('[data-copy]'), function (btn) {
-      btn.onclick = function () { copyText(this.getAttribute('data-copy') || ''); toastKey('copied'); };
+    [].forEach.call($('phoneRows').querySelectorAll('[data-ph]'), function (inp) {
+      inp.onchange = function () {
+        var idx = +this.dataset.ph, prev = b.recipients[idx], nextVal = S.cleanPhone(this.value.trim()), self = this;
+        if (!nextVal || nextVal.length < 10) { self.value = prev; return; }
+        var tmp = b.recipients.slice(); tmp[idx] = nextVal;
+        var main = tmp[b.mainIdx || 0];
+        var csv = [main].concat(tmp.filter(function (_, k) { return k !== (b.mainIdx || 0); })).join(';');
+        dispatchCommandSms(lang === 'en' ? 'Edit Relay Number' : lang === 'ar' ? 'تعديل رقم الوسيط' : 'ویرایش شماره واسط', 'RAYKA:SET,ID=' + b.id + ',RELAYS=' + csv, b, function () {
+          b.recipients[idx] = nextVal; if (idx === (b.mainIdx || 0)) b.relay = nextVal;
+          b.meta = Object.assign({}, b.meta || {}, { recipients: b.recipients.slice(), relayPhone: b.relay });
+          saveBuoyMeta(b, idx === (b.mainIdx || 0) ? { relay_phone: nextVal } : {});
+        }, function () { self.value = prev; }, 'relays', { recipients: tmp, main_idx: b.mainIdx || 0 }, ['RELAYS=' + csv]);
+      };
     });
-    if ($('shBackBtn')) $('shBackBtn').onclick = function () {
-      if (shHist.length) { shSt = JSON.parse(shHist.pop()); renderShareSheet(); }
-    };
-  }
-
-  /* ---------------- Service Worker, Real iOS PWA Notifications & Alarm Loop ---------------- */
-  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
-    navigator.serviceWorker.register('./sw.js').then(function () { updatePushStatusText(); }).catch(function () {});
-  }
-  function pushSupported() { return ('Notification' in window); }
-  function updatePushStatusText() {
-    var el = $('pushStatTxt'); if (!el) return;
-    if (!pushSupported()) { el.textContent = T('pushStatUnsup'); el.style.color = 'var(--am)'; return; }
-    var p = Notification.permission;
-    el.textContent = p === 'granted' ? T('pushStatOk') : p === 'denied' ? T('pushStatDenied') : T('pushStatDefault');
-    el.style.color = p === 'granted' ? 'var(--gr)' : 'var(--am)';
-  }
-  function fireOsNotification(title, body, tag) {
-    if (!pushSupported() || Notification.permission !== 'granted') return;
-    var opts = {
-      body: body || '',
-      tag: tag || 'rayka-alert',
-      renotify: true,
-      requireInteraction: true,
-      vibrate: [500, 200, 500, 200, 900],
-      icon: './icon-192.png',
-      badge: './icon-192.png'
-    };
-    var fallback = function () { try { new Notification(title, opts); } catch (e) {} };
-    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-      navigator.serviceWorker.getRegistration().then(function (reg) {
-        if (reg && reg.showNotification) reg.showNotification(title, opts);
-        else if (navigator.serviceWorker.controller) {
-          navigator.serviceWorker.controller.postMessage({ type: 'SHOW_ALERT_NOTIF', title: title, body: body || '', tag: tag || 'rayka-alert' });
-        } else fallback();
-      }).catch(fallback);
-    } else fallback();
-  }
-  window.enablePushNotifications = async function () {
-    if (!pushSupported()) { toast(T('pushStatUnsup'), 'info'); updatePushStatusText(); return; }
-    var st = S.ensurePushSubscription ? await S.ensurePushSubscription(true, role) : 'error';
-    updatePushStatusText();
-    if (window.renderPermissionsList) window.renderPermissionsList();
-    if (st === 'ok') {
-      toastKey('pushOk');
-      fireOsNotification(T('appTitle'), T('pushStatOk'), 'rayka-test');
-    } else if (st === 'denied') {
-      toast(T('pushStatDenied'), 'err');
-    } else {
-      toast(T('pushStatDefault'), 'err');
-    }
-  };
-  updatePushStatusText();
-
-  /* Unified Permissions Center (#permRowsList in Main Settings) */
-  window.renderPermissionsList = async function () {
-    var box = $('permRowsList'); if (!box) return;
-    var permQuery = async function (name, defState) {
-      try {
-        if (navigator.permissions && navigator.permissions.query) {
-          var q = await navigator.permissions.query({ name: name });
-          return q && q.state ? q.state : defState;
+    [].forEach.call($('phoneRows').querySelectorAll('[data-del]'), function (btn) {
+      btn.onclick = function () {
+        var idx = +this.dataset.del;
+        if (b.recipients.length <= 1) {
+          toast(lang === 'en' ? 'At least one relay number is required' : lang === 'ar' ? 'يلزم رقم وسيط واحد على الأقل' : 'حداقل یک شماره واسط باید باقی بماند', 'err');
+          return;
         }
-      } catch (e) {}
-      return defState;
-    };
-    var notifSt = ('Notification' in window) ? Notification.permission : 'prompt';
-    var gpsSt = await permQuery('geolocation', 'prompt');
-    var camSt = await permQuery('camera', 'prompt');
-    var bgSt = 'prompt', smsSt = 'prompt', hasNat = !!(window.RaykaNative && typeof window.RaykaNative.relayStatus === 'function');
-    if (hasNat) {
-      try {
-        var rs = JSON.parse(window.RaykaNative.relayStatus() || '{}');
-        bgSt = rs.battery ? 'granted' : 'prompt';
-        smsSt = rs.permSms ? 'granted' : 'prompt';
-        if (rs.permNotif) notifSt = 'granted';
-      } catch (e) {}
-    } else {
-      var isStand = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone;
-      bgSt = isStand ? 'granted' : 'prompt';
-    }
-    var badge = function (st) {
-      if (st === 'granted') return '<span class="perm-badge ok">' + esc(T('permOk')) + '</span>';
-      if (st === 'denied') return '<span class="perm-badge bad">' + esc(T('permDenied')) + '</span>';
-      return '<span class="perm-badge need">' + esc(T('permNeed')) + '</span>';
-    };
-    var rows = [
-      { k: 'notif', lbl: T('permNotifLbl'), st: notifSt },
-      { k: 'bg', lbl: T('permBgLbl'), st: bgSt },
-      { k: 'gps', lbl: T('permGpsLbl'), st: gpsSt },
-      { k: 'cam', lbl: T('permCamLbl'), st: camSt }
-    ];
-    if (hasNat) rows.push({ k: 'sms', lbl: T('permSmsLbl'), st: smsSt });
-    box.innerHTML = rows.map(function (r) {
-      return '<div class="perm-row">' +
-        '<div class="perm-info"><b>' + esc(r.lbl) + '</b><div>' + badge(r.st) + '</div></div>' +
-        '<button type="button" class="btn btn-sm" onclick="reqAppPerm(\'' + r.k + '\')">' + esc(T('permReqBtn')) + '</button>' +
-      '</div>';
-    }).join('');
-  };
-  window.reqAppPerm = async function (kind) {
-    if (kind === 'notif') {
-      if (window.RaykaNative && typeof window.RaykaNative.relayRequestPermissions === 'function') {
-        try { window.RaykaNative.relayRequestPermissions(); } catch (e) {}
-      }
-      if ('Notification' in window) await window.enablePushNotifications();
-    } else if (kind === 'bg') {
-      if (window.RaykaNative && typeof window.RaykaNative.relayBatterySettings === 'function') {
-        try { window.RaykaNative.relayBatterySettings(); } catch (e) {}
-      } else {
-        toast(T('pushNote'), 'info');
-      }
-    } else if (kind === 'gps') {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          function () { toastKey('saved'); window.renderPermissionsList(); },
-          function () { toast(T('routeNoGps'), 'err'); window.renderPermissionsList(); },
-          { enableHighAccuracy: true, timeout: 10000 }
-        );
-      }
-    } else if (kind === 'cam') {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          var s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-          if (s && s.getTracks) s.getTracks().forEach(function (t) { t.stop(); });
-          toastKey('saved');
-        } catch (e) { toast(T('scanNoCam'), 'err'); }
-      }
-    } else if (kind === 'sms') {
-      if (window.RaykaNative && typeof window.RaykaNative.relayRequestPermissions === 'function') {
-        try { window.RaykaNative.relayRequestPermissions(); } catch (e) {}
-      }
-    }
-    setTimeout(function () { window.renderPermissionsList(); }, 450);
-  };
-
-  /* ---------------- Full-Screen Alert Overlay + Repeating OS Notifications + Supabase Alerts ---------------- */
-  var alertLoopTimer = null, lastAlertNotifSig = '';
-  function siren(on) {
-    if (sir) { clearInterval(sir); sir = null; }
-    if (on) { var k = 0, fn = function () { tone(k++ % 2 ? 660 : 920, 0.34, 0.09, true); }; fn(); sir = setInterval(fn, 440); }
-  }
-  function stopSirenLoop() {
-    siren(false);
-    if (alertLoopTimer) { clearInterval(alertLoopTimer); alertLoopTimer = null; }
-  }
-  function renderAlertOverlay() {
-    var criticalRows = alertRows.filter(function (a) {
-      var v = a.battery_voltage != null ? Number(a.battery_voltage) : null;
-      return a.kind === 'leak' || (a.kind === 'battery' && (v == null || (v > 0 && v < 5.8)));
+        var tmp = b.recipients.slice(); tmp.splice(idx, 1);
+        var nextMain = idx === (b.mainIdx || 0) ? 0 : ((b.mainIdx || 0) > idx ? (b.mainIdx || 0) - 1 : (b.mainIdx || 0));
+        var csv = [tmp[nextMain]].concat(tmp.filter(function (_, k) { return k !== nextMain; })).join(';');
+        dispatchCommandSms(lang === 'en' ? 'Remove Relay Number' : lang === 'ar' ? 'حذف رقم الوسيط' : 'حذف شماره واسط', 'RAYKA:SET,ID=' + b.id + ',RELAYS=' + csv, b, function () {
+          b.recipients.splice(idx, 1); b.mainIdx = nextMain; b.relay = b.recipients[nextMain];
+          b.meta = Object.assign({}, b.meta || {}, { recipients: b.recipients.slice(), mainIdx: nextMain, relayPhone: b.relay });
+          saveBuoyMeta(b, { relay_phone: b.relay });
+          renderPhoneRows(b);
+        }, null, 'relays', { recipients: tmp, main_idx: nextMain }, ['RELAYS=' + csv]);
+      };
     });
-    var warnOnlyRows = alertRows.filter(function (a) {
-      var v = a.battery_voltage != null ? Number(a.battery_voltage) : null;
-      return a.kind === 'battery' && v != null && v >= 5.8 && v <= 6.0;
+  }
+  window.addPhoneRow = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('addPhoneBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack"><label class="df-lbl">' + esc(T('phMobile')) + '</label>' +
+      '<input class="inp ltr" id="newRelayInp" type="tel" inputmode="tel" placeholder="09xxxxxxxxx">' +
+      '<div class="md-acts"><button type="button" class="btn" onclick="closeMd(\'genMd\')">' + esc(T('cancelBtn')) + '</button>' +
+      '<button type="button" class="btn btn-ok" id="btnAddRelaySave">' + esc(T('saveBtn')) + '</button></div></div>';
+    $('btnAddRelaySave').onclick = function () {
+      var num = S.cleanPhone($('newRelayInp').value || '');
+      if (!/^09\d{9}$/.test(num) && !/^\+?\d{10,15}$/.test(num)) { toast(lang === 'en' ? 'Enter a valid mobile number' : 'شماره موبایل معتبر وارد کنید', 'err'); return; }
+      var tmp = (b.recipients || []).concat([num]);
+      var main = tmp[b.mainIdx || 0];
+      var csv = [main].concat(tmp.filter(function (_, k) { return k !== (b.mainIdx || 0); })).join(';');
+      closeMd('genMd');
+      dispatchCommandSms(T('addPhoneBtn'), 'RAYKA:SET,ID=' + b.id + ',RELAYS=' + csv, b, function () {
+        b.recipients.push(num);
+        b.meta = Object.assign({}, b.meta || {}, { recipients: b.recipients.slice() });
+        saveBuoyMeta(b);
+        renderPhoneRows(b);
+      }, null, 'relays', { recipients: tmp, main_idx: b.mainIdx || 0 }, ['RELAYS=' + csv]);
+    };
+    $('genMd').classList.add('s');
+  };
+  window.saveBuoySettingsForm = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var rw = parseFloat(S.normDigits($('bsRobotW').value || '')), al = parseFloat(S.normDigits($('bsAncLen').value || '')), aw = parseFloat(S.normDigits($('bsAncW').value || ''));
+    var cap = parseFloat(S.normDigits($('bsBatCap').value || ''));
+    var cyc = parseInt(S.normDigits(($('bsBatCycles') && $('bsBatCycles').value) || ''), 10);
+    if (isFinite(rw)) b.robotW = rw;
+    if (isFinite(al)) b.ancLen = al;
+    if (isFinite(aw)) b.ancW = aw;
+    if (isFinite(cap) && cap > 0) b.batCap = cap;
+    if (isFinite(cyc) && cyc >= 0) b.batCycles = cyc;
+    b.meta = Object.assign({}, b.meta || {}, {
+      robotWeightKg: b.robotW, anchorLengthM: b.ancLen, anchorWeightKg: b.ancW, powerCapacityMah: b.batCap, batCycles: b.batCycles
     });
-    if (!criticalRows.length && warnOnlyRows.length) {
-      var w0 = warnOnlyRows[0], wb = buoys.find(function (x) { return x.id === w0.buoy_id; }) || curB();
-      var wSig = String(w0.id) + '@' + String(w0.updated_at || w0.created_at || w0.battery_voltage);
-      if (wSig !== lastAlertNotifSig) {
-        lastAlertNotifSig = wSig;
-        var wMsg = (wb ? bName(wb) : w0.buoy_id) + ' — ' + T('batWarnLow') + ' (' + F(w0.battery_voltage, 2) + ' V)';
-        toast(wMsg, 'err');
-        fireOsNotification(T('batAlertTitle'), wMsg, 'rayka-lowbat-' + w0.buoy_id);
-      }
-    }
-    if (!criticalRows.length) {
-      $('alo').classList.remove('s'); stopSirenLoop(); leakActive = false; $('bl').classList.remove('s');
+    saveBuoyMeta(b);
+    var nextOn = $('swMission').classList.contains('on');
+    var ms = $('msStart').value || b.msStart, me = $('msEnd').value || b.msEnd;
+    var sec = Math.max(30, ((+$('intH').value || 0) * 3600) + ((+$('intM').value || 0) * 60) + (+$('intS').value || 0));
+    var msIso = new Date(ms).toISOString(), meIso = new Date(me).toISOString();
+    var parts = ['MISSION=' + (nextOn ? 1 : 0), 'INT=' + sec, 'START=' + fmtUtcCompact(msIso), 'END=' + fmtUtcCompact(meIso)];
+    var rStr = relaysStr(b); if (rStr) parts.push('RELAYS=' + rStr);
+    if (sec === b.intervalSec && nextOn === !!b.missionOn && ms === String(b.msStart).slice(0, 16) && me === String(b.msEnd).slice(0, 16)) {
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+      toastKey('saved');
       return;
     }
-    var hasLeak = criticalRows.some(function (a) { return a.kind === 'leak'; });
-    leakActive = hasLeak;
-    $('bl').classList.toggle('s', hasLeak);
-    $('alic').innerHTML = I('tri', 22);
-    var first = criticalRows[0];
-    var bu = buoys.find(function (x) { return x.id === first.buoy_id; }) || curB();
-    var titleTxt = T(hasLeak ? 'leakTitle' : 'batAlertTitle');
-    $('alt').textContent = titleTxt;
-    $('all').innerHTML = criticalRows.map(function (a) {
-      var bx = buoys.find(function (x) { return x.id === a.buoy_id; }) || curB();
-      var lk = a.kind === 'leak';
-      var v = a.battery_voltage != null ? Number(a.battery_voltage) : (bx && bx.vbat);
-      var tier = S.batAlertTier ? S.batAlertTier(v) : 'low';
-      var msg = lk ? T('leakMsg') : T(tier === 'cutoff' ? 'batWarnCutoff' : 'batAlertMsg');
-      var la = a.lat != null ? a.lat : (bx && bx.lat), lo = a.lon != null ? a.lon : (bx && bx.lon);
-      return '<div class="alc"><b style="color:var(--rd)">' + esc(msg) + '</b><br>' +
-        esc(T('buoyPrefix')) + ': <b>' + esc(bx ? bName(bx) : a.buoy_id) + '</b> <span class="ltr">(' + esc(a.buoy_id) + ')</span>' +
-        ((la != null && lo != null) ? '<br><a class="ltr" style="color:var(--bl)" href="https://maps.google.com/?q=' + la + ',' + lo + '" target="_blank">' + Number(la).toFixed(5) + ', ' + Number(lo).toFixed(5) + '</a>' : '') + '</div>' +
-        '<div class="alg"><div><small>' + esc(T('batTitle')) + '</small><b>' + (v != null ? F(v, 2) : '—') + ' V</b></div><div><small>' + esc(T('tempOutLbl')) + '</small><b>' + (a.temp_ext != null ? F(a.temp_ext, 1) : '—') + ' °C</b></div><div><small>' + esc(T('rhInLbl')) + '</small><b>' + (a.hum_int != null ? F(a.hum_int) : '—') + '%</b></div><div><small>GSM</small><b>' + (a.rssi != null ? a.rssi : '—') + ' dBm</b></div></div>';
-    }).join('');
-    $('alo').classList.add('s');
-    siren(true);
-    haptic([400, 150, 400]);
-    fireOsNotification(titleTxt, (bu ? bName(bu) : first.buoy_id) + ' — ' + titleTxt, 'rayka-alert');
-    if (!alertLoopTimer) {
-      alertLoopTimer = setInterval(function () {
-        var stillCrit = alertRows.some(function (a) {
-          if (isAlertRowAcked(a)) return false;
-          var v = a.battery_voltage != null ? Number(a.battery_voltage) : null;
-          return a.kind === 'leak' || (a.kind === 'battery' && (v == null || (v > 0 && v < 5.8)));
-        });
-        if (!stillCrit) {
-          clearInterval(alertLoopTimer); alertLoopTimer = null; return;
-        }
-        haptic([400, 150, 400]);
-        fireOsNotification(titleTxt, (bu ? bName(bu) : first.buoy_id) + ' — ' + titleTxt, 'rayka-alert');
-      }, 20000);
-    }
-  }
-  async function fetchAlerts() {
-    if (role !== 'host' || !S.sb || !S.ready || navigator.onLine === false || (window.__RAYKA_LOCAL)) return;
-    try {
-      var res = await S.sb.from('buoy_alerts').select('*').is('acked_at', null).order('created_at', { ascending: false });
-      if (res.error) return;
-      alertRows = (res.data || []).filter(function (a) { return !isAlertRowAcked(a); });
-      renderAlertOverlay();
-    } catch (e) {}
-  }
-  function startAlertWatch() {
-    clearInterval(alertPollTimer); alertPollTimer = null;
-    if (role !== 'host' || !S.sb || !S.ready || (window.__RAYKA_LOCAL)) return;
-    fetchAlerts();
-    alertPollTimer = setInterval(fetchAlerts, 5000);
-  }
-  window.showAlert = function (kind, snap) {
-    var b = curB(), bid = (snap && snap.buoy_id) || (b && b.id) || '—';
-    var tsIso = (snap && snap.device_ts) || new Date().toISOString();
-    var tsMs = Date.parse(tsIso) || Date.now();
-    var normKind = kind === 'leak' ? 'leak' : 'battery';
-    if (isAlertKeyAcked(bid, normKind, tsMs)) return;
-    var rec = {
-      id: 'local-' + kind + '-' + bid,
-      buoy_id: bid,
-      kind: normKind,
-      device_ts: tsIso,
-      ts_ms: tsMs,
-      lat: (snap && snap.lat != null) ? snap.lat : (b && b.lat),
-      lon: (snap && snap.lon != null) ? snap.lon : (b && b.lon),
-      battery_voltage: (snap && snap.battery_voltage != null) ? snap.battery_voltage : (b && b.vbat),
-      temp_ext: (snap && snap.temp_ext != null) ? snap.temp_ext : (b && b.to),
-      hum_int: (snap && snap.hum_int != null) ? snap.hum_int : (b && b.rh),
-      rssi: (snap && snap.rssi != null) ? snap.rssi : (b && b.rssi)
-    };
-    if (!alertRows.some(function (x) { return x.id === rec.id; })) alertRows.unshift(rec);
-    renderAlertOverlay();
-  };
-  $('ack').onclick = async function () {
-    markAlertsAcked(alertRows);
-    alertRows = [];
-    renderAlertOverlay();
-    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-      navigator.serviceWorker.getRegistration().then(function (reg) {
-        if (reg && reg.getNotifications) reg.getNotifications({ tag: 'rayka-alert' }).then(function (ns) { ns.forEach(function (n) { n.close(); }); });
-      }).catch(function () {});
-    }
-    try {
-      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-        await Promise.race([S.sb.rpc('ack_all_buoy_alerts'), new Promise(function (r) { setTimeout(r, 4000); })]);
-      } else if (connMode === 'esp' && window.SayraEspBackend && window.SayraEspBackend.client) {
-        await window.SayraEspBackend.client.rpc('ack_all_buoy_alerts');
-      } else if (S.markOfflineAck) {
-        S.markOfflineAck();
-      }
-    } catch (e) {}
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('bsHeading'), sms, b, function () {
+      b.missionOn = nextOn; b.msStart = ms; b.msEnd = me; b.intervalSec = sec;
+      b.meta = Object.assign({}, b.meta || {}, { missionOn: nextOn, missionStart: msIso, missionEnd: meIso, intervalSeconds: sec });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, null, sec !== b.intervalSec ? 'interval' : 'mission', sec !== b.intervalSec ? { seconds: sec } : { on: nextOn, start: msIso, end: meIso }, parts);
   };
 
-  /* ---------------- Wire Icons, Events, Gentle Ocean Wave & Perf Observer ---------------- */
-  function mountIcons() {
-    var map = {
-      authLogo: ['an', 28], icRoleHost: ['shield', 22], icRoleGuest: ['user', 22], icScanQr: ['qr', 18],
-      mb: ['menu'], lo: ['out'], dx: ['x'], hdrLogo: ['an', 24], bli: ['tri'], imp: ['map'],
-      fs: ['exp'], hloc: ['map', 16], cp: ['cop', 16], hms: ['hg'], hti: ['th'], hto: ['wave'],
-      ipw: ['pw'], ipl: ['plug'], idp: ['led5mm'], iwf: ['wifi'], itm: ['bolt'], itmSendIc: ['send', 14],
-      icFleetH: ['lay'], icDetMis: ['hg'], icDetPw: ['bat'], icDetLoc: ['map'], icDetCopy: ['cop', 15],
-      icSysH: ['gear'], icShareBtn: ['share', 17], icBsH: ['life'], icAncEnt: ['an'], icAncChev: ['chvL'],
-      icLockBig: ['lock', 24], icLockGuests: ['lock', 22], icLockSms: ['lock', 22], icLockSmsHist: ['lock', 22],
-      icAncPage: ['an'], icAncOrb: ['an', 40], icSmsH: ['sms'], icSupH: ['head'],
-      mdIc: ['info', 24], oc: ['wave'], icSmsFab: ['sms', 17]
-    };
-    Object.keys(map).forEach(function (k) { if ($(k)) $(k).innerHTML = I(map[k][0], map[k][1]); });
-    [].forEach.call(document.querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
-    $('ctt').innerHTML = I('sl') + ' <span>' + esc(T('controlTitle')) + '</span>';
-    $('dt').innerHTML = I('cmp') + ' <span>' + esc(T('menuTitle')) + '</span>';
-    $('bgsm').innerHTML = '<span class="bars"><i></i><i></i><i></i><i></i></span><span class="lb">GSM</span><span class="val"></span><i class="led"></i>';
-    $('bgps').innerHTML = I('gps') + '<span class="lb">GPS</span><span class="val"></span><i class="led"></i>';
-    $('bcore').innerHTML = I('chip') + '<span class="lb">Core</span><span class="val"></span><i class="led"></i>';
-
-    $('navRecent').innerHTML = I('chart') + '<span>' + esc(T('navRecent')) + '</span>';
-    $('navFleetParent').innerHTML = I('lay') + '<span>' + esc(T('navFleetParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navFleet').innerHTML = I('list') + '<span>' + esc(T('navFleet')) + '</span>';
-    $('navDetail').innerHTML = I('info') + '<span>' + esc(T('navDetail')) + '</span>';
-    $('navSettingsParent').innerHTML = I('gear') + '<span>' + esc(T('navSettingsParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navSys').innerHTML = I('sl') + '<span>' + esc(T('navSys')) + '</span>';
-    $('navBuoySet').innerHTML = I('life') + '<span>' + esc(T('navBuoySet')) + '</span>';
-    $('navRelay').innerHTML = I('sms') + '<span>' + esc(T('navRelay')) + '</span>';
-    $('navSupport').innerHTML = I('head') + '<span>' + esc(T('navSupport')) + '</span>';
-  }
-
-  $('authThemeBtn').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('thm').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('snd').onclick = toggleSound;
-  $('mb').onclick = function () { dr(true); };
-  $('dx').onclick = $('sc').onclick = function () { dr(false); };
-  $('dr').onclick = function (e) {
-    var b = e.target.closest('.nl'); if (!b) return;
-    if (b.dataset.sub) { b.classList.toggle('o'); $(b.dataset.sub).classList.toggle('o'); tone(520, 0.1); }
-    else if (b.dataset.sec) showSection(b.dataset.sec);
-  };
-  $('qb').onclick = function (e) { e.stopPropagation(); $('mn2').classList.toggle('s'); };
-  document.addEventListener('click', function () {
-    $('mn2').classList.remove('s');
-    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { m.classList.remove('s'); });
-  });
-  var mvOrigParent = null, mvOrigNext = null;
-  function toggleMapFs(forceState) {
-    var m = $('mv'); if (!m) return;
-    var next = typeof forceState === 'boolean' ? forceState : !m.classList.contains('fs');
-    if (next && m.parentNode !== document.body) {
-      mvOrigParent = m.parentNode;
-      mvOrigNext = m.nextSibling;
-      document.body.appendChild(m);
-    } else if (!next && mvOrigParent && m.parentNode === document.body) {
-      mvOrigParent.insertBefore(m, mvOrigNext || null);
-    }
-    m.classList.toggle('fs', next);
-    document.body.classList.toggle('map-fs', next);
-    if ($('fs')) $('fs').innerHTML = I(next ? 'x' : 'exp');
-    if (liveMap) {
-      setTimeout(function () { liveMap.invalidateSize(true); }, 40);
-      setTimeout(function () { liveMap.invalidateSize(true); }, 220);
-    }
-  }
-  $('fs').onclick = function () { toggleMapFs(); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('mv') && $('mv').classList.contains('fs')) toggleMapFs(false); });
-  $('cp').onclick = function () { copyText($('valCoords').textContent); toastKey('copied'); };
-  $('bq').onclick = function (e) {
-    var r = e.target.closest('[data-rm]');
-    if (r) { var q = batchQ.splice(+r.dataset.rm, 1)[0]; if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); renderBatchQ(); return; }
-    if (e.target.closest('#bqx')) { bqOpen = !bqOpen; renderBatchQ(); return; }
-    if (e.target.closest('#bqn')) { batchQ.forEach(function (q) { if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); }); batchQ = []; renderBatchQ(); return; }
-    if (e.target.closest('#bqs')) {
-      var list = batchQ.slice(); batchQ = []; renderBatchQ();
-      if (!list.length) return;
-      var byBuoy = {};
-      list.forEach(function (q) {
-        if (q.k && $(q.k)) $(q.k).classList.remove('q');
-        var bid = q.buoyId || (curB() && curB().id) || '';
-        if (!byBuoy[bid]) byBuoy[bid] = [];
-        byBuoy[bid].push(q);
+  /* ---------------- iPhone Offline & Online SMS File/Clipboard Parser ---------------- */
+  function parseAndApplySayraSms(rawText, srcLabel, opts) {
+    opts = opts || {};
+    var lines = String(rawText || '').split(/\r?\n/);
+    var count = 0, dup = 0;
+    lines.forEach(function (ln) {
+      ln = ln.trim();
+      if (!/^RA[IY]KA:/i.test(ln)) return;
+      var parsed = S.parseRaykaSms ? S.parseRaykaSms(ln, buoys) : null;
+      if (!parsed) return;
+      var isDup = smsInbox.some(function (m) {
+        if (m.body === ln) return true;
+        if (parsed.telemetry && m.buoyId && m.tsMs && m.buoyId === parsed.buoyId && m.tsMs === parsed.tsMs) return true;
+        return false;
       });
-      Object.keys(byBuoy).forEach(function (bid) {
-        var grp = byBuoy[bid];
-        var tb = buoys.find(function (x) { return x.id === bid; }) || curB();
-        if (!tb) return;
-        // Single queued command in Online mode runs unified SMS-first + server fallback; multiple commands open 1 compact SMS first then notify server fallback
-        if (grp.length === 1 && grp[0].k && connMode === 'online') {
-          executeSwitchCmd(grp[0].k, grp[0].to);
-          return;
-        }
-        if (grp.length === 1 && !grp[0].k && grp[0].kind && connMode === 'online') {
-          runUnifiedCommand(tb, grp[0].kind, grp[0].params, grp[0].body, grp[0].applyFn, grp[0].revertFn, grp[0].label);
-          return;
-        }
-        var parts = [];
-        grp.forEach(function (q) {
-          if (q.part) parts.push(q.part);
-          else if (Array.isArray(q.parts)) parts = parts.concat(q.parts);
-          else if (q.body) {
-            var pStr = q.body.replace(/^RA[IY]KA:(SET|CMD),?/i, '').replace(/ID=[^,]+,?/ig, '').replace(/SEQ=[^,]+,?/ig, '');
-            pStr.split(',').forEach(function (p) { if (p.trim()) parts.push(p.trim()); });
+      if (isDup) { dup++; return; }
+
+      smsInbox.unshift({
+        sender: srcLabel || 'iPhone SMS',
+        ts: Date.now(),
+        tsMs: parsed.tsMs,
+        buoyId: parsed.buoyId,
+        body: ln,
+        uploadBody: parsed.uploadBody,
+        syncedMain: false
+      });
+      count++;
+
+      var target = buoys.find(function (b) { return b.id === parsed.buoyId; });
+      if (parsed.pair === 'OK' && target) {
+        target.pairStatus = target.hasData ? 'has_data' : 'connected';
+        target.pairError = null;
+      } else if (parsed.pair === 'FAIL' && target) {
+        target.pairError = 'rejected';
+      }
+      if (parsed.ack) {
+        if (S.updateOutboxAck) S.updateOutboxAck(parsed.ack, true, parsed.buoyId);
+        smsOutbox.forEach(function (o) {
+          if (o.seq && o.seq === parsed.ack && (!o.buoyId || !parsed.buoyId || o.buoyId === parsed.buoyId)) o.status = 'acked';
+        });
+      }
+      if (parsed.nack) {
+        if (S.updateOutboxAck) S.updateOutboxAck(parsed.nack, false, parsed.buoyId);
+        smsOutbox.forEach(function (o) {
+          if (o.seq && o.seq === parsed.nack && (!o.buoyId || !parsed.buoyId || o.buoyId === parsed.buoyId)) o.status = 'rejected';
+        });
+      }
+      if (parsed.telemetry) {
+        applyTelemetryRecord(parsed.telemetry, { alreadyOnServer: false, silent: !!opts.silent, allowPending: true });
+      }
+      if (parsed.metaPatch && target && Object.keys(parsed.metaPatch).length) {
+        var mp = parsed.metaPatch;
+        if (typeof mp.display === 'boolean') target.sw.sd = mp.display;
+        if (typeof mp.rs485 === 'boolean') target.sw.sr = mp.rs485;
+        if (typeof mp.robot === 'boolean') target.sw.sp = mp.robot;
+        if (typeof mp.wifi === 'boolean') target.sw.swf = mp.wifi;
+        if (typeof mp.missionOn === 'boolean') target.missionOn = mp.missionOn;
+        if (mp.intervalSeconds) target.intervalSec = Number(mp.intervalSeconds);
+        if (mp.fan && typeof mp.fan === 'object') target.fan = Object.assign({}, target.fan, mp.fan);
+        target.meta = Object.assign({}, target.meta || {}, mp, mp.fan ? { fan: target.fan } : {});
+        saveBuoyMeta(target);
+      }
+      if (parsed.alerts && parsed.alerts.length && target) {
+        if (parsed.alerts.indexOf('leak') >= 0) {
+          setTimeout(function () { activeBuoyId = target.id; applyBuoy(target.id); showAlert('leak', parsed.telemetry); }, 150);
+        } else if (parsed.alerts.indexOf('battery') >= 0) {
+          var vB = (parsed.telemetry && parsed.telemetry.battery_voltage != null) ? Number(parsed.telemetry.battery_voltage) : target.vbat;
+          if (vB != null && vB > 0 && vB < 5.8) {
+            setTimeout(function () { activeBuoyId = target.id; applyBuoy(target.id); showAlert('cutoff', parsed.telemetry); }, 150);
+          } else {
+            maybeWarnLowBat(target, vB, parsed.tsMs || Date.now(), !opts.silent);
           }
-          if (q.applyFn) q.applyFn();
-          if (q.k) { tb.sw[q.k] = q.to; }
+        }
+      }
+    });
+    if (S.saveInbox) S.saveInbox(smsInbox);
+    if (S.saveOutbox) S.saveOutbox(smsOutbox);
+    renderSmsLists();
+
+    if (count > 0) {
+      applyBuoy(activeBuoyId);
+      if (!opts.silent) {
+        toastKey('smsImported', 'ok', { n: F(count) });
+        fireOsNotification(T('smsPushTitle'), T('smsPushBody', { n: F(count) }), 'sayra-sms');
+      }
+      if (connMode === 'online' && navigator.onLine !== false && role === 'host' && S.syncAllToCloud) {
+        S.syncAllToCloud({ connMode: 'online', role: role, force: true }).then(function () {
+          loadFleetFromServer();
+          fetchLatestTelemetryForAllBuoys();
         });
-        applyBuoy(tb.id);
-        saveBuoyMeta(tb);
-        if (connMode === 'esp' && window.SayraEspBackend && window.SayraEspBackend.esp) {
-          window.SayraEspBackend.esp.setBaseUrl(getEspBaseUrl());
-          (async function () {
-            if (!window.SayraEspBackend.hasTok()) await window.SayraEspBackend.esp.ensureAuth();
-            for (var qi = 0; qi < grp.length; qi++) {
-              var q = grp[qi];
-              var qKind = q.k ? (q.k === 'swf' ? 'wifi' : 'switch') : q.kind;
-              if (!qKind) continue;
-              var qParams = q.k ? (q.k === 'sp' ? { robot: q.to } : q.k === 'sr' ? { rs485: q.to } : q.k === 'sd' ? { display: q.to } : { on: q.to }) : (q.params || {});
-              await window.SayraEspBackend.esp.cmd(Object.assign({ kind: qKind }, qParams));
-            }
-            setTimeout(pollLocalNetwork, 40);
-          })().catch(function () {});
-          toastKey('cmdSentOk', 'ok', { lbl: grp.map(function (g) { return g.label; }).join(' + ') });
-          return;
-        }
-        var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-        var msg = 'RAYKA:SET,ID=' + tb.id + ',SEQ=' + seq + ',' + parts.join(',');
-        recordOutboxItem(tb.sim, seq, msg, tb.id, 'wait');
-        if (S.openNativeSms && tb.sim) S.openNativeSms(tb.sim, msg);
-        if (connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL)) {
-          grp.forEach(function (q) {
-            var qKind = q.k ? (q.k === 'swf' ? 'wifi' : 'switch') : q.kind;
-            if (!qKind) return;
-            var qParams = q.k ? (q.k === 'sp' ? { robot: q.to } : q.k === 'sr' ? { rs485: q.to } : q.k === 'sd' ? { display: q.to } : { on: q.to }) : (q.params || {});
-            S.sb.functions.invoke('buoy-command', { body: Object.assign({ buoy_id: tb.id, kind: qKind }, qParams) }).catch(function () {});
-          });
-        }
-        toastKey('cmdSentOk', 'ok', { lbl: grp.map(function (g) { return g.label; }).join(' + ') });
+      }
+    } else if (dup > 0 && !opts.silent) toastKey('smsAllDup', 'info');
+    else if (!opts.silent) toastKey('smsNoValid', 'err');
+    return count;
+  }
+
+  window.pickSmsFileAndImport = function () {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.multiple = true; inp.accept = '.txt,.log,.csv,text/plain';
+    inp.onchange = function () {
+      var files = [].slice.call(inp.files || []);
+      if (!files.length) return;
+      var texts = [], left = files.length;
+      files.forEach(function (file) {
+        var fr = new FileReader();
+        fr.onload = function () {
+          texts.push(fr.result || '');
+          if (--left === 0) parseAndApplySayraSms(texts.join('\n'), 'inbox.txt');
+        };
+        fr.readAsText(file);
       });
-    }
-  };
-  document.addEventListener('click', function (e) {
-    if (vibe && e.target && e.target.closest && e.target.closest('button,.sw,.nl,.sh-cd,.buoy-card,.acc-h,.pls,.choice-btn,.lv button,.swh button,.dbox,.role-btn,.cal-day')) {
-      haptic(35);
-    }
-  }, { passive: true, capture: true });
-  $('fseg').onclick = function (e) {
-    var btn = e.target.closest('button'); if (!btn) return;
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var nextM = +btn.dataset.m;
-    if (b.fan.m === nextM) return;
-    var onVal = nextM === 0 ? 0 : b.fan.on;
-    var parts = ['FANM=' + nextM, 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + onVal];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanTitle') + ' · ' + (nextM === 1 ? T('fanManual') : T('fanAuto')), sms, b, function () {
-      b.fan.m = nextM; if (nextM === 0) b.fan.on = 0;
-      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
-      saveBuoyMeta(b);
-      updateFanUI(); tone(560, 0.12);
-    }, null, 'fan', { m: nextM, a: b.fan.a, p: b.fan.p, l: b.fan.l, on: onVal }, parts);
-  };
-  $('fm').onclick = function (e) {
-    var l = e.target.closest('[data-l]'); if (!l) return;
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var nextL = +l.dataset.l;
-    if (!b.fan.on) {
-      b.fan.m = 1; b.fan.l = nextL; updateFanUI(); tone(600, 0.12);
-      return;
-    }
-    if (b.fan.l === nextL) return;
-    var parts = ['FANM=1', 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + nextL, 'FANON=1'];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanTitle') + ' · ' + T('fanManual'), sms, b, function () {
-      b.fan.l = nextL; b.fan.m = 1;
-      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
-      saveBuoyMeta(b);
-      updateFanUI(); tone(600, 0.12);
-    }, null, 'fan', { m: 1, a: b.fan.a, p: b.fan.p, l: nextL, on: 1 }, parts);
-  };
-  $('fpw').onclick = function () {
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var nextOn = b.fan.on ? 0 : 1;
-    var parts = ['FANM=1', 'FANA=' + b.fan.a, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + nextOn];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(nextOn ? T('fanBtnOn') : T('fanBtnOff'), sms, b, function () {
-      b.fan.m = 1; b.fan.on = nextOn;
-      b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) });
-      saveBuoyMeta(b);
-      updateFanUI(); tone(nextOn ? 760 : 430, 0.18);
-    }, null, 'fan', { m: 1, a: b.fan.a, p: b.fan.p, l: b.fan.l, on: nextOn }, parts);
-  };
-  $('fas').onchange = function () {
-    var b = curB(); if (!b) return;
-    var self = this, prevA = b.fan.a, nextA = this.checked ? 1 : 0;
-    if (role !== 'host' || !b.sw.sp) { self.checked = !!prevA; toast(role !== 'host' ? T('hostOnlyErr') : T('buoyOffLockNote'), 'err'); return; }
-    var parts = ['FANM=' + b.fan.m, 'FANA=' + nextA, 'FANP=' + b.fan.p, 'FANL=' + b.fan.l, 'FANON=' + b.fan.on];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanAutoSpd'), sms, b, function () {
-      b.fan.a = nextA; b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) }); saveBuoyMeta(b);
-      updateFanUI(); tone(520, 0.12);
-    }, function () {
-      self.checked = !!prevA;
-    }, 'fan', { m: b.fan.m, a: nextA, p: b.fan.p, l: b.fan.l, on: b.fan.on }, parts);
-  };
-  $('frg').oninput = function () {
-    var b = curB();
-    if (role !== 'host' || !(b && b.sw && b.sw.sp)) return;
-    this.style.setProperty('--v', this.value + '%');
-    $('fbig').textContent = F(this.value) + (lang === 'en' ? '%' : '٪');
-  };
-  $('frg').onchange = function () {
-    var b = curB(); if (!b) return;
-    var prevP = b.fan.p, nextP = +this.value;
-    if (role !== 'host' || !b.sw.sp) { this.value = prevP; return; }
-    if (nextP === prevP) return;
-    var parts = ['FANM=' + b.fan.m, 'FANA=' + b.fan.a, 'FANP=' + nextP, 'FANL=' + b.fan.l, 'FANON=' + b.fan.on];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('fanTitle') + ' (' + F(nextP) + (lang === 'en' ? '%' : '٪') + ')', sms, b, function () {
-      b.fan.p = nextP; b.meta = Object.assign({}, b.meta || {}, { fan: Object.assign({}, b.fan) }); saveBuoyMeta(b);
-      updateFanUI(); tone(620, 0.12);
-    }, function () {
-      updateFanUI();
-    }, 'fan', { m: b.fan.m, a: b.fan.a, p: nextP, l: b.fan.l, on: b.fan.on }, parts);
+    };
+    inp.click();
   };
 
-  /* Exact v4.6 Two-Layer Stereo Ocean Surf Synthesizer (buildOcean) */
-  function buildOcean(ctx, dest, volume) {
-    var sr = ctx.sampleRate, len = Math.floor(sr * 6), fade = Math.floor(sr * 0.5);
-    var buf = ctx.createBuffer(2, len, sr);
-    for (var ch = 0; ch < 2; ch++) {
-      var out = buf.getChannelData(ch);
-      var raw = new Float32Array(len + fade);
-      var b0 = 0, b1 = 0, b2 = 0;
-      for (var i = 0; i < len + fade; i++) {
-        var w = Math.random() * 2 - 1;
-        b0 = 0.99 * b0 + w * 0.05;
-        b1 = 0.96 * b1 + w * 0.09;
-        b2 = 0.70 * b2 + w * 0.25;
-        raw[i] = (b0 + b1 + b2 * 0.35) * 0.5;
-      }
-      for (var k = 0; k < fade; k++) {
-        var a = Math.sqrt(k / fade), bb = Math.sqrt(1 - k / fade);
+  window.readSmsClipboardOrSheet = function () {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (txt) {
+        if (txt && /RA[IY]KA:/i.test(txt)) { parseAndApplySayraSms(txt, 'Clipboard'); return; }
+        openSmsImportSheet();
+      }).catch(openSmsImportSheet);
+    } else openSmsImportSheet();
+  };
+
+  window.openSmsImportSheet = function () {
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('fabRead')) + ' — iPhone SMS</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack">' +
+        '<p class="note-muted">' + esc(T('smsScDesc')) + '</p>' +
+        '<button type="button" class="btn btn-ok" id="btnPickInboxTxt">' + esc(T('smsFileBtn')) + '</button>' +
+        '<textarea class="inp ltr" id="smsTestTxt" rows="3" placeholder="RAYKA:ID=...,LAT=...,LON=...,BAT=...,LEAK=0"></textarea>' +
+        '<button type="button" class="btn btn-pri" id="btnRunSmsImport">' + esc(T('sendBtn')) + '</button>' +
+      '</div>';
+    $('btnPickInboxTxt').onclick = function () { closeMd('genMd'); pickSmsFileAndImport(); };
+    $('btnRunSmsImport').onclick = function () {
+      if (parseAndApplySayraSms($('smsTestTxt').value, 'Shortcut') > 0) closeMd('genMd');
+    };
+    $('genMd').classList.add('s');
+  };
+
+  if ($('sxReadFab')) $('sxReadFab').onclick = function () { this.classList.remove('pulse'); readSmsClipboardOrSheet(); };
+
+  function renderSmsLists() {
+    if ($('smsOutboxList')) $('smsOutboxList').innerHTML = smsOutbox.length ? smsOutbox.map(function (m) {
+      var col = m.status === 'acked' ? 'var(--gr)' : m.status === 'rejected' ? 'var(--rd)' : 'var(--am)';
+      var lbl = m.status === 'acked' ? 'ACK' : m.status === 'rejected' ? 'NACK' : T('waitAck');
+      var href = S.buildSmsHref ? S.buildSmsHref(m.phone, m.body) : '#';
+      return '<div class="sms-item"><div style="display:flex;justify-content:space-between;align-items:center"><span class="ltr">' + esc(m.phone) + '</span><span>' + esc(fmtSmsTs(m.ts)) + ' <span class="pill-badge" style="--c:' + col + '">' + esc(lbl) + '</span></span></div><code>' + esc(m.body) + '</code><a class="btn btn-sm" href="' + href + '">Messages</a></div>';
+    }).join('') : '<p class="note-muted">—</p>';
+    if ($('smsInboxList')) $('smsInboxList').innerHTML = smsInbox.length ? smsInbox.map(function (m) {
+      var syncBadge = m.syncedMain ? '<span class="pill-badge" style="--c:var(--gr)">✓ Cloud</span>' : '<span class="pill-badge" style="--c:var(--am)">Pending</span>';
+      return '<div class="sms-item"><div style="display:flex;justify-content:space-between;align-items:center"><span class="ltr">' + esc(m.sender) + '</span><span>' + esc(fmtSmsTs(m.ts)) + ' ' + syncBadge + '</span></div><code>' + esc(m.body) + '</code></div>';
+    }).join('') : '<p class="note-muted">—</p>';
+  }
+  window.clearSmsHistory = function () {
+    smsOutbox = []; smsInbox = [];
+    if (S.saveOutbox) S.saveOutbox([]);
+    if (S.saveInbox) S.saveInbox([]);
+    renderSmsLists();
+  };
+
+  var IOS_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/236fa3bf8cee4aaab1e27d4e4195ee7f';
+  var REAL_FILM_STEPS = [
+    { img: 'guide/ios-auto-1.webp', x: 50.0, y: 92.2 },
+    { img: 'guide/ios-auto-2.webp', x: 24.4, y: 56.8 },
+    { img: 'guide/ios-auto-3.webp', x: 35.0, y: 92.2 },
+    { img: 'guide/ios-auto-4.webp', x: 18.2, y: 32.8, x2: 28.9, y2: 26.4 },
+    { img: 'guide/ios-auto-5.webp', x: 35.0, y: 87.0, x2: 68.2, y2: 27.4 },
+    { img: 'guide/ios-auto-6.webp', x: 36.0, y: 24.6 },
+    { img: 'guide/ios-auto-7.webp', x: 32.0, y: 27.6 },
+    { img: 'guide/ios-auto-8.webp', x: 74.7, y: 59.0 },
+    { img: 'guide/ios-auto-9.webp', x: 48.0, y: 57.4, x2: 9.7, y2: 7.8 }
+  ];
+  window.openShortcutInstaller = function () {
+    toastKey('scInstalled', 'ok');
+    var w = null;
+    try { w = window.open(IOS_SHORTCUT_URL, '_blank'); } catch (e) {}
+    if (!w) { try { location.href = IOS_SHORTCUT_URL; } catch (e) {} }
+  };
+  window.copyKeywordAndOpenShortcuts = function () {
+    copyText('RAYKA:');
+    toast(lang === 'en' ? 'Copied RAYKA: & opening Apple Shortcuts…' : lang === 'ar' ? 'تم نسخ RAYKA: وفتح تطبيق Shortcuts…' : 'عبارت RAYKA: کپی شد؛ در حال باز کردن اپ Shortcuts آیفون…', 'ok');
+    setTimeout(function () { try { location.href = 'shortcuts://'; } catch (e) {} }, 250);
+  };
+  var filmTimers = {};
+  function mountIosFilmPlayer(targetId) {
+    var host = $(targetId); if (!host) return;
+    if (filmTimers[targetId]) { clearInterval(filmTimers[targetId]); delete filmTimers[targetId]; }
+    var caps = lang === 'en' ? [
+      'Open Apple Shortcuts -> tap Automation at the bottom.',
+      'Tap + or Create Personal Automation -> Message (green icon).',
+      'Tap Message in Communication triggers.',
+      'Switch Sender to Message, tap Contains, type RAYKA:, pick Run Immediately.',
+      'Select Run Shortcut -> search/tap SAYRA-SMS.',
+      'Pick SAYRA-SMS from the shortcuts list.',
+      'Expand arrow next to SAYRA-SMS -> tap Input -> Choose Variable.',
+      'Select Shortcut Input as input.',
+      'Tap Done so the Automation turns ON.'
+    ] : lang === 'ar' ? [
+      'افتح تطبيق Shortcuts ← انتقل لتبويب Automation.',
+      'اضغط + واختر Create Personal Automation ← Message.',
+      'اختر المشغّل Message (الرسائل).',
+      'تأكد من اختيار Message، اكتب RAYKA: واختر Run Immediately.',
+      'اختر Run Shortcut وحدد SAYRA-SMS.',
+      'اختر SAYRA-SMS من القائمة.',
+      'افتح السهم واختر Choose Variable أمام Input.',
+      'حدد Shortcut Input.',
+      'اضغط Done لحفظ الربط التلقائي.'
+    ] : [
+      'اپ Shortcuts آیفون را باز کنید و به تب Automation در پایین بروید.',
+      'روی + بزنید و گزینهٔ Create Personal Automation را انتخاب کنید.',
+      'روی Message (آیکون سبز پیامک) ضربه بزنید.',
+      'در فیلد Message Contains دقیقاً RAYKA: بنویسید و Run Immediately را بزنید.',
+      'در مرحله بعد روی Run Shortcut بزنید.',
+      'شورت‌کات SAYRA-SMS را از لیست انتخاب کنید.',
+      'فلش کنار SAYRA-SMS را باز کنید و مقابل Input روی Choose Variable بزنید.',
+      'گزینهٔ Shortcut Input را به‌عنوان ورودی انتخاب کنید.',
+      'در پایان Done را بزنید تا اتصال خودکار فعال شود.'
+    ];
+    var uid = targetId.replace(/[^a-z0-9]/gi, '');
+    var cur = 0, playing = true;
+    var imgs = REAL_FILM_STEPS.map(function (st, idx) {
+      return '<img class="sx-real-img' + (idx === 0 ? ' on' : '') + '" src="' + st.img + '" alt="Step ' + (idx + 1) + '">';
+    }).join('');
+    var dots = REAL_FILM_STEPS.map(function (_, idx) {
+      return '<button type="button" class="sx-sca-dot' + (idx === 0 ? ' on' : '') + '" data-fi="' + idx + '">' + F(idx + 1) + '</button>';
+    }).join('');
+    host.innerHTML =
+      '<div class="sx-sc-anim">' +
+        '<div class="sx-sca-head">' +
+          '<span class="sx-sca-title">' + (lang === 'en' ? 'Interactive Setup Film' : lang === 'ar' ? 'فيديو الخطوات التفاعلي' : 'فیلم آموزشی مراحل آیفون') + '</span>' +
+          '<span class="sx-sca-stepcnt" id="' + uid + 'Cnt"></span>' +
+        '</div>' +
+        '<div class="sx-sca-prog"><div class="sx-sca-prog-in" id="' + uid + 'Prog"></div></div>' +
+        '<div class="sx-real-wrap"><div class="sx-real-phone" id="' + uid + 'Phone">' + imgs +
+          '<span class="sx-tap-dot" id="' + uid + 'T1"></span>' +
+          '<span class="sx-tap-dot alt" id="' + uid + 'T2" style="display:none"></span>' +
+        '</div></div>' +
+        '<div class="sx-sca-cap" id="' + uid + 'Cap"></div>' +
+        '<div class="sx-sca-ctrls">' +
+          '<button type="button" class="sx-sca-btn" id="' + uid + 'Prev">‹</button>' +
+          '<button type="button" class="sx-sca-btn play" id="' + uid + 'Play">❚❚</button>' +
+          '<button type="button" class="sx-sca-btn" id="' + uid + 'Next">›</button>' +
+        '</div>' +
+        '<div class="sx-sca-dots">' + dots + '</div>' +
+      '</div>';
+    var imgEls = host.querySelectorAll('.sx-real-img'), dotEls = host.querySelectorAll('.sx-sca-dot');
+    var draw = function (idx) {
+      cur = (idx + REAL_FILM_STEPS.length) % REAL_FILM_STEPS.length;
+      var s = REAL_FILM_STEPS[cur];
+      for (var i = 0; i < imgEls.length; i++) { imgEls[i].classList.toggle('on', i === cur); dotEls[i].classList.toggle('on', i === cur); }
+      $(uid + 'Cap').textContent = caps[cur] || '';
+      $(uid + 'Cnt').textContent = F(cur + 1) + ' / ' + F(REAL_FILM_STEPS.length);
+      $(uid + 'Prog').style.width = (((cur + 1) / REAL_FILM_STEPS.length) * 100).toFixed(1) + '%';
+      $(uid + 'T1').style.left = s.x + '%'; $(uid + 'T1').style.top = s.y + '%';
+      if (s.x2 != null && s.y2 != null) { $(uid + 'T2').style.display = 'block'; $(uid + 'T2').style.left = s.x2 + '%'; $(uid + 'T2').style.top = s.y2 + '%'; }
+      else $(uid + 'T2').style.display = 'none';
+    };
+    var restartTimer = function () {
+      if (filmTimers[targetId]) { clearInterval(filmTimers[targetId]); delete filmTimers[targetId]; }
+      if (playing) filmTimers[targetId] = setInterval(function () { if (document.body.contains(host)) draw(cur + 1); else clearInterval(filmTimers[targetId]); }, 3200);
+    };
+    [].forEach.call(dotEls, function (dBtn) { dBtn.onclick = function () { draw(+this.dataset.fi); restartTimer(); }; });
+    $(uid + 'Prev').onclick = function () { draw(cur - 1); restartTimer(); };
+    $(uid + 'Next').onclick = function () { draw(cur + 1); restartTimer(); };
+    $(uid + 'Play').onclick = function () { playing = !playing; this.textContent = playing ? '❚❚' : '▶'; restartTimer(); };
+    $(uid + 'Phone').onclick = function () { this.classList.toggle('zoom'); };
+    draw(0); restartTimer();
+  }
+  window.openIosWizardModal = function () {
+    $('genMdBox').innerHTML =
+      '<div class="md-head"><h4>' + esc(T('smsWizBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack">' +
+        '<button type="button" class="btn btn-pri" onclick="openShortcutInstaller()">' + esc(T('smsScInstallBtn')) + '</button>' +
+        '<div id="wizFilmMount"></div>' +
+        '<button type="button" class="btn btn-sm btn-warn" onclick="copyKeywordAndOpenShortcuts()">' + esc(T('smsOpenAutoBtn')) + '</button>' +
+      '</div>';
+    $('genMd').classList.add('s');
+    mountIosFilmPlayer('wizFilmMount');
+  };
+
+  /* ---------------- Support (Full v4.6 Rows), Fleet Modals & Sheets ---------------- */
+  function renderSupport() {
+    var rows = [
+      ['pin', 'var(--bl)', T('supWork'), { fa: 'یزد / بلوار دانشگاه / دانشگاه یزد', en: 'Yazd / University Blvd / Yazd University', ar: 'يزد / شارع الجامعة / جامعة يزد' }, ''],
+      ['shield', 'var(--vi)', T('supLeadElec'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['bolt', 'var(--am)', T('supElec'), { fa: 'سید امیر حسین محسنی', en: 'Seyed Amir Hossein Mohseni', ar: 'سيد أمير حسين محسني' }, ''],
+      ['gear', 'var(--aq)', T('supMech'
