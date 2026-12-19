@@ -1,306 +1,160 @@
- if (!reach) {
-        var offId = 'OFF-' + Date.now().toString(36).slice(-5).toUpperCase();
-        var offRow = { id: offId, name: name, location_name: '—', sim_number: sim, relay_phone: relay, pair_status: 'pending_buoy', meta: { queuedOffline: true } };
-        var offB = makeEmptyBuoy(offRow);
-        offB.sim = sim; offB.relay = relay; offB.recipients = [relay]; offB.mainIdx = 0;
-        buoys.push(offB);
-        if (!activeBuoyId) activeBuoyId = offB.id;
-        persistBuoySnapshot();
-        if (S.enqueueOfflineCommand) {
-          S.enqueueOfflineCommand({ opType: 'create_buoy', localId: offId, rpcParams: { p_sim_number: sim, p_name: name, p_location_name: '—', p_lat: 0, p_lon: 0, p_relay_phone: relay, p_pair_pass: pass } });
-        }
-        renderFleet();
-        closeMd('genMd');
-        toast(lang === 'en' ? 'Saved offline — will register on server when online' : 'در حالت آفلاین ذخیره شد؛ با اتصال به اینترنت در سرور ثبت می‌شود.', 'ok');
-        return;
+        out[k] = raw[k] * a + raw[len + k] * bb;
       }
-      var res = await S.sb.rpc('create_buoy', {
-        p_sim_number: sim, p_name: name, p_location_name: '—', p_lat: 0, p_lon: 0,
-        p_relay_phone: relay, p_pair_pass: pass
-      });
-      if (res.error || !res.data) { toast((res.error && res.error.message) || T('errNet'), 'err'); return; }
-      var row = Array.isArray(res.data) ? res.data[0] : res.data;
-      var nb = makeEmptyBuoy(row);
-      nb.sim = sim; nb.relay = relay; nb.recipients = [relay]; nb.mainIdx = 0;
-      nb.meta = Object.assign({}, nb.meta || {}, { buoySim: sim, relayPhone: relay, recipients: [relay], mainIdx: 0, autoLoc: true });
-      buoys.push(nb);
-      if (!activeBuoyId) activeBuoyId = nb.id;
-      saveBuoyMeta(nb);
-      renderFleet();
-      closeMd('genMd');
-      toastKey('saved');
-      setTimeout(function () { openModal('verifyModal', nb.id); }, 250);
-    } finally {
-      if (btn) btn.disabled = false;
+      for (var j = fade; j < len; j++) out[j] = raw[j];
     }
-  };
-  window.saveDemoEdit = function (id) {
-    var b = buoys.find(function (x) { return x.id === id; }); if (!b) return;
-    var nn = $('ebN').value.trim(); if (nn) b.name = nn;
-    var newRel = S.cleanPhone($('ebR').value.trim());
-    closeMd('genMd');
-    saveBuoyMeta(b, { name: b.name });
-    if (newRel && newRel !== b.relay) {
-      var list = (b.recipients || []).slice();
-      var oi = list.indexOf(b.relay);
-      if (oi >= 0) list[oi] = newRel; else list.push(newRel);
-      var csv = [newRel].concat(list.filter(function (x) { return x !== newRel; })).join(';');
-      dispatchCommandSms(lang === 'en' ? 'Primary Relay' : 'تغییر شماره واسط', 'RAYKA:SET,ID=' + b.id + ',RELAYS=' + csv, b, function () {
-        b.recipients = list; b.mainIdx = list.indexOf(newRel); b.relay = newRel;
-        b.meta = Object.assign({}, b.meta || {}, { recipients: list, mainIdx: b.mainIdx, relayPhone: newRel });
-        saveBuoyMeta(b, { relay_phone: newRel });
-        renderFleet(); applyBuoy(activeBuoyId);
-      }, null, 'relays', { recipients: list, main_idx: list.indexOf(newRel) }, ['RELAYS=' + csv]);
-    } else {
-      renderFleet(); applyBuoy(activeBuoyId); toastKey('saved');
-    }
-  };
-  window.closeMd = function (id) { $(id).classList.remove('s'); };
+    var master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.01, volume), ctx.currentTime + 3);
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.3;
+    var trim = ctx.createGain(); trim.gain.value = 0.7;
+    master.connect(comp).connect(trim).connect(dest);
 
-  /* ---------------- Mode Sheet & Share Wizard ---------------- */
-  var msView = 'pick', msReason = '';
-  window.openModeSheet = function (opts) {
-    msView = 'pick'; msReason = (opts && opts.reason) || ''; renderModeSheet();
-    $('sxms').classList.add('show');
-    requestAnimationFrame(function () { requestAnimationFrame(function () { $('sxms').classList.add('open'); }); });
-  };
-  window.closeModeSheet = function () {
-    $('sxms').classList.remove('open');
-    setTimeout(function () { $('sxms').classList.remove('show'); }, 350);
-  };
-  function renderModeSheet() {
-    var nearT = lang === 'en' ? 'Near Buoy' : lang === 'ar' ? 'قريب من العوامة' : 'نزدیک بویه';
-    var nearSubT = lang === 'en' ? 'Direct Wi-Fi (192.168.4.1)' : lang === 'ar' ? 'واي فاي مباشر للعوامة' : 'وای‌فای مستقیم بویه';
-    var farT = lang === 'en' ? 'Far from Buoy' : lang === 'ar' ? 'بعيد عن العوامة' : 'دور از بویه';
-    var farSubT = lang === 'en' ? 'SMS Relay / Proxy Phone' : lang === 'ar' ? 'عبر رسائل SMS أو هاتف وسيط' : 'از طریق پیامک یا گوشی گیرنده';
-    var farSelfT = lang === 'en' ? 'This Phone Receives SMS' : lang === 'ar' ? 'هذا الهاتف يستلم الرسائل' : 'خود گوشی گیرنده پیامک';
-    var farSelfSubT = lang === 'en' ? 'Read directly from iPhone File / Clipboard' : lang === 'ar' ? 'قراءة مباشرة من ملف الآيفون' : 'خواندن مستقیم پیامک در آیفون';
-    var farProxyT = lang === 'en' ? 'Connect to Receiver Phone' : lang === 'ar' ? 'الاتصال بالهاتف المستلم' : 'متصل به گوشی گیرنده پیامک';
-    var farProxySubT = lang === 'en' ? 'Local Hotspot Link of Receiver Phone' : lang === 'ar' ? 'رابط نقطة اتصال الهاتف المستلم' : 'از طریق هات‌اسپات گوشی گیرنده';
-    var subDesc = msReason === 'nonet' ? T('sheetNoNet') : T('connDesc');
-    var h = '<div class="gr"></div><h4 style="font-weight:800;margin-bottom:4px">' + esc(T('offlineShort')) + '</h4><p class="note-muted" style="margin-bottom:12px">' + esc(subDesc) + '</p>';
-    if (msView === 'pick') {
-      h += '<div class="sh-grid">' +
-        '<button type="button" class="sh-cd" id="msNearBtn"><div class="sh-an near"><i class="bu">' + I('life', 24) + '</i><i class="wv">' + I('wave', 18) + '</i><i class="wv w2">' + I('wave', 18) + '</i><i class="wv w3">' + I('wave', 18) + '</i><i class="ph">' + I('phone', 22) + '</i></div><b>' + esc(nearT) + '</b><small>' + esc(nearSubT) + '</small></button>' +
-        '<button type="button" class="sh-cd" id="msFarBtn"><div class="sh-an far"><i class="tw">' + I('tw', 22) + '</i><span class="ln"></span><i class="ev">' + I('sms', 17) + '</i><i class="ph">' + I('phone', 22) + '</i></div><b>' + esc(farT) + '</b><small>' + esc(farSubT) + '</small></button>' +
-      '</div>';
-    } else if (msView === 'far') {
-      h += '<div class="sh-grid">' +
-        '<button type="button" class="sh-cd sg" id="msFarSelfBtn"><div class="sh-an fs"><i class="tw">' + I('tw', 22) + '</i><i class="sm">' + I('sms', 18) + '</i><i class="ph">' + I('phone', 22) + '</i></div><b>' + esc(farSelfT) + '</b><small>' + esc(farSelfSubT) + '</small></button>' +
-        '<button type="button" class="sh-cd" id="msFarProxyBtn"><div class="sh-an fp"><i class="p1">' + I('phone', 22) + '</i><i class="wv">' + I('wave', 18) + '</i><i class="wv w2">' + I('wave', 18) + '</i><i class="wv w3">' + I('wave', 18) + '</i><i class="p2">' + I('phone', 22) + '</i></div><b>' + esc(farProxyT) + '</b><small>' + esc(farProxySubT) + '</small></button>' +
-      '</div><div style="margin-top:10px"><button type="button" class="btn btn-sm" id="msBackBtn">' + esc(T('backBtn')) + '</button></div>';
-    } else if (msView === 'hostlink') {
-      h += '<div class="sh-st"><b>' + esc(farProxyT) + '</b><p class="note-muted" style="margin:6px 0 8px">' + esc(lang === 'en' ? 'Join the receiver phone hotspot, then enter the local URL displayed on the receiver phone (or ask the host to add your SIM in Buoy Relay Numbers):' : lang === 'ar' ? 'اتصل بنقطة اتصال الهاتف المستلم وأدخل الرابط المحلي:' : 'ابتدا به هات‌اسپات گوشی گیرنده وصل شوید و آدرس محلی نمایش‌داده‌شده را وارد کنید (یا از میزبان بخواهید شماره شما را در لیست واسط ثبت کند):') + '</p>' +
-        '<input class="inp inp-sm ltr" id="msProxyUrl" value="' + esc(localServerUrl) + '" placeholder="http://192.168.43.1:8080">' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
-          '<button type="button" class="btn btn-sm btn-ok" id="msProxyConnBtn">' + esc(T('stConnected') + ' / PWA') + '</button>' +
-          '<button type="button" class="btn btn-sm" id="msOpenProxyTabBtn">' + esc(lang === 'en' ? 'Open Receiver Link' : 'باز کردن لینک گیرنده') + '</button>' +
-          '<button type="button" class="btn btn-sm" id="msBackFarBtn">' + esc(T('backBtn')) + '</button>' +
-        '</div></div>';
-    } else {
-      h += '<div class="sh-st"><b>' + esc(T('llWifiJoin')) + '</b><br>SSID: <code class="ltr">SAYRA-Buoy</code> / <code class="ltr">sayra-1405</code> &nbsp; ' + esc(T('wifiPass')) + ' <code class="ltr">SAYRA-1405</code> / <code class="ltr">1234567890</code>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
-          '<button type="button" class="btn btn-sm btn-ok" id="msEspBtn">192.168.4.1</button>' +
-          '<button type="button" class="btn btn-sm" id="msEspOpenBtn">' + esc(lang === 'en' ? 'Open 192.168.4.1' : 'باز کردن پنل بویه') + '</button>' +
-          '<button type="button" class="btn btn-sm" id="msCopyPass">' + esc(T('copyBtn')) + '</button>' +
-        '</div></div>' +
-        '<div class="sh-st" id="msCertBox" style="margin-top:10px">' +
-          '<b>' + esc(T('espCertTitle')) + '</b>' +
-          '<p class="note-muted" style="margin:6px 0 8px">' + esc(T('espCertDesc')) + '</p>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-            '<a class="btn btn-sm btn-pri" id="msCertMobileCfg" href="./cert/sayra-ca.mobileconfig" download="sayra-ca.mobileconfig" target="_blank">' + esc(T('espCertBtn')) + '</a>' +
-            '<a class="btn btn-sm" id="msCertCrt" href="./cert/sayra-ca.crt" download="sayra-ca.crt" target="_blank">' + esc(T('espCertCrtBtn')) + '</a>' +
-          '</div>' +
-          '<p class="note-muted" style="margin:8px 0 0;line-height:1.8">' + esc(T('espCertSteps')) + '</p>' +
-        '</div>' +
-        '<div style="margin-top:10px"><button type="button" class="btn btn-sm" id="msBackBtn">' + esc(T('backBtn')) + '</button></div>';
-    }
-    h += '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
-      (connMode !== 'online' ? '<button type="button" class="btn btn-sm btn-pri" id="msOnBtn">' + esc(T('onlineServer')) + '</button>' : '<span></span>') +
-      '<button type="button" class="btn btn-sm" onclick="closeModeSheet()">' + esc(T('closeBtn')) + '</button></div>';
-    $('sxmsPn').innerHTML = h;
-    if ($('msNearBtn')) $('msNearBtn').onclick = function () { msView = 'wifi'; renderModeSheet(); };
-    if ($('msFarBtn')) $('msFarBtn').onclick = function () { msView = 'far'; renderModeSheet(); };
-    if ($('msFarSelfBtn')) $('msFarSelfBtn').onclick = function () { setConnMode('sms', 'self'); closeModeSheet(); };
-    if ($('msFarProxyBtn')) $('msFarProxyBtn').onclick = function () { msView = 'hostlink'; renderModeSheet(); };
-    if ($('msProxyConnBtn')) $('msProxyConnBtn').onclick = function () {
-      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim();
-      if (u) {
-        localServerUrl = u;
-        try { localStorage.setItem('rayka_local_server_url', u); } catch (e) {}
+    var s1 = ctx.createBufferSource(); s1.buffer = buf; s1.loop = true;
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.7;
+    var swell = ctx.createGain(); swell.gain.value = 1.1;
+    s1.connect(lp).connect(swell).connect(master); s1.start();
+
+    var s2 = ctx.createBufferSource(); s2.buffer = buf; s2.loop = true;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.5;
+    var foam = ctx.createGain(); foam.gain.value = 0.28;
+    s2.connect(bp).connect(foam).connect(master); s2.start(ctx.currentTime, 2.3);
+
+    var lfos = [];
+    [[0.085, 0.7, swell.gain, 0], [0.07, 280, lp.frequency, 1.3], [0.12, 0.2, foam.gain, 2.1]].forEach(function (cfg) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = cfg[0]; g.gain.value = cfg[1];
+      o.connect(g).connect(cfg[2]);
+      o.start(ctx.currentTime + cfg[3]);
+      lfos.push(o);
+    });
+    return {
+      stop: function (fadeSec) {
+        var f = (fadeSec == null ? 0.6 : fadeSec), now = ctx.currentTime;
+        master.gain.cancelScheduledValues(now);
+        master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + f);
+        setTimeout(function () {
+          [s1, s2].concat(lfos).forEach(function (n) { try { n.stop(); } catch (e) {} });
+        }, (f + 0.05) * 1000);
       }
-      setConnMode('sms', 'proxy');
-      closeModeSheet();
-      pollLocalNetwork();
-      toastKey('saved');
     };
-    if ($('msOpenProxyTabBtn')) $('msOpenProxyTabBtn').onclick = function () {
-      var u = ($('msProxyUrl') && $('msProxyUrl').value || '').trim() || localServerUrl;
-      if (u) { try { window.open(u, '_blank'); } catch (e) { location.href = u; } }
-    };
-    if ($('msBackFarBtn')) $('msBackFarBtn').onclick = function () { msView = 'far'; renderModeSheet(); };
-    if ($('msEspBtn')) $('msEspBtn').onclick = function () { setConnMode('esp', 'self'); closeModeSheet(); };
-    if ($('msEspOpenBtn')) $('msEspOpenBtn').onclick = function () { var u = getEspBaseUrl(); try { window.open(u, '_blank'); } catch (e) { location.href = u; } };
-    if ($('msCopyPass')) $('msCopyPass').onclick = function () { copyText('SAYRA-1405'); toastKey('copied'); };
-    if ($('msBackBtn')) $('msBackBtn').onclick = function () { msView = 'pick'; renderModeSheet(); };
-    if ($('msOnBtn')) $('msOnBtn').onclick = function () { setConnMode('online'); closeModeSheet(); };
   }
 
-  /* Exact v4.6 Localized 5-Step Animated Share Wizard (iPhone PWA) */
-  var SX_SHARE = {
-    fa: {
-      title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیامک بویه را چگونه می‌گیرد؟',
-      host: 'میزبان', hostS: 'مدیریت کامل بویه', guest: 'مهمان', guestS: 'فقط مشاهده',
-      online: 'آنلاین', onlineS: 'از راه اینترنت و سرور', offline: 'آفلاین', offlineS: 'بدون اینترنت',
-      near: 'نزدیک بویه', nearS: 'وصل به وای‌فای خود بویه', far: 'دور از بویه', farS: 'پیامک',
-      fphone: 'اتصال به گوشی دریافت‌کننده', fphoneS: 'وای‌فای/هات‌اسپات گوشی‌ای که پیامک را می‌گیرد', fself: 'خودش دریافت‌کننده است', fselfS: 'سیم‌کارت خودش در لیست بویه',
-      fnone: 'از همه دور است', fnoneS: 'نه به بویه و نه به گوشی گیرنده دسترسی دارد',
-      s5: 'کدام گوشی پیامک بویه را می‌گیرد؟', wthis: 'همین گوشی', wthisS: 'لینک از اشتراک میزبان همین گوشی ساخته می‌شود', wother: 'گوشی دیگر', wotherS: 'گوشی‌ای که الان دست من نیست',
-      wifiQ: 'وای‌فای بویه', appQ: 'اپ / داشبورد', stepsT: 'مراحل', qrHint: 'این QR را با دوربین گوشی اسکن کنید.',
-      onlineN: 'آیفون: در PWA باز می‌شود. اندروید: اگر اپ نصب باشد همان اپ، وگرنه سایت.',
-      nearN: 'اول QR وای‌فای بویه را اسکن کنید و وصل شوید، بعد QR دوم (اپ) را. دسترسی نزدیک بویه برای گوشی متصل به شبکه محلی بویه است.',
-      hostPhoneN: 'اول شخص باید به وای‌فای یا هات‌اسپات «گوشی دریافت‌کننده» وصل شود، بعد این QR را اسکن کند.',
-      hoN: 'لینک گوشی دیگر از اینجا ساخته نمی‌شود، چون آدرس محلی آن گوشی فقط روی خودش معلوم است. اشتراک باید روی همان گوشی باز شود.',
-      selfN: 'شمارهٔ شخص باید در لیست شماره‌های واسط بویه ثبت شود (توسط میزبان). متن زیر را برای ثبت بفرستید:',
-      nnN: 'در این وضعیت راهی برای دیدن داده نیست مگر اینکه شماره‌اش در لیست واسط ثبت شود (اپ خودش شماره‌ای اضافه نمی‌کند):',
-      guide: 'برای دیدن داده‌های بویه به صورت آفلاین، شمارهٔ موبایل خود را به میزبان بدهید تا در «لیست شماره‌های واسط» بویه ثبت شود.',
-      ios: 'آیفون (PWA): لینک آنلاین، لینک گوشی دریافت‌کننده، وای‌فای بویه (192.168.4.1) و پیامک آفلاین از طریق شورت‌کات آیفون پشتیبانی می‌شود.',
-      onS1: 'QR را اسکن کنید', onS2: 'اپ/سایت باز می‌شود', onS3: 'وارد شوید یا ثبت‌نام کنید',
-      nrS1: 'QR وای‌فای بویه را اسکن و وصل شوید', nrS2: 'QR دوم (اپ) را اسکن کنید', nrS3: 'داشبورد بویه باز می‌شود',
-      hpS1: 'گوشی دریافت‌کننده: هات‌اسپات را روشن کنید', hpS2: 'گوشی مقابل: به وای‌فای آن گوشی وصل شود', hpS3: 'QR را اسکن کند تا داشبورد باز شود',
-      hoS1: 'روی گوشی دریافت‌کننده، همین «اشتراک‌گذاری» را باز کنید', hoS2: 'همان مسیر را تا QR نهایی بروید', hoS3: 'QR یا لینک را برای او بفرستید',
-      sfS1: 'شمارهٔ موبایل شخص را بگیرید', sfS2: 'میزبان آن را در «لیست شماره‌های واسط» ثبت کند', sfS3: 'بویه از این به بعد پیامک را برای او هم می‌فرستد'
-    },
-    en: {
-      title: 'Share the app and dashboard', s1: 'Who is it for?', s2: 'Does it have internet?', s3: 'Where is it?', s4: 'How does it get buoy SMS?',
-      host: 'Host', hostS: 'Full buoy control', guest: 'Guest', guestS: 'View only',
-      online: 'Online', onlineS: 'Via internet & server', offline: 'Offline', offlineS: 'No internet',
-      near: 'Near the buoy', nearS: 'Join buoy Wi-Fi', far: 'Far from the buoy', farS: 'SMS',
-      fphone: 'Connect to receiver phone', fphoneS: 'Hotspot of phone receiving SMS', fself: 'Receives SMS itself', fselfS: 'SIM is in buoy relay list',
-      fnone: 'Far from everything', fnoneS: 'No access to buoy or receiver phone',
-      s5: 'Which phone receives SMS?', wthis: 'This phone', wthisS: 'Build link from this device', wother: 'Another phone', wotherS: 'Phone I do not have right now',
-      wifiQ: 'Buoy Wi-Fi', appQ: 'App / Dashboard', stepsT: 'Steps', qrHint: 'Scan this QR with the phone camera.',
-      onlineN: 'Opens PWA on iPhone or web dashboard.',
-      nearN: 'Scan the buoy Wi-Fi QR first to join, then scan the second App QR.',
-      hostPhoneN: 'The other phone must join the receiver phone hotspot first, then scan this QR.',
-      hoN: 'Another phone link must be opened directly on that phone to read its local address.',
-      selfN: 'Their mobile number must be added to the buoy relay-number list by a Host. Send this guide:',
-      nnN: 'Without internet or proximity, registering their number in the relay list is required:',
-      guide: 'To view buoy data offline, give your mobile number to the host to add to the buoy relay-number list.',
-      ios: 'iPhone (PWA): Online link, receiver phone link, buoy Wi-Fi (192.168.4.1), and Offline iPhone Shortcuts SMS are supported.',
-      onS1: 'Scan the QR', onS2: 'The app opens', onS3: 'Sign in as Guest or Host',
-      nrS1: 'Scan buoy Wi-Fi QR and join', nrS2: 'Scan the second App QR', nrS3: 'Buoy dashboard opens locally',
-      hpS1: 'Receiver phone: turn on Hotspot sharing', hpS2: 'Other phone: join that hotspot', hpS3: 'Scan the QR to open dashboard',
-      hoS1: 'Open Share wizard on the receiver phone', hoS2: 'Follow until final QR', hoS3: 'Send the QR or link to them',
-      sfS1: 'Get their mobile number', sfS2: 'Host adds it to relay numbers list', sfS3: 'Buoy sends SMS directly to them too'
-    },
-    ar: {
-      title: 'مشاركة التطبيق ولوحة التحكم', s1: 'لمن؟', s2: 'هل لديه إنترنت؟', s3: 'أين هو؟', s4: 'كيف يستلم رسائل العوامة؟',
-      host: 'مضيف', hostS: 'تحكم كامل', guest: 'ضيف', guestS: 'عرض فقط',
-      online: 'متصل', onlineS: 'عبر الإنترنت والخادم', offline: 'دون اتصال', offlineS: 'بلا إنترنت',
-      near: 'قرب العوامة', nearS: 'واي فاي العوامة', far: 'بعيداً عن العوامة', farS: 'رسائل SMS',
-      fphone: 'الاتصال بهاتف الاستقبال', fphoneS: 'واي فاي هاتف الاستقبال', fself: 'يستقبل الرسائل بنفسه', fselfS: 'شريحته في قائمة العوامة',
-      fnone: 'بعيد عن الجميع', fnoneS: 'لا وصول للعوامة ولا لهاتف الاستقبال',
-      s5: 'أي هاتف يستقبل الرسائل؟', wthis: 'هذا الهاتف', wthisS: 'بناء الرابط من هذا الهاتف', wother: 'هاتف آخر', wotherS: 'هاتف ليس معي الآن',
-      wifiQ: 'واي فاي العوامة', appQ: 'التطبيق / اللوحة', stepsT: 'الخطوات', qrHint: 'امسح هذا الرمز بكاميرا الهاتف.',
-      onlineN: 'يفتح في آيفون كـ PWA أو لوحة الويب.',
-      nearN: 'امسح رمز واي فاي العوامة أولاً ثم رمز التطبيق.',
-      hostPhoneN: 'يجب الاتصال بنقطة اتصال هاتف الاستقبال أولاً ثم مسح الرمز.',
-      hoN: 'افتح المشاركة على الهاتف الآخر لبناء رابطه المحلي.',
-      selfN: 'يجب إضافة رقمه إلى قائمة الأرقام الوسيطة للعوامة بواسطة المضيف:',
-      nnN: 'في هذا الوضع لا يمكن المشاهدة إلا بتسجيل الرقم في قائمة العوامة:',
-      guide: 'لعرض بيانات العوامة دون اتصال، أرسل رقمك للمضيف لإضافته إلى قائمة أرقام العوامة.',
-      ios: 'آيفون (PWA): يدعم الاتصال والواي فاي المحلي واختصار الرسائل.',
-      onS1: 'امسح الرمز', onS2: 'يُفتح التطبيق', onS3: 'سجّل الدخول',
-      nrS1: 'امسح رمز واي فاي العوامة واتصل', nrS2: 'امسح رمز التطبيق', nrS3: 'تفتح اللوحة المحلية',
-      hpS1: 'شغّل نقطة الاتصال على هاتف الاستقبال', hpS2: 'اتصل بها من الهاتف الآخر', hpS3: 'امسح الرمز',
-      hoS1: 'افتح معالج المشاركة على هاتف الاستقبال', hoS2: 'أكمل حتى الرمز النهائي', hoS3: 'أرسل الرابط',
-      sfS1: 'احصل على الرقم', sfS2: 'أضفه لقائمة الأرقام الوسيطة', sfS3: 'ترسل العوامة الرسائل إليه أيضاً'
+  $('oc').onclick = function (e) {
+    if (e) e.stopPropagation();
+    var b = this;
+    if (oceanWantOn && (oct || !b.classList.contains('off'))) {
+      oceanWantOn = false;
+      if (oct) { try { oct.stop(0.6); } catch (err) {} oct = null; }
+      b.classList.add('off');
+      return;
     }
+    oceanWantOn = true;
+    try {
+      au = au || new (window.AudioContext || window.webkitAudioContext)();
+      if (au.state === 'suspended') au.resume();
+      oct = buildOcean(au, au.destination, 0.085);
+      b.classList.remove('off');
+    } catch (err) {}
   };
-  function stx(k) { var t = SX_SHARE[lang] || SX_SHARE.fa; return t[k] !== undefined ? t[k] : SX_SHARE.fa[k]; }
-  var shSt = { step: 1, role: 'guest', net: 'online', dist: 'near', far: 'phone', who: '' };
-  var shHist = [];
-  window.openShareSheet = function () {
-    shSt = { step: 1, role: 'guest', net: 'online', dist: 'near', far: 'phone', who: '' };
-    shHist = [];
-    renderShareSheet();
-    $('sxsh').classList.add('show');
-    requestAnimationFrame(function () { requestAnimationFrame(function () { $('sxsh').classList.add('open'); }); });
-  };
-  window.closeShareSheet = function () { $('sxsh').classList.remove('open'); setTimeout(function () { $('sxsh').classList.remove('show'); }, 350); };
-  function shTotalSteps() { return shSt.step >= 3 && shSt.net === 'online' ? 3 : shSt.dist === 'near' && shSt.step >= 4 ? 4 : shSt.far === 'none' && shSt.step >= 5 ? 5 : 6; }
-  function renderShareSheet() {
-    var ico = function (cls, k, sz) { return '<i class="' + cls + '">' + I(k, sz || 22) + '</i>'; };
-    var scene = function (inner) { return '<div class="sh-an shx" style="height:82px;margin-bottom:8px">' + inner + '</div>'; };
-    var stepsHtml = function (keys) {
-      return '<div class="sh-st"><b>' + esc(stx('stepsT')) + '</b><ol style="margin:4px 0 0;padding-inline-start:18px">' +
-        keys.map(function (k) { return '<li>' + esc(stx(k)) + '</li>'; }).join('') + '</ol></div>';
-    };
-    var qbox = function (txt, label, link) {
-      return '<div class="sh-qb"><div class="q">' + (window.sayraQR ? window.sayraQR(txt, 156) : '') + '</div>' +
-        (label ? '<b style="margin-bottom:4px">' + esc(label) + '</b>' : '') +
-        (link ? '<div class="ref-code" style="font-size:.7rem;margin:6px auto">' + esc(link) + '</div><button type="button" class="btn btn-sm" style="margin:4px auto 0" data-copy="' + esc(link) + '">' + esc(T('copyBtn')) + '</button>' : '') + '</div>';
-    };
-    var tot = shTotalSteps(), h = '<div class="gr"></div><h4 style="font-weight:800;margin-bottom:2px;text-align:center">' + esc(stx('title')) + '</h4><div class="sh-dots">';
-    for (var di = 1; di <= tot; di++) h += '<i class="' + (di <= shSt.step ? 'on' : '') + '"></i>';
-    h += '</div>';
+  document.addEventListener('pointerdown', function onFirstGesture(e) {
+    if (e && e.target && e.target.closest && e.target.closest('#oc')) return;
+    startOceanAuto();
+    document.removeEventListener('pointerdown', onFirstGesture);
+  }, { passive: true });
 
-    if (shSt.step === 1) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s1')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="role:host"><div class="sh-an shx">' + ico('c3', 'shield', 24) + ico('c1', 'life', 22) + '</div><b>' + esc(stx('host')) + '</b><small>' + esc(stx('hostS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="role:guest"><div class="sh-an shx">' + ico('c2', 'user', 24) + ico('c1', 'eye', 22) + '</div><b>' + esc(stx('guest')) + '</b><small>' + esc(stx('guestS')) + '</small></button></div>';
-    } else if (shSt.step === 2) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s2')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="net:online"><div class="sh-an shx">' + ico('c1', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c2', 'cloud', 22) + '</div><b>' + esc(stx('online')) + '</b><small>' + esc(stx('onlineS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="net:offline"><div class="sh-an shx">' + ico('c3', 'phone', 22) + ico('c4', 'plane', 20) + ico('c3', 'ban', 20) + '</div><b>' + esc(stx('offline')) + '</b><small>' + esc(stx('offlineS')) + '</small></button></div>';
-    } else if (shSt.step === 3 && shSt.net === 'offline') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s3')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="dist:near"><div class="sh-an shx">' + ico('c3', 'life', 23) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22) + '</div><b>' + esc(stx('near')) + '</b><small>' + esc(stx('nearS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="dist:far"><div class="sh-an shx">' + ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'phone', 22) + '</div><b>' + esc(stx('far')) + '</b><small>' + esc(stx('farS')) + '</small></button></div>';
-    } else if (shSt.step === 4 && shSt.net === 'offline' && shSt.dist === 'far') {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s4')) + '</p><div class="sh-grid sh-grid-3">' +
-        '<button type="button" class="sh-cd" data-sh="far:phone"><div class="sh-an shx">' + ico('c1', 'phone', 20) + ico('c1 fl', 'wifi', 17) + ico('c2', 'phone', 20) + '</div><b>' + esc(stx('fphone')) + '</b><small>' + esc(stx('fphoneS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="far:self"><div class="sh-an shx">' + ico('c4', 'tw', 20) + ico('c3 fl', 'sms', 17) + ico('c2', 'sim', 20) + '</div><b>' + esc(stx('fself')) + '</b><small>' + esc(stx('fselfS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="far:none"><div class="sh-an shx">' + ico('c4', 'tw', 20) + ico('c3 fl', 'linkOff', 17) + ico('c2', 'phone', 20) + '</div><b>' + esc(stx('fnone')) + '</b><small>' + esc(stx('fnoneS')) + '</small></button></div>';
-    } else if (shSt.step === 5 && shSt.net === 'offline' && shSt.dist === 'far' && shSt.far === 'phone' && !shSt.who) {
-      h += '<p class="note-muted" style="text-align:center;margin-bottom:10px">' + esc(stx('s5')) + '</p><div class="sh-grid">' +
-        '<button type="button" class="sh-cd" data-sh="who:this"><div class="sh-an shx">' + ico('c2', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c1', 'user', 22) + '</div><b>' + esc(stx('wthis')) + '</b><small>' + esc(stx('wthisS')) + '</small></button>' +
-        '<button type="button" class="sh-cd" data-sh="who:other"><div class="sh-an shx">' + ico('c3', 'phone', 22) + ico('c4 fl', 'share', 18) + ico('c1', 'user', 22) + '</div><b>' + esc(stx('wother')) + '</b><small>' + esc(stx('wotherS')) + '</small></button></div>';
-    } else {
-      var ref = (currentUser && currentUser.referralCode) || ($('refCodeTxt') && $('refCodeTxt').textContent) || '';
-      var hm = (currentUser && currentUser.mobile) || '';
-      var baseUrl = 'https://sayra-buoy.amirsh00.ir/?role=' + shSt.role + (shSt.role === 'guest' && ref ? ('&hm=' + encodeURIComponent(hm) + '&ref=' + encodeURIComponent(ref)) : '');
-      var warnIos = '<div class="sh-st warn">' + esc(stx('ios')) + '</div>';
-      if (shSt.net === 'online') {
-        h += scene(ico('c1', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c2', 'cloud', 22) + ico('c3', 'life', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(baseUrl, '', baseUrl) + '</div>' +
-          stepsHtml(['onS1', 'onS2', 'onS3']) + '<div class="sh-st">' + esc(stx('onlineN')) + '</div>';
-      } else if (shSt.dist === 'near') {
-        var wifiStr = 'WIFI:T:WPA;S:SAYRA-Buoy;P:SAYRA-1405;;', appLocal = 'http://192.168.4.1/';
-        h += scene(ico('c3', 'life', 23) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(wifiStr, stx('wifiQ'), 'SAYRA-Buoy / SAYRA-1405') + qbox(appLocal, stx('appQ'), appLocal) + '</div>' +
-          stepsHtml(['nrS1', 'nrS2', 'nrS3']) + '<div class="sh-st warn">' + esc(stx('nearN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'phone' && shSt.who === 'other') {
-        h += scene(ico('c3', 'phone', 22) + ico('c4 fl', 'share', 18) + ico('c2', 'phone', 22)) +
-          stepsHtml(['hoS1', 'hoS2', 'hoS3']) + '<div class="sh-st warn">' + esc(stx('hoN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'phone') {
-        var hotUrl = 'http://192.168.43.1:8787/?role=' + shSt.role;
-        h += scene(ico('c2', 'phone', 22) + ico('c1 fl', 'wifi', 18) + ico('c1', 'phone', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(hotUrl, '', hotUrl) + '</div>' +
-          stepsHtml(['hpS1', 'hpS2', 'hpS3']) + '<div class="sh-st">' + esc(stx('hostPhoneN')) + '</div>' + warnIos;
-      } else if (shSt.far === 'none') {
-        var gTxt = stx('guide');
-        h += scene(ico('c4', 'tw', 22) + ico('c3 fl', 'linkOff', 18) + ico('c2', 'phone', 22)) +
-          '<div class="sh-st warn">' + esc(stx('nnN')) + '<div class="ref-code" style="font-size:.76rem;margin:8px 0;direction:inherit">' + esc(gTxt) + '</div>' +
-          '<button type="button" class="btn btn-sm" data-copy="' + esc(gTxt) + '">' + esc(T('copyBtn')) + '</button></div>' + stepsHtml(['sfS1', 'sfS2', 'sfS3']);
-      } else {
-        var smsLink = baseUrl + '&mode=sms', gTxt2 = stx('guide');
-        h += scene(ico('c4', 'tw', 22) + ico('c3 fl', 'sms', 18) + ico('c2', 'sim', 22)) +
-          '<p class="note-muted" style="text-align:center">' + esc(stx('qrHint')) + '</p>' +
-          '<div class="sh-qrs">' + qbox(smsLink, stx('appQ'), smsLink) + '</div>' +
-          stepsHtml(['sfS1', 'sfS2', 'sfS3']) +
-          '<div class="sh-st warn">' + esc(stx('selfN'))
+  [].forEach.call(document.querySelectorAll('.fan .nt'), function (n) {
+    var btn = document.createElement('button'); btn.className = 'hp'; btn.type = 'button'; btn.innerHTML = T('helpBtn');
+    btn.onclick = function () { n.classList.toggle('o'); };
+    n.parentNode.insertBefore(btn, n);
+  });
+
+  if ('IntersectionObserver' in window) {
+    var animIo = new IntersectionObserver(function (entries) {
+      entries.forEach(function (ent) { ent.target.classList.toggle('is-offscreen', !ent.isIntersecting); });
+    });
+    [].forEach.call(document.querySelectorAll('.g.c'), function (card) { animIo.observe(card); });
+  }
+
+  var islEl = document.querySelector('.isl'), islScrolled = false;
+  addEventListener('scroll', function () {
+    var next = scrollY > 12;
+    if (islEl && next !== islScrolled) { islScrolled = next; islEl.classList.toggle('sc2', next); }
+  }, { passive: true });
+
+  function tickClk(force) {
+    if (themeMode === 'auto') {
+      var autoT = resolveClockTheme('auto');
+      if (autoT !== theme) {
+        syncThemeUI();
+        if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
+        if (liveTile && liveTile.refreshTheme) liveTile.refreshTheme();
+        if (detTileLayer && detTileLayer.refreshTheme) detTileLayer.refreshTheme();
+        if (curSection === 'buoy-detail') { seriesCache.key = ''; renderDetailAll(); }
+      }
+    }
+    if (!force && ($('appShell').style.display === 'none' || curSection !== 'recent-data')) return;
+    var sec = Math.floor(Date.now() / 1000);
+    if (!force && sec === lastClkSec) return;
+    lastClkSec = sec;
+    var d = new Date(), b = curB(), nxVal = '—';
+    if (b && b.intervalSec) {
+      var ivMs = Math.max(1000, b.intervalSec * 1000);
+      var baseMs = b.lastTelTs || Date.now();
+      var rem = ivMs - ((Date.now() - baseMs) % ivMs);
+      var h = Math.floor(rem / 3600000), m = Math.floor(rem % 3600000 / 60000), s = Math.floor(rem % 60000 / 1000);
+      var z = function (n) { return F(n).padStart(2, F(0)); };
+      nxVal = z(h) + ':' + z(m) + ':' + z(s);
+    }
+    if ($('nx') && nxVal !== lastNxTxt) { lastNxTxt = nxVal; $('nx').textContent = nxVal; }
+    var nowVal = d.toLocaleDateString(dateLocale()) + ' · ' + d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if ($('now') && nowVal !== lastNowTxt) { lastNowTxt = nowVal; $('now').textContent = nowVal; }
+  }
+
+  function handleUrlStartupParams() {
+    try {
+      var sp = new URLSearchParams(location.search || '');
+      var hm = sp.get('hm') || sp.get('mobile'), ref = sp.get('ref'), rParam = sp.get('role');
+      if (ref || rParam === 'guest') {
+        selectRole('guest');
+        if (hm && $('guestMobile')) $('guestMobile').value = hm;
+        if (ref && $('guestRef')) $('guestRef').value = ref;
+      }
+      var smsIn = sp.get('sms_in') || sp.get('sms');
+      if (smsIn) {
+        parseAndApplySayraSms(smsIn, 'Shortcut URL');
+        sp.delete('sms_in'); sp.delete('sms'); sp.delete('from'); sp.delete('sender');
+        var qs = sp.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      }
+      if (window.__RAYKA_LOCAL) {
+        var lr = window.__RAYKA_LOCAL.role || 'guest';
+        localServerUrl = location.origin;
+        currentUser = { role: lr, uid: 'local-' + lr, username: lr === 'host' ? 'میزبان محلی' : 'مهمان محلی', local: true };
+        connMode = 'sms'; smsReceiver = 'proxy';
+        enterApp(lr);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  document.body.classList.toggle('ios-pwa', !!(S.isIOS && S.isIOS() && !window.RaykaNative));
+  if (isIOS() && !window.RaykaNative) ensureIosTap();
+  mountIcons();
+  syncThemeUI();
+  syncAuthFormInputsState();
+  renderSmsSetupSteps();
+  mountIosFilmPlayer('smsInlineFilm');
+  if (window.renderSavedLogins) renderSavedLogins();
+  tickClk(true);
+  setInterval(function () { if (!document.hidden) tickClk(false); }, 1000);
+
+  /* Strict Credential Entry: never auto-enter dashboard on reload/launch; always require password or Autofill */
+  (async function bootSession() {
+    if (S.hydrateOfflineCachesFromIdb) { try { await S.hydrateOfflineCachesFromIdb(); } catch (e) {} }
+    if (window.renderSavedLogins) renderSavedLogins();
+    handleUrlStartupParams();
+  })();
+})();

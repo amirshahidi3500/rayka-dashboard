@@ -285,4 +285,8 @@
       permGpsLbl: 'GPS Location (Road Routing)',
       permCamLbl: 'Camera (Guest QR Scanner)',
       permSmsLbl: 'SMS Access (Buoy Telemetry & Commands)',
-      permOk: '
+      permOk: 'Granted ✓', permNeed: 'Needs Approval', permDenied: 'Blocked (Phone Settings)',
+      permReqBtn: 'Grant Permission',
+      batCutoffAutoOff: 'Buoy "{name}" dropped to {v}V (<5.8V); protective power-off applied & critical alert started.',
+      detailLiveChip: 'Live (Last 24h)',
+      themeHeading: 'Dashboard Theme', btnAuto: 'Auto (Phone Clock)', btnDark: 'Dark Mode', btnLight: 'Light Mode',

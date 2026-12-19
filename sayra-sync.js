@@ -777,12 +777,16 @@
     var trimmed = raw.trim();
     if (!/^RA[IY]KA:/i.test(trimmed)) return null;
     var body = trimmed.replace(/^RA[IY]KA:/i, '');
+    var parts = body.split(',');
+    var verb = String(parts[0] || '').trim().toUpperCase();
+    var isCmdVerb = (verb === 'SET' || verb === 'PAIR' || verb === 'DASH' || verb === 'WIFI');
     var kv = {};
-    body.split(',').forEach(function (part) {
+    parts.forEach(function (part) {
       var i = part.indexOf('=');
       if (i === -1) return;
       kv[part.slice(0, i).trim().toUpperCase()] = part.slice(i + 1).trim();
     });
+    if (isCmdVerb && !kv.ACK && !kv.NACK && !kv.PAIR && !kv.DASH) return null;
 
     var num = function (s) {
       if (s === undefined || s === '') return null;
@@ -824,29 +828,31 @@
     var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : (kv.TEMP_INT !== undefined ? kv.TEMP_INT : (kv.TEMPIN !== undefined ? kv.TEMPIN : kv.TIN)));
 
     var metaPatch = {};
-    var dispFlag = boolFlag(kv.DISP);
-    var sktFlag = boolFlag(kv.SKT);
-    var robotFlag = boolFlag(kv.ROBOT);
-    var wifiFlag = boolFlag(kv.WIFI);
-    var misFlag = boolFlag(kv.MISSION);
-    var intNum = num(kv.INT);
-    if (dispFlag !== null) metaPatch.display = dispFlag;
-    if (sktFlag !== null) metaPatch.rs485 = sktFlag;
-    if (robotFlag !== null) metaPatch.robot = robotFlag;
-    if (wifiFlag !== null) metaPatch.wifiOn = wifiFlag;
-    if (misFlag !== null) metaPatch.missionOn = misFlag;
-    if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
-    if (kv.OP !== undefined) metaPatch.powerOn = String(kv.OP).trim() !== '0';
-    var cycNum = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
-    if (cycNum !== null && cycNum >= 0) metaPatch.batCycles = Math.round(cycNum);
-    if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
-      metaPatch.fan = {
-        m: kv.FANM !== undefined ? Math.round(num(kv.FANM) || 0) : undefined,
-        a: kv.FANA !== undefined ? Math.round(num(kv.FANA) || 0) : undefined,
-        p: kv.FANP !== undefined ? Math.round(num(kv.FANP) || 70) : undefined,
-        l: kv.FANL !== undefined ? Math.round(num(kv.FANL) || 2) : undefined,
-        on: kv.FANON !== undefined ? Math.round(num(kv.FANON) || 0) : undefined
-      };
+    if (hasTelemetry || alert) {
+      var dispFlag = boolFlag(kv.DISP);
+      var sktFlag = boolFlag(kv.SKT);
+      var robotFlag = boolFlag(kv.ROBOT);
+      var wifiFlag = boolFlag(kv.WIFI);
+      var misFlag = boolFlag(kv.MISSION);
+      var intNum = num(kv.INT);
+      if (dispFlag !== null) metaPatch.display = dispFlag;
+      if (sktFlag !== null) metaPatch.rs485 = sktFlag;
+      if (robotFlag !== null) metaPatch.robot = robotFlag;
+      if (wifiFlag !== null) metaPatch.wifiOn = wifiFlag;
+      if (misFlag !== null) metaPatch.missionOn = misFlag;
+      if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
+      if (kv.OP !== undefined) metaPatch.powerOn = String(kv.OP).trim() !== '0';
+      var cycNum = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
+      if (cycNum !== null && cycNum >= 0) metaPatch.batCycles = Math.round(cycNum);
+      if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
+        metaPatch.fan = {
+          m: kv.FANM !== undefined ? Math.round(num(kv.FANM) || 0) : undefined,
+          a: kv.FANA !== undefined ? Math.round(num(kv.FANA) || 0) : undefined,
+          p: kv.FANP !== undefined ? Math.round(num(kv.FANP) || 70) : undefined,
+          l: kv.FANL !== undefined ? Math.round(num(kv.FANL) || 2) : undefined,
+          on: kv.FANON !== undefined ? Math.round(num(kv.FANON) || 0) : undefined
+        };
+      }
     }
 
     var telemetry = hasTelemetry ? {

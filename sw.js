@@ -1,9 +1,10 @@
-const MANIFEST_V = '5.2.f4534ba7';
+const MANIFEST_V = '5.2.4fa99f78';
 const CACHE_NAME = 'sayra-pwa-v' + MANIFEST_V;
 const CHUNK_COUNTS = {
   libs: 21,
-  app: 13,
+  app: 11,
   imu: 2,
+  esp: 1,
   map: 17,
   font: 5,
   jsqr: 10,
@@ -70,7 +71,7 @@ async function preCacheGently(cache, urls) {
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const bootChunks = buildChunkUrls(['libs', 'app', 'imu', 'font']);
+    const bootChunks = buildChunkUrls(['libs', 'app', 'imu', 'esp', 'font']);
     await preCacheGently(cache, CORE_ASSETS.concat(bootChunks));
     await self.skipWaiting();
   })());

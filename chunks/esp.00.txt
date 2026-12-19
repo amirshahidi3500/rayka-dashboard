@@ -1,0 +1,601 @@
+/* ============================================================================
+ *  esp-backend.js  —  کلاینت یکپارچهٔ سرور محلی ESP32-S3 (HTTPS:443 / HTTP:80)
+ *  قابل استفاده در هر سه نسخه: Android APK + iPhone PWA + Windows PWA
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var TOK_KEY = 'sayra_local_tok';
+  var CRED_KEY = 'sayra_esp_cred';
+  var HOST = { id: 'sayra-local-host', username: 'SAYRA', email: 'SAYRA', mobile: '', referral_code: 'LOCAL', host_code: 'LOCAL' };
+
+  var tok = null;
+  var customBase = '';
+  try { tok = localStorage.getItem(TOK_KEY) || null; } catch (e) {}
+
+  function setTok(t) {
+    tok = t || null;
+    try { if (tok) localStorage.setItem(TOK_KEY, tok); else localStorage.removeItem(TOK_KEY); } catch (e) {}
+  }
+
+  function savedCred() {
+    try {
+      var o = JSON.parse(localStorage.getItem(CRED_KEY) || 'null');
+      if (o && o.u) return o;
+    } catch (e) {}
+    return { u: 'SAYRA', p: 'SAYRA-1405' };
+  }
+
+  function saveCred(u, p) {
+    try { localStorage.setItem(CRED_KEY, JSON.stringify({ u: String(u || 'SAYRA'), p: String(p || '') })); } catch (e) {}
+  }
+
+  function resolveUrl(path) {
+    if (typeof window !== 'undefined' && typeof window.__ESP_FETCH === 'function') return path;
+    var base = customBase || ((typeof location !== 'undefined' && location.protocol === 'https:') ? 'https://192.168.4.1' : 'http://192.168.4.1');
+    return String(base).replace(/\/+$/, '') + path;
+  }
+
+  /* ---------------------------------------------------------------- HTTP/HTTPS */
+  var linkOk = null;
+  function setLink(ok) {
+    if (linkOk === ok) return;
+    linkOk = ok;
+    window.__espReach = ok;
+    try { window.dispatchEvent(new CustomEvent('esp-reach', { detail: { ok: ok } })); } catch (e) {}
+  }
+
+  function api(path, opt) {
+    opt = opt || {};
+    var urlPath = path;
+    if (tok && path.indexOf('/api/login') !== 0 && !opt.noAuth) {
+      urlPath += (path.indexOf('?') < 0 ? '?' : '&') + 'k=' + encodeURIComponent(tok);
+    }
+    var fullUrl = resolveUrl(urlPath);
+    var isNative = (typeof window !== 'undefined' && typeof window.__ESP_FETCH === 'function');
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timeoutMs = opt.timeout || 3500;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
+    var init = { method: opt.method || 'GET', cache: 'no-store' };
+    if (!isNative) init.mode = 'cors';
+    if (ctrl) init.signal = ctrl.signal;
+    if (isNative) init.timeoutMs = timeoutMs;
+    if (opt.form) {
+      init.method = 'POST';
+      init.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      init.body = Object.keys(opt.form).filter(function (k) {
+        return opt.form[k] !== undefined && opt.form[k] !== null;
+      }).map(function (k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(String(opt.form[k]));
+      }).join('&');
+    } else if (opt.text !== undefined) {
+      init.method = 'POST';
+      init.headers = { 'Content-Type': 'text/plain;charset=UTF-8' };
+      init.body = opt.text;
+    }
+    var runner = isNative ? window.__ESP_FETCH : fetch;
+    return runner(fullUrl, init).then(function (res) {
+      if (timer) clearTimeout(timer);
+      setLink(true);
+      return res.text().then(function (txt) {
+        var j = null;
+        try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
+        if (res.status === 401 && path.indexOf('/api/login') !== 0 && !opt.noAuth) authLost();
+        return { ok: res.ok, status: res.status, json: j, text: txt };
+      });
+    }).catch(function (err) {
+      if (timer) clearTimeout(timer);
+      setLink(false);
+      return { ok: false, status: 0, json: null, text: '', error: err };
+    });
+  }
+
+  var authLostFired = false;
+  function authLost() {
+    if (authLostFired) return;
+    authLostFired = true;
+    setTok(null);
+    setTimeout(function () {
+      authLostFired = false;
+      try { window.dispatchEvent(new Event('esp-auth-lost')); } catch (e) {}
+    }, 50);
+  }
+
+  function netErr(r) {
+    return { message: r.status === 401 ? 'unauthorized' : (r.status === 0 ? 'ESP32 unreachable' : 'HTTP ' + r.status), status: r.status };
+  }
+
+  /* ---------------------------------------------------------------- state (سریع، بدون تاخیر، کش حداکثر 150ms) */
+  var st = null, stAt = 0, stP = null;
+  function getState(force) {
+    if (!force && st && Date.now() - stAt < 150) return Promise.resolve(st);
+    if (stP) return stP;
+    stP = api('/api/state?t=' + Math.floor(Date.now() / 1000), { timeout: 2500 }).then(function (r) {
+      stP = null;
+      if (r.ok && r.json) {
+        st = r.json;
+        stAt = Date.now();
+        window.__espSats = (st.live && st.live.sats) || null;
+        return st;
+      }
+      return null;
+    });
+    return stP;
+  }
+
+  /* ---------------------------------------------------------------- store: نام، محل، meta (یک‌بار در هر نشست) */
+  var store = null, storeP = null;
+  function getStore(force) {
+    if (!force && store) return Promise.resolve(store);
+    if (storeP) return storeP;
+    storeP = api('/api/store', { timeout: 2500 }).then(function (r) {
+      storeP = null;
+      store = (r.ok && r.json && typeof r.json === 'object') ? r.json : {};
+      if (!store.meta || typeof store.meta !== 'object') store.meta = {};
+      return store;
+    });
+    return storeP;
+  }
+
+  var saveTimer = null;
+  function saveStore() {
+    if (!store) return Promise.resolve();
+    clearTimeout(saveTimer);
+    return new Promise(function (resolve) {
+      saveTimer = setTimeout(function () {
+        api('/api/store', { text: JSON.stringify(store), timeout: 4000 }).then(function () { resolve(); });
+      }, 250);
+    });
+  }
+
+  /* ---------------------------------------------------------------- تبدیل داده‌ها به ردیف‌های استاندارد داشبورد */
+  function iso(sec) {
+    var n = Number(sec);
+    if (!isFinite(n) || n <= 100000) return new Date().toISOString();
+    return new Date(n * 1000).toISOString();
+  }
+  function has(v) { return v !== undefined && v !== null; }
+
+  function liveRow(s) {
+    var L = s && s.live;
+    if (!L) return null;
+    var ts = (L.ts && L.ts > 1700000000) ? L.ts : (s.now && s.now > 1700000000 ? s.now : Math.floor(Date.now() / 1000));
+    var set = s.set || {};
+    return {
+      id: 'live',
+      buoy_id: s.id || s.buoy_id,
+      device_ts: iso(ts),
+      created_at: iso(ts),
+      lat: has(L.lat) ? L.lat : null,
+      lon: has(L.lon) ? L.lon : null,
+      alt: has(L.alt) ? L.alt : null,
+      battery_voltage: has(L.bat) ? L.bat : null,
+      solar_voltage: has(L.solar) ? L.solar : null,
+      current_ma: has(L.curr) ? L.curr : null,
+      temp_ext: has(L.temp) ? L.temp : null,
+      temp_in: has(L.temp_in) ? L.temp_in : null,
+      hum_int: has(L.hum) ? L.hum : null,
+      leak: has(L.leak) ? !!L.leak : null,
+      skt: has(L.skt) ? L.skt : (has(set.skt) ? set.skt : null),
+      op: has(L.op) ? L.op : null,
+      disp: has(L.disp) ? L.disp : (has(set.disp) ? set.disp : null),
+      robot: has(L.robot) ? L.robot : (has(set.robot) ? set.robot : null),
+      wifi: has(L.wifi) ? L.wifi : (has(s.wifi) ? s.wifi : 1),
+      gps_fix: L.fix || null,
+      sat: has(L.sats) ? L.sats : null,
+      rssi: has(L.rssi) ? L.rssi : null,
+      roll: has(L.roll) ? L.roll : null,
+      pitch: has(L.pitch) ? L.pitch : null,
+      yaw: has(L.yaw) ? L.yaw : null,
+      bat_cycles: has(set.cyc) ? set.cyc : null,
+      raw_sms: null,
+      _live: true
+    };
+  }
+
+  var FIXES = [null, 'NO', '2D', '3D'];
+  function expandHistory(j, buoyId) {
+    var out = [];
+    if (!j || !j.r) return out;
+    for (var i = 0; i < j.r.length; i++) {
+      var a = j.r[i], t = a[0];
+      out.push({
+        id: 'h' + t, buoy_id: buoyId, device_ts: iso(t), created_at: iso(t),
+        lat: a[1], lon: a[2], alt: a[3], battery_voltage: a[4], solar_voltage: a[5], current_ma: a[6],
+        temp_ext: a[7], hum_int: a[8], leak: a[9] === null ? null : !!a[9], gps_fix: FIXES[a[10]] || null,
+        rssi: a[11], skt: a[12], op: a[13], raw_sms: null, alert: a[14] || 0,
+        roll: a.length > 15 ? a[15] : null,
+        pitch: a.length > 16 ? a[16] : null,
+        yaw: a.length > 17 ? a[17] : null,
+        temp_in: a.length > 18 ? a[18] : null,
+        sat: a.length > 19 ? a[19] : null
+      });
+    }
+    return out;
+  }
+
+  var histCache = { key: '', at: 0, rows: [] };
+  function fetchHistory(fromSec, toSec, buoyId) {
+    var key = fromSec + '|' + toSec;
+    if (histCache.key === key && Date.now() - histCache.at < 8000) return Promise.resolve(histCache.rows);
+    return api('/api/history?from=' + fromSec + '&to=' + toSec, { timeout: 20000 }).then(function (r) {
+      if (!r.ok) return null;
+      var rows = expandHistory(r.json, buoyId);
+      histCache = { key: key, at: Date.now(), rows: rows };
+      return rows;
+    });
+  }
+
+  function buoyRow(s, sto) {
+    sto = sto || {};
+    var set = s.set || {};
+    var m = Object.assign({}, sto.meta || {});
+    var relays = Array.isArray(set.relays) ? set.relays.slice() : [];
+    m.intervalSeconds = set.int || 900;
+    m.missionOn = !!set.mon;
+    if (set.ms > 0) m.missionStart = iso(set.ms); else delete m.missionStart;
+    if (set.me > 0) m.missionEnd = iso(set.me); else delete m.missionEnd;
+    m.recipients = relays;
+    m.mainIdx = 0;
+    if (relays.length) m.relayPhone = relays[0];
+    m.display = !!set.disp;
+    m.rs485 = !!set.skt;
+    m.robot = !!set.robot;
+    m.wifi = has(set.wifi) ? !!set.wifi : (has(s.wifi) ? !!s.wifi : true);
+    if (has(set.cyc)) m.batCycles = set.cyc;
+    if (set.fan && typeof set.fan === 'object') {
+      m.fan = {
+        m: Number(set.fan.m || 0),
+        a: Number(set.fan.a !== undefined ? set.fan.a : 1),
+        p: Number(set.fan.p !== undefined ? set.fan.p : 60),
+        l: Number(set.fan.l || 2),
+        on: Number(set.fan.on || 0)
+      };
+    }
+    var L = s.live || {};
+    return {
+      id: s.id || s.buoy_id,
+      owner_id: HOST.id,
+      name: sto.name || 'بویه سایرا',
+      location_name: sto.location_name || '—',
+      lat: has(L.lat) ? L.lat : 0,
+      lon: has(L.lon) ? L.lon : 0,
+      meta: m,
+      pair_status: s.paired ? 'connected' : 'pending_buoy',
+      pair_error: null,
+      relay_phone: relays[0] || null,
+      sim_number: (sto.meta && sto.meta.buoySim) || ''
+    };
+  }
+
+  function alertRows(s) {
+    return (s.alerts || []).map(function (a) {
+      return {
+        id: 'a' + a.id, kind: a.kind === 'leak' ? 'leak' : 'battery', buoy_id: s.id || s.buoy_id,
+        lat: has(a.lat) ? a.lat : null, lon: has(a.lon) ? a.lon : null, battery_voltage: has(a.bat) ? a.bat : null,
+        temp_ext: has(a.temp) ? a.temp : null, hum_int: has(a.hum) ? a.hum : null, rssi: has(a.rssi) ? a.rssi : null,
+        device_ts: iso(a.ts), created_at: iso(a.ts), updated_at: iso(a.ts), acked_at: null, owner_id: HOST.id
+      };
+    });
+  }
+
+  function normalizeMissionTs(v) {
+    if (v === undefined || v === null || v === '') return 0;
+    if (typeof v === 'number') return v > 1e12 ? Math.floor(v / 1000) : Math.floor(v);
+    var parsed = Date.parse(String(v));
+    return isFinite(parsed) ? Math.floor(parsed / 1000) : 0;
+  }
+
+  /* ---------------------------------------------------------------- فرمان‌ها (سریع و سازگار با همه فرم‌ها) */
+  function buildCmdForm(b) {
+    if (!b || !b.kind) return null;
+    var k = b.kind;
+    if (k === 'switch') {
+      if (b.key) return { kind: 'switch', key: b.key, val: b.val ? 1 : 0 };
+      var key = ['robot', 'rs485', 'display'].filter(function (x) { return x in b && b[x] !== undefined; })[0];
+      if (!key) return null;
+      return { kind: 'switch', key: key, val: b[key] ? 1 : 0 };
+    }
+    if (k === 'wifi') {
+      return { kind: 'wifi', on: (b.on === 0 || b.on === false || b.on === '0' || b.on === 'false') ? 0 : 1 };
+    }
+    if (k === 'telem') {
+      return { kind: 'telem' };
+    }
+    if (k === 'fan') {
+      var out = { kind: 'fan' };
+      if (b.m !== undefined) out.m = Number(b.m); else if (b.mode !== undefined) out.m = Number(b.mode);
+      if (b.a !== undefined) out.a = Number(b.a); else if (b.auto !== undefined) out.a = Number(b.auto);
+      if (b.p !== undefined) out.p = Number(b.p); else if (b.pct !== undefined) out.p = Number(b.pct);
+      if (b.l !== undefined) out.l = Number(b.l); else if (b.level !== undefined) out.l = Number(b.level);
+      if (b.on !== undefined) out.on = Number(b.on ? 1 : 0);
+      return out;
+    }
+    if (k === 'interval') {
+      var sec = b.seconds !== undefined ? Number(b.seconds) : Number(b.sec);
+      return isFinite(sec) ? { kind: 'interval', sec: Math.round(sec) } : null;
+    }
+    if (k === 'mission') {
+      return {
+        kind: 'mission',
+        on: b.on ? 1 : 0,
+        start: normalizeMissionTs(b.start),
+        end: normalizeMissionTs(b.end)
+      };
+    }
+    if (k === 'relays') {
+      var list = Array.isArray(b.recipients) ? b.recipients.join(';') : (b.list || '');
+      var main = b.main_idx !== undefined ? Number(b.main_idx) : (b.main !== undefined ? Number(b.main) : 0);
+      return { kind: 'relays', list: list, main: isFinite(main) ? main : 0 };
+    }
+    return null;
+  }
+
+  /* برای کار سریع در همه نسخه‌ها: یک درخواست /api/state + اجرای فوری فرمان */
+  var espApi = {
+    setBaseUrl: function (u) { customBase = u || ''; },
+    getBaseUrl: function () { return resolveUrl(''); },
+    savedCred: savedCred,
+    saveCred: saveCred,
+    probeStatus: function () {
+      return api('/api/status', { noAuth: true, timeout: 2200 }).then(function (r) {
+        return { ok: !!(r && r.ok && r.json), status: r ? r.status : 0, data: r ? r.json : null, err: r && r.error ? String(r.error) : '' };
+      });
+    },
+    ensureAuth: function (u, p) {
+      var c = savedCred();
+      var user = u || c.u || 'SAYRA';
+      var pass = (p !== undefined && p !== null && p !== '') ? p : (c.p || 'SAYRA-1405');
+      var tryLogin = function () {
+        return auth.signInWithPassword({ email: user, password: pass }).then(function (res) {
+          if (res && !res.error) {
+            saveCred(user, pass);
+            return { ok: true, tok: tok };
+          }
+          return { ok: false, error: res && res.error ? res.error.message : 'login_failed', status: res && res.error ? res.error.status : 0 };
+        });
+      };
+      if (tok && !u && !p) {
+        return api('/api/session', { timeout: 1800 }).then(function (r) {
+          if (r && r.ok && r.json && r.json.ok) return { ok: true, tok: tok };
+          return tryLogin();
+        });
+      }
+      return tryLogin();
+    },
+    state: function (force) { return getState(force); },
+    pollOnce: function (forceState) {
+      return Promise.all([getState(forceState !== false), getStore(false)]).then(function (pair) {
+        var s = pair[0], sto = pair[1];
+        if (!s) return null;
+        return {
+          paired: !!s.paired,
+          buoy: buoyRow(s, sto),
+          live: liveRow(s),
+          alerts: alertRows(s),
+          raw: s
+        };
+      });
+    },
+    cmd: function (payload) {
+      var form = buildCmdForm(payload) || payload;
+      return api('/api/cmd', { form: form, timeout: 3500 }).then(function (r) {
+        stAt = 0;
+        return r;
+      });
+    }
+  };
+
+  /* ---------------------------------------------------------------- سازندهٔ پرس‌وجوی سازگار Supabase */
+  function val(v) { return (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v)) ? Date.parse(v) : v; }
+
+  function Query(table) {
+    this.t = table; this.op = 'select'; this.f = []; this.ord = []; this.lim = null; this.rng = null; this.payload = null; this.one = null;
+  }
+  Query.prototype.select = function () { return this; };
+  ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'is'].forEach(function (op) {
+    Query.prototype[op] = function (c, v) { this.f.push([op, c, v]); return this; };
+  });
+  Query.prototype.order = function (c, o) { this.ord.push([c, !(o && o.ascending === false)]); return this; };
+  Query.prototype.limit = function (n) { this.lim = n; return this; };
+  Query.prototype.range = function (a, b) { this.rng = [a, b]; return this; };
+  Query.prototype.single = function () { this.one = 'single'; return this; };
+  Query.prototype.maybeSingle = function () { this.one = 'maybe'; return this; };
+  Query.prototype.update = function (p) { this.op = 'update'; this.payload = p; return this; };
+  Query.prototype.insert = function (p) { this.op = 'insert'; this.payload = p; return this; };
+  Query.prototype.upsert = function (p) { this.op = 'upsert'; this.payload = p; return this; };
+  Query.prototype.delete = function () { this.op = 'delete'; return this; };
+  Query.prototype.then = function (a, b) { return this.exec().then(a, b); };
+  Query.prototype.catch = function (b) { return this.exec().catch(b); };
+
+  Query.prototype.filterRows = function (rows) {
+    var f = this.f;
+    return rows.filter(function (r) {
+      return f.every(function (x) {
+        var op = x[0], c = x[1], v = x[2], rv = r[c];
+        if (c === 'owner_id') return true;
+        switch (op) {
+          case 'eq': return rv === v;
+          case 'neq': return rv !== v;
+          case 'in': return Array.isArray(v) && v.indexOf(rv) >= 0;
+          case 'is': return v === null ? (rv === null || rv === undefined) : rv === v;
+          case 'gt': return val(rv) > val(v);
+          case 'gte': return val(rv) >= val(v);
+          case 'lt': return val(rv) < val(v);
+          case 'lte': return val(rv) <= val(v);
+        }
+        return true;
+      });
+    });
+  };
+
+  Query.prototype.finish = function (rows) {
+    var self = this;
+    rows = this.filterRows(rows);
+    if (this.ord.length) {
+      rows = rows.slice().sort(function (a, b) {
+        for (var i = 0; i < self.ord.length; i++) {
+          var c = self.ord[i][0], asc = self.ord[i][1], x = val(a[c]), y = val(b[c]);
+          if (x === y) continue;
+          if (x === null || x === undefined) return 1;
+          if (y === null || y === undefined) return -1;
+          return (x < y ? -1 : 1) * (asc ? 1 : -1);
+        }
+        return 0;
+      });
+    }
+    if (this.rng) rows = rows.slice(this.rng[0], this.rng[1] + 1);
+    if (this.lim !== null) rows = rows.slice(0, this.lim);
+    if (this.one === 'single') {
+      return rows.length ? { data: rows[0], error: null } : { data: null, error: { message: 'Row not found', code: 'PGRST116' } };
+    }
+    if (this.one === 'maybe') return { data: rows[0] || null, error: null };
+    return { data: rows, error: null };
+  };
+
+  function filterVal(q, col, ops) {
+    for (var i = 0; i < q.f.length; i++) if (q.f[i][1] === col && ops.indexOf(q.f[i][0]) >= 0) return q.f[i][2];
+    return undefined;
+  }
+
+  Query.prototype.exec = function () {
+    var q = this, t = this.t;
+
+    if (q.op === 'update' || q.op === 'upsert' || q.op === 'insert') {
+      if (t === 'buoys' && q.op === 'update') {
+        return getStore(false).then(function (sto) {
+          var p = q.payload || {};
+          if ('name' in p) sto.name = p.name;
+          if ('location_name' in p) sto.location_name = p.location_name;
+          if (p.meta && typeof p.meta === 'object') sto.meta = Object.assign({}, sto.meta, p.meta);
+          return saveStore().then(function () { return { data: null, error: null }; });
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }
+    if (q.op === 'delete') return Promise.resolve({ data: null, error: null });
+
+    if (t === 'hosts') return Promise.resolve(q.finish([HOST]));
+    if (t === 'guest_sessions') return Promise.resolve(q.finish([]));
+
+    if (t === 'buoys') {
+      return Promise.all([getState(false), getStore(false)]).then(function (a) {
+        if (!a[0]) return { data: null, error: { message: 'ESP32 unreachable' } };
+        return q.finish([buoyRow(a[0], a[1])]);
+      });
+    }
+
+    if (t === 'buoy_alerts') {
+      return getState(false).then(function (s) { return s ? q.finish(alertRows(s)) : { data: null, error: { message: 'ESP32 unreachable' } }; });
+    }
+
+    if (t === 'commands') {
+      var id = filterVal(q, 'id', ['eq']);
+      return api('/api/cmd?id=' + encodeURIComponent(id)).then(function (r) {
+        if (!r.ok || !r.json) return { data: null, error: netErr(r) };
+        var s = r.json.st;
+        return q.finish([{ id: id, status: s === 'acked' ? 'acked' : (s === 'rejected' ? 'rejected' : 'sent'), error: null }]);
+      });
+    }
+
+    if (t === 'telemetry') {
+      var gte = filterVal(q, 'device_ts', ['gte', 'gt']), lte = filterVal(q, 'device_ts', ['lte', 'lt']);
+      return getState(false).then(function (s) {
+        if (!s) return { data: null, error: { message: 'ESP32 unreachable' } };
+        var live = liveRow(s);
+        var from = gte ? Math.floor(Date.parse(gte) / 1000) : 0;
+        var to = lte ? Math.ceil(Date.parse(lte) / 1000) : 4102444800;
+        var isLatestQuery = !gte && !lte;
+        if (isLatestQuery) return q.finish(live ? [live] : []);
+        return fetchHistory(from, to, s.id || s.buoy_id).then(function (rows) {
+          if (!rows) return { data: null, error: { message: 'history failed' } };
+          var all = rows.slice();
+          if (live && val(live.device_ts) >= from * 1000 && val(live.device_ts) <= to * 1000) all.push(live);
+          return q.finish(all);
+        });
+      });
+    }
+    return Promise.resolve({ data: [], error: null });
+  };
+
+  function invoke(name, opts) {
+    var body = (opts && opts.body) || {};
+    if (name === 'buoy-command') {
+      var form = buildCmdForm(body);
+      if (!form) return Promise.resolve({ data: { ok: false, state: 'error' }, error: null });
+      return api('/api/cmd', { form: form, timeout: 3500 }).then(function (r) {
+        stAt = 0;
+        if (!r.ok || !r.json || !r.json.ok) return { data: { ok: false, state: 'error', status: r.status }, error: null };
+        return { data: { ok: true, state: 'queued', command_id: r.json.id }, error: null };
+      });
+    }
+    if (name === 'buoy-pair') return Promise.resolve({ data: { state: 'connected' }, error: null });
+    return Promise.resolve({ data: null, error: { message: 'not available in local mode' } });
+  }
+
+  function rpc(name) {
+    if (name === 'ack_all_buoy_alerts') {
+      return api('/api/ack', { form: { a: 1 }, timeout: 3500 }).then(function (r) {
+        stAt = 0;
+        return { data: null, error: r.ok ? null : netErr(r) };
+      });
+    }
+    if (name === 'get_my_relay_key') return Promise.resolve({ data: '', error: null });
+    if (name === 'create_buoy' || name === 'delete_buoy' || name === 'rotate_relay_key')
+      return Promise.resolve({ data: null, error: { message: 'در حالت سرور محلی فقط همین بویه مدیریت می‌شود' } });
+    return Promise.resolve({ data: null, error: null });
+  }
+
+  /* ---------------------------------------------------------------- ورود / نشست */
+  var auth = {
+    signInWithPassword: function (c) {
+      var u = (c && (c.email || c.username)) || '', p = (c && c.password) || '';
+      return api('/api/login', { form: { u: u, p: p }, timeout: 3000 }).then(function (r) {
+        if (r.ok && r.json && r.json.ok) {
+          setTok(r.json.tok);
+          saveCred(u, p);
+          return { data: { user: { id: HOST.id }, session: { access_token: r.json.tok, user: { id: HOST.id } } }, error: null };
+        }
+        var msg = r.status === 429 ? 'too many attempts' : (r.status === 0 ? 'ESP32 unreachable' : 'Invalid login credentials');
+        return { data: { user: null, session: null }, error: { message: msg, status: r.status } };
+      });
+    },
+    getSession: function () {
+      if (!tok) return Promise.resolve({ data: { session: null }, error: null });
+      return api('/api/session', { timeout: 2000 }).then(function (r) {
+        if (r.ok && r.json && r.json.ok) return { data: { session: { access_token: tok, user: { id: HOST.id } } }, error: null };
+        return { data: { session: null }, error: null };
+      });
+    },
+    signOut: function () { setTok(null); store = null; st = null; return Promise.resolve({ error: null }); },
+    signInWithOtp: function () { return Promise.resolve({ error: { message: 'disabled' } }); },
+    verifyOtp: function () { return Promise.resolve({ data: null, error: { message: 'disabled' } }); },
+    updateUser: function () { return Promise.resolve({ error: null }); },
+    signInAnonymously: function () { return Promise.resolve({ data: null, error: { message: 'disabled' } }); },
+    onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; }
+  };
+
+  function channel() {
+    var ch = { on: function () { return ch; }, subscribe: function () { return ch; }, unsubscribe: function () {} };
+    return ch;
+  }
+
+  var client = {
+    auth: auth,
+    from: function (t) { return new Query(t); },
+    rpc: rpc,
+    functions: { invoke: invoke },
+    channel: channel,
+    removeChannel: function () {},
+    removeAllChannels: function () {}
+  };
+
+  window.SayraEspBackend = {
+    client: client,
+    esp: espApi,
+    api: api,
+    setTok: setTok,
+    hasTok: function () { return !!tok; },
+    reset: function () { st = null; store = null; stAt = 0; storeP = null; }
+  };
+})();
