@@ -1,339 +1,4 @@
- ' ' + T_ + 'V' + B + '" stroke="var(--am)" stroke-dasharray="3 3"/><circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="4.5" fill="var(--am)" stroke="var(--bg)" stroke-width="2"/><text x="' + Math.min(R - 46, Math.max(L + 2, mx - 18)).toFixed(1) + '" y="' + (my > T_ + 16 ? (my - 8).toFixed(1) : (my + 14).toFixed(1)) + '" fill="var(--am)" font-size="9" font-weight="800">' + Math.round(b.ti) + '°C→' + Math.round(fn(Tval)) + '%</text>') : '');
-  }
-  function updateFanUI() {
-    var b = curB();
-    var S = (b && b.fan) ? b.fan : { m: 0, a: 1, p: 60, l: 2, on: 0 };
-    var lp = { 1: 35, 2: 65, 3: 100 }, ln = { 1: T('fanLow'), 2: T('fanMed'), 3: T('fanHigh') }, run = S.m === 1 && !!S.on;
-    $('fseg').dataset.p = S.m;
-    [].forEach.call($('fseg').querySelectorAll('button'), function (x) { x.classList.toggle('on', +x.dataset.m === S.m); });
-    [].forEach.call($('fm').querySelectorAll('[data-l]'), function (x) { x.classList.toggle('on', +x.dataset.l === S.l); });
-    $('fa').style.display = S.m ? 'none' : '';
-    $('fm').style.display = S.m ? '' : 'none';
-    $('fas').checked = !!S.a;
-    if (b) fcurve();
-    var r = $('frg'); r.value = S.p; r.disabled = !!S.a || role !== 'host' || !(b && b.sw && b.sw.sp); r.style.setProperty('--v', (S.a ? 0 : S.p) + '%');
-    $('fbig').textContent = run ? ln[S.l] : (S.m ? T('fanOff') : (S.a ? T('fanAuto') : F(S.p) + (lang === 'en' ? '%' : '٪')));
-    $('fst').textContent = run ? T('fanOnLbl', { pct: F(lp[S.l]) }) : (S.m ? T('fanOff') : T('fanTelemOnly'));
-    $('fpw').innerHTML = I('pw') + '<span>' + T(S.on ? 'fanBtnOff' : 'fanBtnOn') + '</span>';
-    $('fpw').classList.toggle('on', !!S.on);
-    var ro = $('rot'); ro.classList.toggle('run', run); ro.style.setProperty('--d', (run ? 2.4 - lp[S.l] * 0.02 : 6) + 's');
-  }
-
-  /* ---------------- 5-Item Buoy Controls & Batch Queue ---------------- */
-  var SW_KEYS = { sp: 'ctlPower', sr: 'ctlRs485', sd: 'ctlDisp', swf: 'ctlWifi', telem: 'ctlTelem' };
-  var PEND_IDS = { sp: 'pp', sr: 'pr', sd: 'pd', swf: 'pwf' };
-  var batchQ = [], bqOpen = true;
-
-  function renderBatchQ() {
-    var e = $('bq');
-    if (!batchQ.length) { e.classList.remove('s'); return; }
-    e.classList.add('s'); e.classList.toggle('mini', !bqOpen);
-    e.innerHTML =
-      '<div class="bqh"><b>' + (lang === 'en' ? 'Command Queue (' + F(batchQ.length) + ')' : lang === 'ar' ? 'قائمة الأوامر (' + F(batchQ.length) + ')' : 'صف فرمان‌های پیامکی (' + F(batchQ.length) + ')') + '</b><button type="button" class="bqc" id="bqx">' + I('chv') + '</button></div>' +
-      '<div class="bql">' + batchQ.map(function (q, i) {
-        return '<span class="bqp"><span>' + esc(q.label) + '</span><button type="button" data-rm="' + i + '">' + I('x', 13) + '</button></span>';
-      }).join('') + '</div>' +
-      '<div class="bqb"><button type="button" class="y" id="bqs">' + I('send', 15) + ' ' + T('sendBtn') + ' (' + F(batchQ.length) + ')</button><button type="button" id="bqn">' + T('cancelBtn') + '</button></div>';
-  }
-  function openConfirm(msg, buttons) {
-    $('mm').style.whiteSpace = 'pre-line';
-    $('mm').textContent = msg;
-    var act = $('mdActs'); act.innerHTML = '';
-    buttons.forEach(function (b) {
-      var btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'btn ' + (b.cls || ''); btn.textContent = b.label;
-      btn.onclick = function () { $('md').classList.remove('s'); if (b.fn) b.fn(); };
-      act.appendChild(btn);
-    });
-    $('md').classList.add('s'); tone(500, 0.14);
-  }
-  async function pollCommandUntilAck(cmdId, buoyId, onAck, revertFn) {
-    if (!cmdId || !S.sb) return 'timeout';
-    var t0 = Date.now(), maxWait = (S.isIOS && S.isIOS()) ? 900000 : 180000;
-    while (Date.now() - t0 < maxWait) {
-      await new Promise(function (r) { setTimeout(r, 1500); });
-      if (!currentUser || connMode !== 'online' || navigator.onLine === false) return 'offline';
-      try {
-        var r = await S.sb.from('commands').select('status, error').eq('id', cmdId).maybeSingle();
-        var d = r && r.data;
-        if (!d) continue;
-        if (d.status === 'acked') { onAck && onAck(); return 'acked'; }
-        if (d.status === 'rejected' || d.status === 'failed') { revertFn && revertFn(); return d.status; }
-        if (d.status === 'expired') { if (d.error !== 'superseded') revertFn && revertFn(); return d.error === 'superseded' ? 'superseded' : 'timeout'; }
-      } catch (e) {}
-    }
-    return 'timeout';
-  }
-
-  function recordOutboxItem(phone, seq, body, buoyId, status) {
-    if (S.addOutboxRecord) smsOutbox = S.addOutboxRecord({ phone: phone, seq: seq, body: body, buoyId: buoyId, status: status || 'wait' });
-    else {
-      smsOutbox.unshift({ phone: phone, seq: seq, ts: Date.now(), status: status || 'wait', buoyId: buoyId, body: body });
-    }
-    renderSmsLists();
-  }
-
-  async function runUnifiedCommand(b, kind, params, smsBody, applyFn, revertFn, label) {
-    if (!b || role !== 'host') { revertFn && revertFn(); return 'denied'; }
-    // iPhone Online Mode: synchronously open Messages FIRST (preserving user gesture & zero wait),
-    // then immediately invoke server buoy-command WITHOUT deliver:'client' so relay phone handles fallback if unsent.
-    var isIosOnline = !window.RaykaNative && S.isIOS && S.isIOS() && connMode === 'online';
-    var iosSeq = '', iosSmsOpened = false;
-    if (isIosOnline && b.sim && smsBody) {
-      iosSeq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-      var iosSms = String(smsBody).replace(/,SEQ=[A-Z0-9]+/i, '');
-      if (!/^RAYKA:SET,/i.test(iosSms) && iosSms.indexOf('SEQ=') === -1) iosSms = iosSms + ',SEQ=' + iosSeq;
-      else if (iosSms.indexOf('SEQ=') === -1) iosSms = iosSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + iosSeq + ',');
-      recordOutboxItem(b.sim, iosSeq, iosSms, b.id, 'wait');
-      if (S.openNativeSms) iosSmsOpened = !!S.openNativeSms(b.sim, iosSms);
-    }
-    var onlineCapable = connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL);
-    if (onlineCapable && S.checkCloudReachable) {
-      onlineCapable = await S.checkCloudReachable(2200);
-    }
-    if (onlineCapable) {
-      try {
-        var body = Object.assign({ buoy_id: b.id, kind: kind }, params || {});
-        var res = await S.sb.functions.invoke('buoy-command', { body: body });
-        var d = res && res.data;
-        if (res.error || !d || !d.ok) {
-          if (iosSmsOpened) {
-            if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: body });
-            applyFn && applyFn();
-            toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-            return 'sms_opened';
-          }
-          revertFn && revertFn();
-          toast((d && d.state === 'not_connected') ? T('stPendingBuoy') : T('errNet'), 'err');
-          return 'error';
-        }
-        if (d.state === 'saved_no_sms') {
-          applyFn && applyFn();
-          toastKey('saved');
-          return 'saved';
-        }
-        if (!iosSmsOpened) {
-          if (d.state === 'client_send' && d.message) {
-            recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
-            if (S.openNativeSms) S.openNativeSms(d.phone || b.sim, d.message);
-          } else if (d.message) {
-            recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
-          }
-        }
-        toastKey('cmdSentOk', 'info', { lbl: label || kind });
-        var finalSt = await pollCommandUntilAck(d.command_id, b.id, function () {
-          applyFn && applyFn();
-          if (S.updateOutboxAck) S.updateOutboxAck(d.seq || iosSeq, true, b.id);
-          renderSmsLists();
-          toast(lang === 'en' ? 'Buoy confirmed command' : lang === 'ar' ? 'تم تأكيد الأمر من العوامة' : 'بویه تأیید کرد؛ تغییر اعمال شد.', 'ok');
-        }, function () {
-          if (S.updateOutboxAck) S.updateOutboxAck(d.seq || iosSeq, false, b.id);
-          renderSmsLists();
-          toast(lang === 'en' ? 'Buoy rejected command' : 'بویه فرمان را رد کرد یا منقضی شد', 'err');
-        });
-        return finalSt;
-      } catch (e) {
-        if (iosSmsOpened) {
-          if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
-          applyFn && applyFn();
-          toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-          return 'sms_opened';
-        }
-        revertFn && revertFn();
-        toastKey('errNet', 'err');
-        return 'error';
-      }
-    }
-
-    if (connMode === 'sms' && smsReceiver === 'proxy' && S.sendReceiverCommand) {
-      var pr = await S.sendReceiverCommand(localServerUrl, { buoy_id: b.id, kind: kind, params: params });
-      if (pr && pr.ok) {
-        applyFn && applyFn();
-        toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-        return 'acked';
-      }
-      revertFn && revertFn();
-      toastKey('errNet', 'err');
-      return 'error';
-    }
-
-    if (connMode === 'esp' && window.SayraEspBackend && window.SayraEspBackend.esp) {
-      window.SayraEspBackend.esp.setBaseUrl(getEspBaseUrl());
-      if (!window.SayraEspBackend.hasTok()) await window.SayraEspBackend.esp.ensureAuth();
-      var espRes = await window.SayraEspBackend.esp.cmd(Object.assign({ kind: kind }, params || {}));
-      var okEsp = espRes && espRes.ok && (!espRes.json || espRes.json.ok !== 0);
-      if (okEsp) {
-        applyFn && applyFn();
-        toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-        setTimeout(pollLocalNetwork, 40);
-        return 'acked';
-      }
-      revertFn && revertFn();
-      toastKey('errNet', 'err');
-      return 'error';
-    }
-
-    if (connMode === 'esp' && S.sendNearEspCommand) {
-      var er = await S.sendNearEspCommand(getEspBaseUrl(), { buoy_id: b.id, kind: kind, params: params, sms: smsBody });
-      if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); setTimeout(pollLocalNetwork, 40); return 'acked'; }
-      revertFn && revertFn();
-      toastKey('errNet', 'err');
-      return 'error';
-    }
-
-    if (iosSmsOpened) {
-      if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind }, params || {}) });
-      applyFn && applyFn();
-      toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-      return 'sms_opened';
-    }
-
-    // Offline SMS Self (or offline queue): stamp SEQ and open Messages directly, and sync metadata/queue cleanly when back online
-    var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
-    var finalSms = smsBody.replace(/,SEQ=[A-Z0-9]+/i, '');
-    if (!/^RAYKA:SET,/i.test(finalSms) && finalSms.indexOf('SEQ=') === -1) finalSms = finalSms + ',SEQ=' + seq;
-    else if (finalSms.indexOf('SEQ=') === -1) finalSms = finalSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + seq + ',');
-    recordOutboxItem(b.sim, seq, finalSms, b.id, 'wait');
-    if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, finalSms);
-    else if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind, deliver: 'client' }, params || {}) });
-    applyFn && applyFn();
-    toastKey('cmdSentOk', 'ok', { lbl: label || kind });
-    return 'sms_opened';
-  }
-
-  function executeSwitchCmd(k, to) {
-    var b = curB(); if (!b) return;
-    var p = $(PEND_IDS[k]), btn = $(k), bar = $('bar-' + k);
-    if (p) p.classList.add('s');
-    if (bar) bar.classList.add('run');
-    btn.disabled = true; btn.classList.remove('q');
-    var kind = k === 'swf' ? 'wifi' : 'switch';
-    var params = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { on: to };
-    var part = k === 'sp' ? ('ROBOT=' + (to ? 1 : 0)) : k === 'sr' ? ('SKT=' + (to ? 1 : 0)) : k === 'sd' ? ('DISP=' + (to ? 1 : 0)) : ('WIFI=' + (to ? 1 : 0));
-    var smsCmd = 'RAYKA:SET,ID=' + b.id + ',' + part;
-    var metaPatch = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { wifi: to };
-
-    runUnifiedCommand(b, kind, params, smsCmd, function () {
-      b.sw[k] = to;
-      b.meta = Object.assign({}, b.meta || {}, metaPatch);
-      saveBuoyMeta(b);
-      applyBuoy(b.id);
-    }, function () {
-      applyBuoy(b.id);
-    }, T(SW_KEYS[k])).finally(function () {
-      if (p) p.classList.remove('s');
-      if (bar) bar.classList.remove('run');
-      btn.disabled = false;
-      syncCommandLockState();
-    });
-  }
-
-  ['sp', 'sr', 'sd', 'swf'].forEach(function (k) {
-    $(k).onclick = function () {
-      if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-      var b = curB(); if (!b) return;
-      if (k !== 'sp' && !b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-      var next = !b.sw[k], nm = T(SW_KEYS[k]), label = nm + ' · ' + (next ? 'ON' : 'OFF');
-      var part = k === 'sp' ? ('ROBOT=' + (next ? 1 : 0)) : k === 'sr' ? ('SKT=' + (next ? 1 : 0)) : k === 'sd' ? ('DISP=' + (next ? 1 : 0)) : ('WIFI=' + (next ? 1 : 0));
-      var smsLine = 'RAYKA:SET,ID=' + b.id + ',' + part;
-      var qLabel = lang === 'en' ? 'Queue' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
-      openConfirm(nm + (next ? (lang === 'en' ? ' ON?' : ' روشن شود؟') : (lang === 'en' ? ' OFF?' : ' خاموش شود؟')) + '\n[' + smsLine + ']', [
-        { label: T('cancelBtn') },
-        { label: qLabel, cls: 'btn-warn', fn: function () {
-          batchQ = batchQ.filter(function (x) { return x.k !== k; });
-          batchQ.push({ k: k, to: next, part: part, label: label, buoyId: b.id, phone: b.sim });
-          $(k).classList.add('q'); renderBatchQ();
-        }},
-        { label: T('sendBtn'), cls: 'btn-pri', fn: function () { executeSwitchCmd(k, next); } }
-      ]);
-    };
-  });
-
-  /* Unified Command Confirmation + SMS Command Dispatch Helper (with Queue option in BOTH Online & Offline modes) */
-  function dispatchCommandSms(cmdLabel, smsBody, targetBuoy, applyFn, revertFn, apiKind, apiParams, setParts) {
-    var b = targetBuoy || curB(); if (!b) return;
-    var msg = T('cmdSendConfirm', { lbl: cmdLabel }) + '\n[' + smsBody + ']';
-    var qLabel = lang === 'en' ? 'Queue SMS' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
-    openConfirm(msg, [
-      { label: T('cancelBtn'), fn: function () { if (revertFn) revertFn(); } },
-      { label: qLabel, cls: 'btn-warn', fn: function () {
-        batchQ.push({
-          k: null, kind: apiKind || null, params: apiParams || null, parts: setParts || null,
-          label: cmdLabel, body: smsBody, buoyId: b.id, phone: b.sim, applyFn: applyFn, revertFn: revertFn
-        });
-        renderBatchQ();
-      }},
-      { label: T('sendBtn'), cls: 'btn-pri', fn: function () {
-        if (apiKind) {
-          runUnifiedCommand(b, apiKind, apiParams, smsBody, applyFn, revertFn, cmdLabel);
-        } else {
-          if (applyFn) applyFn();
-          recordOutboxItem(b.sim, '', smsBody, b.id, 'wait');
-          if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, smsBody);
-          toastKey('cmdSentOk', 'ok', { lbl: cmdLabel });
-        }
-      }}
-    ]);
-  }
-  window.triggerInstantTelem = function () {
-    var b = curB(); if (!b) return;
-    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
-    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
-    var btn = $('btnTelem'), bar = $('bar-telem');
-    dispatchCommandSms(T('ctlTelem'), 'RAYKA:SET,ID=' + b.id + ',TELEM=1', b, function () {
-      if (btn) btn.classList.add('busy');
-      if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendingBtn');
-      if (bar) bar.classList.add('run');
-      setTimeout(function () {
-        if (btn) btn.classList.remove('busy');
-        if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendBtn');
-        if (bar) bar.classList.remove('run');
-      }, 1200);
-    }, null, 'telem', {}, ['TELEM=1']);
-  };
-
-  /* ---------------- Fleet Management ---------------- */
-  window.renderFleet = function () {
-    var grid = $('fleetGrid'), isHost = role === 'host', isOff = connMode !== 'online' || navigator.onLine === false;
-    $('btnAddBuoy').style.display = isHost ? '' : 'none';
-    $('fleetLockNote').style.display = (!isHost || isOff) ? 'block' : 'none';
-    $('fleetLockNote').textContent = !isHost ? T('fleetGuestLock') : T('fleetOffLock');
-
-    var stLabel = {
-      has_data: [T('stHasData'), 'var(--gr)'],
-      connected: [T('stConnected'), 'var(--bl)'],
-      pending_buoy: [T('stPendingBuoy'), 'var(--am)'],
-      pending_host: [T('stPendingHost'), 'var(--am)']
-    };
-    grid.innerHTML = buoys.map(function (b) {
-      var st = stLabel[b.pairStatus] || stLabel.connected;
-      var active = b.id === pendingBuoyId;
-      var menu = isHost ? (
-        '<div class="bc-dots" onclick="event.stopPropagation()">' +
-          '<button type="button" class="ib" style="width:30px;height:30px" onclick="toggleBuoyMenu(\'' + b.id + '\')">⋮</button>' +
-          '<div class="bc-menu" id="bmenu-' + b.id + '">' +
-            (b.pairStatus === 'pending_host' ? '<button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
-            (b.pairStatus === 'pending_buoy' ? '<button type="button" onclick="openModal(\'pairPassModal\',\'' + b.id + '\')">' + T('menuPairPass') + '</button>' : '') +
-            '<button type="button" onclick="openModal(\'editModal\',\'' + b.id + '\')">' + T('menuEdit') + '</button>' +
-            '<button type="button" class="dng" onclick="deleteDemoBuoy(\'' + b.id + '\')">' + T('menuDelete') + '</button>' +
-          '</div>' +
-        '</div>'
-      ) : '';
-      return '<div class="g buoy-card ' + (active ? 'active' : '') + '" onclick="previewFleetBuoy(\'' + b.id + '\')">' +
-        '<div class="bc-top">' +
-          '<span class="bc-id">' + I('an', 14) + ' ' + esc(b.id) + '</span>' +
-          menu +
-        '</div>' +
-        '<div class="bc-st-row"><span class="pill-badge" style="--c:' + st[1] + '">' + esc(st[0]) + '</span></div>' +
-        '<div style="font-weight:800;font-size:.94rem;overflow-wrap:anywhere">' + esc(bName(b)) + '</div>' +
-        '<div style="font-size:.75rem;color:var(--mu);margin-top:2px;overflow-wrap:anywhere">' + esc(bPlace(b)) + '</div>' +
-        '<div class="bc-foot"><span>' + T('voltageLbl') + ' <b class="ltr">' + F(b.vbat, 1) + ' V</b></span><span class="pill-badge" style="--c:' + socToColor(b.soc) + '">' + F(b.soc) + (lang === 'en' ? '%' : '٪') + '</span></div>' +
-      '</div>';
-    }).join('');
-  };
-  window.previewFleetBuoy = function (id) { pendingBuoyId = id; renderFleet(); };
-  window.openBuoyDetail = function (id) { detailBuoyId = id; showSection('buoy-detail'); };
-  window.toggleBuoyMenu = function (id) {
+function (id) {
     [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { if (m.id !== 'bmenu-' + id) m.classList.remove('s'); });
     var el = $('bmenu-' + id); if (el) el.classList.toggle('s');
   };
@@ -489,4 +154,393 @@
               var p2 = 1;
               while (r1.data.length === PAGE && p2 < 6 && rowsRaw.length === p2 * PAGE) {
                 var rn2 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
-                  .or('and(device_ts.gte.' + fromIso + ',device_ts.lte.' + toIso +
+                  .or('and(device_ts.gte.' + fromIso + ',device_ts.lte.' + toIso + '),and(device_ts.is.null,created_at.gte.' + fromIso + ',created_at.lte.' + toIso + ')')
+                  .order('device_ts', { ascending: true, nullsFirst: false }).range(p2 * PAGE, (p2 + 1) * PAGE - 1);
+                if (!rn2.error && Array.isArray(rn2.data) && rn2.data.length) rowsRaw = rowsRaw.concat(rn2.data);
+                else break;
+                if (rn2.data.length < PAGE) break;
+                p2++;
+              }
+            }
+          }
+          if (rowsRaw && rowsRaw.length && S.cacheTelemetryBatchLocally) {
+            S.cacheTelemetryBatchLocally(rowsRaw, true);
+          }
+        } catch (e) { rowsRaw = null; }
+      }
+      var idbRows = S.getBuoyHistoryFromCache ? await S.getBuoyHistoryFromCache(b.id, fromIso, toIso) : [];
+      if ((!idbRows || !idbRows.length) && detailMode === 'live' && S.getBuoyHistoryFromCache) {
+        idbRows = await S.getBuoyHistoryFromCache(b.id, null, null);
+      }
+      if (!rowsRaw || !rowsRaw.length) {
+        rowsRaw = idbRows || [];
+      } else if (idbRows && idbRows.length) {
+        var seenTs = {};
+        rowsRaw.forEach(function (x) { seenTs[String(x.device_ts || x.created_at || '')] = true; });
+        idbRows.forEach(function (x) {
+          var k = String(x.device_ts || x.created_at || '');
+          if (k && !seenTs[k]) { seenTs[k] = true; rowsRaw.push(x); }
+        });
+        rowsRaw.sort(function (a, c) { return String(a.device_ts || a.created_at || '').localeCompare(String(c.device_ts || c.created_at || '')); });
+      }
+      var norm = normalizeDetailRows(rowsRaw || [], b);
+      seriesCache = { key: ck, buoyId: b.id, rows: norm, at: Date.now() };
+      renderDetailAll();
+    } finally {
+      detailFetchBusy = false;
+    }
+  }
+
+  function detailDefs(b, s, rows) {
+    s = s || {};
+    var socS = s.vbat != null ? S.estimateSocFromVoltage(s.vbat) : (b && b.soc);
+    return [
+      { id: 'bat', ic: 'bat', col: '#10b981', title: lang === 'en' ? 'Battery & Charge' : lang === 'ar' ? 'البطارية والشحن' : 'باتری و شارژ', val: s.vbat != null ? (F(s.vbat, 2) + ' V · ' + F(socS) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.vbat; }), lbl: 'Voltage (V)', colHead: 'Battery Voltage (V)' },
+      { id: 'solar', ic: 'sun', col: '#f59e0b', title: lang === 'en' ? 'Solar Panel' : lang === 'ar' ? 'الألواح الشمسية' : 'پنل خورشیدی', val: T('dSoon'), soon: true },
+      { id: 'curr', ic: 'bolt', col: '#06b6d4', title: lang === 'en' ? 'Current Draw' : lang === 'ar' ? 'التيار المستهلك' : 'جریان مصرفی', val: s.curr != null ? (F(s.curr) + ' mA') : '—', data: rows.map(function (r) { return r.curr; }), lbl: 'mA', colHead: 'Current (mA)' },
+      { id: 'gsm', ic: 'sig', col: '#64748b', title: lang === 'en' ? 'GSM RSSI' : lang === 'ar' ? 'قوة إشارة GSM' : 'قدرت سیگنال GSM', val: s.rssi != null ? (s.rssi + ' dBm') : '—', data: rows.map(function (r) { return r.rssi; }), lbl: 'RSSI (dBm)', colHead: 'GSM RSSI (dBm)' },
+      { id: 'pos', ic: 'map', col: '#ef4444', title: lang === 'en' ? 'GPS Position & Drift' : lang === 'ar' ? 'موقع GPS والانحراف' : 'موقعیت و جابجایی GPS', val: (s.lat != null && s.lon != null) ? (s.lat.toFixed(4) + '°, ' + s.lon.toFixed(4) + '°') : '—', data: rows.map(function (r) { return r.drift; }), lbl: 'Drift (m)', colHead: 'Drift (m)' },
+      { id: 'tin', ic: 'th', col: '#8b5cf6', title: lang === 'en' ? 'Inside Temperature' : lang === 'ar' ? 'الحرارة الداخلية' : 'دمای داخل', val: s.ti != null ? (F(s.ti, 1) + ' °C') : '—', data: rows.map(function (r) { return r.ti; }), lbl: '°C', colHead: 'Inside Temp (C)' },
+      { id: 'hin', ic: 'wave', col: '#06b6d4', title: lang === 'en' ? 'Inside Humidity' : lang === 'ar' ? 'الرطوبة الداخلية' : 'رطوبت داخل', val: s.rh != null ? (F(s.rh) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.rh; }), lbl: '%', colHead: 'Inside RH (%)' },
+      { id: 'tout', ic: 'wave', col: '#f97316', title: lang === 'en' ? 'Outside Temp (Sea)' : lang === 'ar' ? 'الحرارة الخارجية (البحر)' : 'دمای بیرون (دریا)', val: s.to != null ? (F(s.to, 1) + ' °C') : '—', data: rows.map(function (r) { return r.to; }), lbl: '°C', colHead: 'Outside Temp (C)' },
+      { id: 'att', ic: 'cmp', col: '#38bdf8', title: T('attTitle'), val: (s.roll != null || s.pitch != null) ? (F(s.roll || 0, 1) + '° / ' + F(s.pitch || 0, 1) + '° / ' + (s.yaw != null ? (F(s.yaw, 0) + '°') : '—')) : '—', data: rows.map(function (r) { return r.roll; }), datasets: [
+        { label: 'Roll (deg)', color: '#38bdf8', data: rows.map(function (r) { return r.roll; }) },
+        { label: 'Pitch (deg)', color: '#a855f7', data: rows.map(function (r) { return r.pitch; }) },
+        { label: 'Yaw (deg)', color: '#10b981', data: rows.map(function (r) { return r.yaw; }) }
+      ], lbl: 'Angle (deg)', colHead: 'Roll (deg)' },
+      { id: 'hout', ic: 'wave', col: '#64748b', title: lang === 'en' ? 'Outside Humidity' : lang === 'ar' ? 'الرطوبة الخارجية' : 'رطوبت بیرون', val: '—', soon: true }
+    ];
+  }
+
+  /* Chart.js Plugin: Vertical Crosshair + Battery 6.0V Warning & 5.8V ESP32 Cutoff Reference Lines */
+  var detailCursorPlugin = {
+    id: 'sxDetailCursor',
+    afterDatasetsDraw: function (chart) {
+      var a = chart.chartArea;
+      var ctx = chart.ctx;
+      if (a && chart.config && chart.config._isBatChart && chart.scales && chart.scales.y) {
+        var drawRef = function (val, col, label) {
+          var y = chart.scales.y.getPixelForValue(val);
+          if (!(y >= a.top && y <= a.bottom)) return;
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.font = 'bold 10px Vazirmatn, sans-serif';
+          ctx.fillText(label, a.left + 6, Math.max(a.top + 11, y - 4));
+          ctx.restore();
+        };
+        drawRef(6.0, 'rgba(245,158,11,.9)', '6.0V Warn');
+        drawRef(5.8, 'rgba(239,68,68,.95)', '5.8V ESP32 Cutoff');
+      }
+      if (detailSelIdx === null || !chart.scales || !chart.scales.x) return;
+      var x = chart.scales.x.getPixelForValue(detailSelIdx);
+      if (!a || !(x >= a.left - 1 && x <= a.right + 1)) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239,68,68,.92)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  function pickDetailSample(idx) {
+    var b = detB(), rows = getFilteredDetailRows(b);
+    if (!rows.length) return;
+    if (idx !== null && (idx < 0 || idx >= rows.length)) idx = null;
+    detailSelIdx = (detailSelIdx === idx) ? null : idx;
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    detailDefs(b, s, rows).forEach(function (d) {
+      var v = $('accHeadVal-' + d.id);
+      if (v) v.textContent = d.val;
+    });
+    renderDetailMap(b, rows);
+    Object.keys(detailCharts).forEach(function (k) {
+      if (detailCharts[k]) detailCharts[k].draw();
+    });
+  }
+
+  function renderDetailPage() {
+    var sel = $('detailBuoySelect');
+    sel.innerHTML = buoys.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === detailBuoyId ? ' selected' : '') + '>' + b.id + ' — ' + esc(bName(b)) + '</option>';
+    }).join('');
+    loadDetailData(true);
+  }
+  window.selectDetailBuoy = function (id) { detailBuoyId = id; detailSelIdx = null; loadDetailData(true); };
+  window.resetDetailLive = function () { detailMode = 'live'; detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true); };
+  window.onDetailFilterChange = function () { detailMode = 'range'; detailSelIdx = null; loadDetailData(true); };
+  window.clearDetailSample = function () { detailSelIdx = null; pickDetailSample(null); renderDetailAll(); };
+
+  window.shiftCalMonth = function (delta) { calOffset += delta; renderCal(); };
+  window.resetCalMonth = function () { calOffset = 0; renderCal(); };
+  window.toggleCal = function (which) {
+    if (calOpen && calPick === which) { calOpen = false; $('detailCal').setAttribute('hidden', ''); return; }
+    calOpen = true; calPick = which; detailMode = 'range';
+    $('detailCal').removeAttribute('hidden');
+    renderCal();
+  };
+  var FA_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  function g2j(gy, gm, gd) {
+    var gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    var gy2 = (gm > 2) ? (gy + 1) : gy;
+    var days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + gdm[gm - 1];
+    var jy = -1595 + (33 * Math.floor(days / 12053));
+    days %= 12053;
+    jy += 4 * Math.floor(days / 1461);
+    days %= 1461;
+    if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+    var jm = (days < 186) ? (1 + Math.floor(days / 31)) : (7 + Math.floor((days - 186) / 30));
+    var jd = 1 + ((days < 186) ? (days % 31) : ((days - 186) % 30));
+    return { jy: jy, jm: jm, jd: jd };
+  }
+  function j2g(jy, jm, jd) {
+    var jy1 = jy + 1595;
+    var days = -355668 + (365 * jy1) + (Math.floor(jy1 / 33) * 8) + Math.floor(((jy1 % 33) + 3) / 4) + jd + (jm < 7 ? (jm - 1) * 31 : ((jm - 7) * 30 + 186));
+    var gy = 400 * Math.floor(days / 146097);
+    days %= 146097;
+    if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
+    gy += 4 * Math.floor(days / 1461);
+    days %= 1461;
+    if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+    var gd = days + 1;
+    var sal = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    var gm = 1;
+    for (; gm <= 12 && gd > sal[gm]; gm++) gd -= sal[gm];
+    return { gy: gy, gm: gm, gd: gd };
+  }
+  function isJLeap(jy) {
+    var breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+    var bl = breaks.length, jp = breaks[0], jump = 0, leapJ = -14;
+    for (var i = 1; i < bl; i++) {
+      var jm = breaks[i]; jump = jm - jp;
+      if (jy < jm) break;
+      leapJ += Math.floor(jump / 33) * 8 + Math.floor((jump % 33) / 4);
+      jp = jm;
+    }
+    var n = jy - jp;
+    if (jump - n < 6) n = n - jump + Math.floor((jump + 4) / 33) * 33;
+    var leap = (((n + 1) % 33) - 1) % 4;
+    return leap === 0;
+  }
+  function jMonthDays(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (isJLeap(jy) ? 30 : 29); }
+
+  function renderCal() {
+    var base = new Date();
+    var fromYmd = fmtYMD(calFrom), toYmd = fmtYMD(calTo);
+    var monthHtml = function (offset) {
+      if (lang === 'fa') {
+        var jNow = g2j(base.getFullYear(), base.getMonth() + 1, base.getDate());
+        var totM = (jNow.jy * 12 + (jNow.jm - 1)) + calOffset + offset;
+        var jy = Math.floor(totM / 12), jm = (totM % 12 + 12) % 12 + 1;
+        var mName = FA_MONTHS[jm - 1] + ' ' + String(jy).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
+        var g1 = j2g(jy, jm, 1);
+        var first = (new Date(g1.gy, g1.gm - 1, g1.gd, 12, 0, 0).getDay() + 1) % 7;
+        var days = jMonthDays(jy, jm);
+        var cells = '';
+        for (var e = 0; e < first; e++) cells += '<span></span>';
+        for (var jd = 1; jd <= days; jd++) {
+          var gg = j2g(jy, jm, jd);
+          var cur = new Date(gg.gy, gg.gm - 1, gg.gd, 12, 0, 0);
+          var curYmd = fmtYMD(cur);
+          var cls = 'cal-day';
+          if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
+          else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
+          cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(jd) + '</button>';
+        }
+        return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid" style="direction:rtl">' +
+          ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
+      }
+      var d = new Date(base.getFullYear(), base.getMonth() + calOffset + offset, 1, 12, 0, 0);
+      var mName = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
+      var first = d.getDay(), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      var cells = '';
+      for (var e = 0; e < first; e++) cells += '<span></span>';
+      for (var day = 1; day <= days; day++) {
+        var cur = new Date(d.getFullYear(), d.getMonth(), day, 12, 0, 0);
+        var curYmd = fmtYMD(cur);
+        var cls = 'cal-day';
+        if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
+        else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
+        cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(day) + '</button>';
+      }
+      return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
+    };
+    var pLbls = lang === 'en' ? ['24h', '3d', '7d', '14d'] : lang === 'ar' ? ['٢٤ ساعة', '٣ أيام', '٧ أيام', '١٤ يوماً'] : ['۲۴ ساعت', '۳ روز', '۷ روز', '۱۴ روز'];
+    $('detailCal').innerHTML =
+      '<div class="cal-hdr">' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
+        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
+      '</div>' +
+      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
+      '<div class="cal-presets">' +
+        '<button type="button" class="' + (detailMode === 'live' ? 'on' : '') + '" onclick="event.stopPropagation(); resetDetailLive()">' + esc(T('detailLiveChip')) + '</button>' +
+        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
+      '</div>';
+  }
+  window.pickCalDay = function (ms) {
+    var d = new Date(ms);
+    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
+    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal').setAttribute('hidden', ''); }
+    detailSelIdx = null; renderCal(); loadDetailData(true);
+  };
+  window.presetRange = function (days) {
+    calTo = new Date(); calFrom = new Date(Date.now() - days * 864e5); detailMode = 'range';
+    detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true);
+  };
+
+  window.renderDetailAll = function () {
+    var b = detB();
+    if (!b) return;
+    var rows = getFilteredDetailRows(b);
+    if (detailSelIdx !== null && detailSelIdx >= rows.length) detailSelIdx = null;
+    $('dStartBtn').textContent = fmtShortDate(calFrom);
+    $('dEndBtn').textContent = fmtShortDate(calTo);
+    if ($('dLiveBtn')) $('dLiveBtn').classList.toggle('on', detailMode === 'live');
+    $('dStartBtn').classList.toggle('on', calOpen && calPick === 'start');
+    $('dEndBtn').classList.toggle('on', calOpen && calPick === 'end');
+    if ($('xlAllScopeNote')) {
+      var fromTxt = detailMode === 'live' ? T('last24h') : (fmtShortDate(calFrom) + ' ' + ($('dTimeFrom').value || '00:00'));
+      var toTxt = detailMode === 'live' ? (lang === 'en' ? 'Now' : 'الان') : (fmtShortDate(calTo) + ' ' + ($('dTimeTo').value || '23:59'));
+      $('xlAllScopeNote').textContent = T('xlAllScope', { from: fromTxt, to: toTxt });
+    }
+
+    var msStartMs = b.msStart ? Date.parse(b.msStart) : Date.now();
+    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : (msStartMs + 14 * 864e5);
+    var pwrP = S.powerParams ? S.powerParams(b) : { cap: b.batCap || 5000, per: 3, standby: 0, startAt: null };
+    var pwr = S.powerModel ? S.powerModel(pwrP, b.intervalSec || 900, pwrP.startAt || msStartMs, msEndMs, Date.now()) : { sends: 0, remSends: 0, consumedMah: 0, remainingMah: pwrP.cap, estV: 7.5, remainingPct: 75, needed: 0, enough: true, maxMore: 0 };
+    var leftDays = Math.max(0, Math.ceil((msEndMs - Date.now()) / 864e5));
+    var leftHrs = Math.max(0, Math.round((msEndMs - Date.now()) / 3600000));
+
+    $('detMisCountdown').textContent = T('dDaysLeft', { n: F(leftDays) });
+    $('detMisStats').innerHTML = [
+      [T('misStartShort'), fmtIsoDate(b.msStart)],
+      [T('misEndShort'), fmtIsoDate(b.msEnd)],
+      [lang === 'en' ? 'Sends Done' : lang === 'ar' ? 'الإرسالات المنجزة' : 'ارسال‌های انجام‌شده', F(pwr.sends)],
+      [lang === 'en' ? 'Sends Left' : lang === 'ar' ? 'الإرسالات المتبقية' : 'ارسال‌های باقی‌مانده', F(pwr.remSends)],
+      [lang === 'en' ? 'Send Interval' : lang === 'ar' ? 'الفاصل الزمني' : 'زمان ثابت ارسال', F(Math.round((b.intervalSec || 900) / 60)) + (lang === 'en' ? 'm' : ' د')],
+      [T('misLeftHrsShort'), F(leftHrs) + ' ' + T('hourUnit')]
+    ].map(function (x) { return '<div class="stat-tile"><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('');
+
+    var enough = !!pwr.enough;
+    $('pwBadge').textContent = T(enough ? 'pwEnough' : 'pwNotEnough');
+    $('pwBadge').style.setProperty('--c', enough ? 'var(--gr)' : 'var(--rd)');
+    $('pwBarFill').style.width = Math.max(2, Math.min(100, pwr.remainingPct)).toFixed(1) + '%';
+    $('pwBarFill').style.background = enough ? 'linear-gradient(90deg,var(--gr),var(--aq))' : 'linear-gradient(90deg,var(--rd),var(--am))';
+    $('pwTiles').innerHTML = [
+      ['', T('batTitle'), b.vbat != null ? (F(b.vbat, 2) + ' V') : '—', (b.soc != null ? (F(b.soc) + (lang === 'en' ? '% · ' : '٪ · ')) : '') + F(pwrP.cap) + ' mAh'],
+      ['', lang === 'en' ? 'Consumed Energy' : lang === 'ar' ? 'الطاقة المستهلكة' : 'توان مصرفی', F(Math.round(pwr.consumedMah || 0)) + ' mAh', F(pwr.sends) + (lang === 'en' ? ' sends' : ' ارسال')],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Remaining Energy' : lang === 'ar' ? 'الطاقة المتبقية' : 'توان مانده', F(Math.round(pwr.remainingMah != null ? pwr.remainingMah : pwrP.cap)) + ' mAh', (lang === 'en' ? 'of ' : 'از ') + F(pwrP.cap) + ' mAh'],
+      ['', lang === 'en' ? 'Est. Battery V' : lang === 'ar' ? 'الجهد التقديري' : 'ولتاژ تخمینی', F(pwr.estV, 2) + ' V', F(pwr.remainingPct, 0) + (lang === 'en' ? '%' : '٪')],
+      ['', lang === 'en' ? 'Sends Left / Needed' : lang === 'ar' ? 'المتبقي / المطلوب' : 'نیاز تا پایان', F(Math.round(pwr.needed)) + ' mAh', F(pwr.remSends) + (lang === 'en' ? ' sends left' : ' ارسال مانده')],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Threshold & Cap' : lang === 'ar' ? 'الحد والسعة' : 'حدنصاب و ظرفیت', enough ? 'OK' : 'Low', '6.0–8.0V · ' + F(pwrP.cap) + ' mAh']
+    ].map(function (t) { return '<div class="pw-t ' + t[0] + '"><small>' + t[1] + '</small><b>' + t[2] + '</b><span>' + t[3] + '</span></div>'; }).join('');
+    $('pwFirstCapBox').style.display = (!b.batCap && role === 'host') ? 'block' : 'none';
+
+    $('detHeaderCard').innerHTML =
+      '<div class="specs3">' +
+        '<div class="spec-b">' + I('an') + '<div><small>' + T('bsAnchorLen') + '</small><b>' + (b.ancLen != null ? (F(b.ancLen) + ' m') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('life') + '<div><small>' + T('bsAnchorW') + '</small><b>' + (b.ancW != null ? (F(b.ancW) + ' kg') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('chip') + '<div><small>' + T('bsRobotW') + '</small><b>' + (b.robotW != null ? (F(b.robotW) + ' kg') : '—') + '</b></div></div>' +
+      '</div>' +
+      '<div class="info-rows">' +
+        '<div><span>' + (lang === 'en' ? 'Location' : lang === 'ar' ? 'الموقع' : 'محل استقرار') + '</span><b>' + esc(bPlace(b)) + '</b></div>' +
+        '<div><span>ID</span><b class="ltr">' + esc(b.id) + '</b></div>' +
+        '<div><span>' + (lang === 'en' ? 'Window Points' : lang === 'ar' ? 'عدد النقاط' : 'نقاط بازه انتخابی') + '</span><b>' + F(rows.length) + '</b></div>' +
+      '</div>';
+
+    renderDetailBoxes(rows);
+    renderDetailMap(b, rows);
+  };
+
+  window.saveDetCap = function () {
+    var v = parseFloat($('pwCapInp').value);
+    if (!(v > 0)) return;
+    var b = detB(); if (!b) return;
+    b.batCap = v;
+    b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+    saveBuoyMeta(b);
+    renderDetailAll();
+    toastKey('saved');
+  };
+
+  function mountDetailChartCanvas(d, rows) {
+    var body = $('accB-' + d.id); if (!body) return;
+    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
+    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
+    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
+    if (typeof Chart === 'undefined') return;
+    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
+    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
+    if (d.id === 'bat') {
+      yScale.suggestedMin = 5.8;
+      yScale.suggestedMax = 8.0;
+    }
+    var cfg = {
+      type: 'line',
+      _isBatChart: d.id === 'bat',
+      plugins: [detailCursorPlugin],
+      data: {
+        labels: rows.map(function (r) { return r.lbl; }),
+        datasets: Array.isArray(d.datasets) ? d.datasets.map(function (ds) {
+          return { label: ds.label, data: ds.data, borderColor: ds.color, backgroundColor: ds.color + '1a', fill: false, tension: 0.3, borderWidth: 1.9, pointRadius: rows.length > 40 ? 1 : 2.5, pointHoverRadius: 5 };
+        }) : [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: !!(Array.isArray(d.datasets) && d.datasets.length > 1), labels: { color: tickCol } } },
+        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
+        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
+      }
+    };
+    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
+  }
+
+  var chartIo = null;
+  function renderDetailBoxes(rows) {
+    var b = detB();
+    rows = rows || getFilteredDetailRows(b);
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
+    detailCharts = {};
+    if (chartIo) { chartIo.disconnect(); chartIo = null; }
+
+    var defs = detailDefs(b, s, rows);
+    $('detailBoxes').innerHTML = defs.map(function (d) {
+      var open = detailOpen.has(d.id);
+      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
+        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
+          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
+          '<span>' + esc(d.title) + '</span>' +
+          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
+          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
+        '</button>' +
+        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
+      '</div>';
+    }).join('');
+
+    /* Draw opened charts immediately when visible or on scroll into view */
+    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
+    if ('IntersectionObserver' in window) {
+      chartIo = new IntersectionObserver(function (entries) {
+        entries.forEach(function (ent) {
+          if (!ent.isIntersecting) return;
+          var id = ent.target.getAttribute('data-did');
+          var d = defs.find(function (x) { return x.id === id; });
+          if (d) drawDef(d);
+          chartIo.unobserve(ent.target);
+        });
+      }, { rootMargin: '180px' });
+      defs.forEach(function (d) {
+        if (detailOpen.has(d.id)) {
+          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
+          if (box) {
+            var r = box.getBoundingClientRect();
+            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
+            else chartIo.observe(box)

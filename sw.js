@@ -1,8 +1,8 @@
-const MANIFEST_V = '5.2.a34687e1';
+const MANIFEST_V = '5.2.9ddae717';
 const CACHE_NAME = 'sayra-pwa-v' + MANIFEST_V;
 const CHUNK_COUNTS = {
   libs: 21,
-  app: 14,
+  app: 12,
   imu: 2,
   esp: 1,
   map: 17,

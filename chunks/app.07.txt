@@ -1,393 +1,4 @@
- '),and(device_ts.is.null,created_at.gte.' + fromIso + ',created_at.lte.' + toIso + ')')
-                  .order('device_ts', { ascending: true, nullsFirst: false }).range(p2 * PAGE, (p2 + 1) * PAGE - 1);
-                if (!rn2.error && Array.isArray(rn2.data) && rn2.data.length) rowsRaw = rowsRaw.concat(rn2.data);
-                else break;
-                if (rn2.data.length < PAGE) break;
-                p2++;
-              }
-            }
-          }
-          if (rowsRaw && rowsRaw.length && S.cacheTelemetryBatchLocally) {
-            S.cacheTelemetryBatchLocally(rowsRaw, true);
-          }
-        } catch (e) { rowsRaw = null; }
-      }
-      var idbRows = S.getBuoyHistoryFromCache ? await S.getBuoyHistoryFromCache(b.id, fromIso, toIso) : [];
-      if ((!idbRows || !idbRows.length) && detailMode === 'live' && S.getBuoyHistoryFromCache) {
-        idbRows = await S.getBuoyHistoryFromCache(b.id, null, null);
-      }
-      if (!rowsRaw || !rowsRaw.length) {
-        rowsRaw = idbRows || [];
-      } else if (idbRows && idbRows.length) {
-        var seenTs = {};
-        rowsRaw.forEach(function (x) { seenTs[String(x.device_ts || x.created_at || '')] = true; });
-        idbRows.forEach(function (x) {
-          var k = String(x.device_ts || x.created_at || '');
-          if (k && !seenTs[k]) { seenTs[k] = true; rowsRaw.push(x); }
-        });
-        rowsRaw.sort(function (a, c) { return String(a.device_ts || a.created_at || '').localeCompare(String(c.device_ts || c.created_at || '')); });
-      }
-      var norm = normalizeDetailRows(rowsRaw || [], b);
-      seriesCache = { key: ck, buoyId: b.id, rows: norm, at: Date.now() };
-      renderDetailAll();
-    } finally {
-      detailFetchBusy = false;
-    }
-  }
-
-  function detailDefs(b, s, rows) {
-    s = s || {};
-    var socS = s.vbat != null ? S.estimateSocFromVoltage(s.vbat) : (b && b.soc);
-    return [
-      { id: 'bat', ic: 'bat', col: '#10b981', title: lang === 'en' ? 'Battery & Charge' : lang === 'ar' ? 'البطارية والشحن' : 'باتری و شارژ', val: s.vbat != null ? (F(s.vbat, 2) + ' V · ' + F(socS) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.vbat; }), lbl: 'Voltage (V)', colHead: 'Battery Voltage (V)' },
-      { id: 'solar', ic: 'sun', col: '#f59e0b', title: lang === 'en' ? 'Solar Panel' : lang === 'ar' ? 'الألواح الشمسية' : 'پنل خورشیدی', val: T('dSoon'), soon: true },
-      { id: 'curr', ic: 'bolt', col: '#06b6d4', title: lang === 'en' ? 'Current Draw' : lang === 'ar' ? 'التيار المستهلك' : 'جریان مصرفی', val: s.curr != null ? (F(s.curr) + ' mA') : '—', data: rows.map(function (r) { return r.curr; }), lbl: 'mA', colHead: 'Current (mA)' },
-      { id: 'gsm', ic: 'sig', col: '#64748b', title: lang === 'en' ? 'GSM RSSI' : lang === 'ar' ? 'قوة إشارة GSM' : 'قدرت سیگنال GSM', val: s.rssi != null ? (s.rssi + ' dBm') : '—', data: rows.map(function (r) { return r.rssi; }), lbl: 'RSSI (dBm)', colHead: 'GSM RSSI (dBm)' },
-      { id: 'pos', ic: 'map', col: '#ef4444', title: lang === 'en' ? 'GPS Position & Drift' : lang === 'ar' ? 'موقع GPS والانحراف' : 'موقعیت و جابجایی GPS', val: (s.lat != null && s.lon != null) ? (s.lat.toFixed(4) + '°, ' + s.lon.toFixed(4) + '°') : '—', data: rows.map(function (r) { return r.drift; }), lbl: 'Drift (m)', colHead: 'Drift (m)' },
-      { id: 'tin', ic: 'th', col: '#8b5cf6', title: lang === 'en' ? 'Inside Temperature' : lang === 'ar' ? 'الحرارة الداخلية' : 'دمای داخل', val: s.ti != null ? (F(s.ti, 1) + ' °C') : '—', data: rows.map(function (r) { return r.ti; }), lbl: '°C', colHead: 'Inside Temp (C)' },
-      { id: 'hin', ic: 'wave', col: '#06b6d4', title: lang === 'en' ? 'Inside Humidity' : lang === 'ar' ? 'الرطوبة الداخلية' : 'رطوبت داخل', val: s.rh != null ? (F(s.rh) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.rh; }), lbl: '%', colHead: 'Inside RH (%)' },
-      { id: 'tout', ic: 'wave', col: '#f97316', title: lang === 'en' ? 'Outside Temp (Sea)' : lang === 'ar' ? 'الحرارة الخارجية (البحر)' : 'دمای بیرون (دریا)', val: s.to != null ? (F(s.to, 1) + ' °C') : '—', data: rows.map(function (r) { return r.to; }), lbl: '°C', colHead: 'Outside Temp (C)' },
-      { id: 'att', ic: 'cmp', col: '#38bdf8', title: T('attTitle'), val: (s.roll != null || s.pitch != null) ? (F(s.roll || 0, 1) + '° / ' + F(s.pitch || 0, 1) + '° / ' + (s.yaw != null ? (F(s.yaw, 0) + '°') : '—')) : '—', data: rows.map(function (r) { return r.roll; }), datasets: [
-        { label: 'Roll (deg)', color: '#38bdf8', data: rows.map(function (r) { return r.roll; }) },
-        { label: 'Pitch (deg)', color: '#a855f7', data: rows.map(function (r) { return r.pitch; }) },
-        { label: 'Yaw (deg)', color: '#10b981', data: rows.map(function (r) { return r.yaw; }) }
-      ], lbl: 'Angle (deg)', colHead: 'Roll (deg)' },
-      { id: 'hout', ic: 'wave', col: '#64748b', title: lang === 'en' ? 'Outside Humidity' : lang === 'ar' ? 'الرطوبة الخارجية' : 'رطوبت بیرون', val: '—', soon: true }
-    ];
-  }
-
-  /* Chart.js Plugin: Vertical Crosshair + Battery 6.0V Warning & 5.8V ESP32 Cutoff Reference Lines */
-  var detailCursorPlugin = {
-    id: 'sxDetailCursor',
-    afterDatasetsDraw: function (chart) {
-      var a = chart.chartArea;
-      var ctx = chart.ctx;
-      if (a && chart.config && chart.config._isBatChart && chart.scales && chart.scales.y) {
-        var drawRef = function (val, col, label) {
-          var y = chart.scales.y.getPixelForValue(val);
-          if (!(y >= a.top && y <= a.bottom)) return;
-          ctx.save();
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 1.3;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.font = 'bold 10px Vazirmatn, sans-serif';
-          ctx.fillText(label, a.left + 6, Math.max(a.top + 11, y - 4));
-          ctx.restore();
-        };
-        drawRef(6.0, 'rgba(245,158,11,.9)', '6.0V Warn');
-        drawRef(5.8, 'rgba(239,68,68,.95)', '5.8V ESP32 Cutoff');
-      }
-      if (detailSelIdx === null || !chart.scales || !chart.scales.x) return;
-      var x = chart.scales.x.getPixelForValue(detailSelIdx);
-      if (!a || !(x >= a.left - 1 && x <= a.right + 1)) return;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(239,68,68,.92)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
-      ctx.restore();
-    }
-  };
-
-  function pickDetailSample(idx) {
-    var b = detB(), rows = getFilteredDetailRows(b);
-    if (!rows.length) return;
-    if (idx !== null && (idx < 0 || idx >= rows.length)) idx = null;
-    detailSelIdx = (detailSelIdx === idx) ? null : idx;
-    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
-    detailDefs(b, s, rows).forEach(function (d) {
-      var v = $('accHeadVal-' + d.id);
-      if (v) v.textContent = d.val;
-    });
-    renderDetailMap(b, rows);
-    Object.keys(detailCharts).forEach(function (k) {
-      if (detailCharts[k]) detailCharts[k].draw();
-    });
-  }
-
-  function renderDetailPage() {
-    var sel = $('detailBuoySelect');
-    sel.innerHTML = buoys.map(function (b) {
-      return '<option value="' + b.id + '"' + (b.id === detailBuoyId ? ' selected' : '') + '>' + b.id + ' — ' + esc(bName(b)) + '</option>';
-    }).join('');
-    loadDetailData(true);
-  }
-  window.selectDetailBuoy = function (id) { detailBuoyId = id; detailSelIdx = null; loadDetailData(true); };
-  window.resetDetailLive = function () { detailMode = 'live'; detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true); };
-  window.onDetailFilterChange = function () { detailMode = 'range'; detailSelIdx = null; loadDetailData(true); };
-  window.clearDetailSample = function () { detailSelIdx = null; pickDetailSample(null); renderDetailAll(); };
-
-  window.shiftCalMonth = function (delta) { calOffset += delta; renderCal(); };
-  window.resetCalMonth = function () { calOffset = 0; renderCal(); };
-  window.toggleCal = function (which) {
-    if (calOpen && calPick === which) { calOpen = false; $('detailCal').setAttribute('hidden', ''); return; }
-    calOpen = true; calPick = which; detailMode = 'range';
-    $('detailCal').removeAttribute('hidden');
-    renderCal();
-  };
-  var FA_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
-  function g2j(gy, gm, gd) {
-    var gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-    var gy2 = (gm > 2) ? (gy + 1) : gy;
-    var days = 355666 + (365 * gy) + Math.floor((gy2 + 3) / 4) - Math.floor((gy2 + 99) / 100) + Math.floor((gy2 + 399) / 400) + gd + gdm[gm - 1];
-    var jy = -1595 + (33 * Math.floor(days / 12053));
-    days %= 12053;
-    jy += 4 * Math.floor(days / 1461);
-    days %= 1461;
-    if (days > 365) { jy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-    var jm = (days < 186) ? (1 + Math.floor(days / 31)) : (7 + Math.floor((days - 186) / 30));
-    var jd = 1 + ((days < 186) ? (days % 31) : ((days - 186) % 30));
-    return { jy: jy, jm: jm, jd: jd };
-  }
-  function j2g(jy, jm, jd) {
-    var jy1 = jy + 1595;
-    var days = -355668 + (365 * jy1) + (Math.floor(jy1 / 33) * 8) + Math.floor(((jy1 % 33) + 3) / 4) + jd + (jm < 7 ? (jm - 1) * 31 : ((jm - 7) * 30 + 186));
-    var gy = 400 * Math.floor(days / 146097);
-    days %= 146097;
-    if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
-    gy += 4 * Math.floor(days / 1461);
-    days %= 1461;
-    if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
-    var gd = days + 1;
-    var sal = [0, 31, ((gy % 4 === 0 && gy % 100 !== 0) || (gy % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    var gm = 1;
-    for (; gm <= 12 && gd > sal[gm]; gm++) gd -= sal[gm];
-    return { gy: gy, gm: gm, gd: gd };
-  }
-  function isJLeap(jy) {
-    var breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
-    var bl = breaks.length, jp = breaks[0], jump = 0, leapJ = -14;
-    for (var i = 1; i < bl; i++) {
-      var jm = breaks[i]; jump = jm - jp;
-      if (jy < jm) break;
-      leapJ += Math.floor(jump / 33) * 8 + Math.floor((jump % 33) / 4);
-      jp = jm;
-    }
-    var n = jy - jp;
-    if (jump - n < 6) n = n - jump + Math.floor((jump + 4) / 33) * 33;
-    var leap = (((n + 1) % 33) - 1) % 4;
-    return leap === 0;
-  }
-  function jMonthDays(jy, jm) { return jm <= 6 ? 31 : jm <= 11 ? 30 : (isJLeap(jy) ? 30 : 29); }
-
-  function renderCal() {
-    var base = new Date();
-    var fromYmd = fmtYMD(calFrom), toYmd = fmtYMD(calTo);
-    var monthHtml = function (offset) {
-      if (lang === 'fa') {
-        var jNow = g2j(base.getFullYear(), base.getMonth() + 1, base.getDate());
-        var totM = (jNow.jy * 12 + (jNow.jm - 1)) + calOffset + offset;
-        var jy = Math.floor(totM / 12), jm = (totM % 12 + 12) % 12 + 1;
-        var mName = FA_MONTHS[jm - 1] + ' ' + String(jy).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
-        var g1 = j2g(jy, jm, 1);
-        var first = (new Date(g1.gy, g1.gm - 1, g1.gd, 12, 0, 0).getDay() + 1) % 7;
-        var days = jMonthDays(jy, jm);
-        var cells = '';
-        for (var e = 0; e < first; e++) cells += '<span></span>';
-        for (var jd = 1; jd <= days; jd++) {
-          var gg = j2g(jy, jm, jd);
-          var cur = new Date(gg.gy, gg.gm - 1, gg.gd, 12, 0, 0);
-          var curYmd = fmtYMD(cur);
-          var cls = 'cal-day';
-          if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
-          else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
-          cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(jd) + '</button>';
-        }
-        return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid" style="direction:rtl">' +
-          ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
-      }
-      var d = new Date(base.getFullYear(), base.getMonth() + calOffset + offset, 1, 12, 0, 0);
-      var mName = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
-      var first = d.getDay(), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-      var cells = '';
-      for (var e = 0; e < first; e++) cells += '<span></span>';
-      for (var day = 1; day <= days; day++) {
-        var cur = new Date(d.getFullYear(), d.getMonth(), day, 12, 0, 0);
-        var curYmd = fmtYMD(cur);
-        var cls = 'cal-day';
-        if (curYmd === fromYmd || curYmd === toYmd) cls += ' sel';
-        else if (curYmd > fromYmd && curYmd < toYmd) cls += ' in';
-        cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(day) + '</button>';
-      }
-      return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid">' +
-        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
-    };
-    var pLbls = lang === 'en' ? ['24h', '3d', '7d', '14d'] : lang === 'ar' ? ['٢٤ ساعة', '٣ أيام', '٧ أيام', '١٤ يوماً'] : ['۲۴ ساعت', '۳ روز', '۷ روز', '۱۴ روز'];
-    $('detailCal').innerHTML =
-      '<div class="cal-hdr">' +
-        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
-        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
-        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
-      '</div>' +
-      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
-      '<div class="cal-presets">' +
-        '<button type="button" class="' + (detailMode === 'live' ? 'on' : '') + '" onclick="event.stopPropagation(); resetDetailLive()">' + esc(T('detailLiveChip')) + '</button>' +
-        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
-      '</div>';
-  }
-  window.pickCalDay = function (ms) {
-    var d = new Date(ms);
-    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
-    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal').setAttribute('hidden', ''); }
-    detailSelIdx = null; renderCal(); loadDetailData(true);
-  };
-  window.presetRange = function (days) {
-    calTo = new Date(); calFrom = new Date(Date.now() - days * 864e5); detailMode = 'range';
-    detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true);
-  };
-
-  window.renderDetailAll = function () {
-    var b = detB();
-    if (!b) return;
-    var rows = getFilteredDetailRows(b);
-    if (detailSelIdx !== null && detailSelIdx >= rows.length) detailSelIdx = null;
-    $('dStartBtn').textContent = fmtShortDate(calFrom);
-    $('dEndBtn').textContent = fmtShortDate(calTo);
-    if ($('dLiveBtn')) $('dLiveBtn').classList.toggle('on', detailMode === 'live');
-    $('dStartBtn').classList.toggle('on', calOpen && calPick === 'start');
-    $('dEndBtn').classList.toggle('on', calOpen && calPick === 'end');
-    if ($('xlAllScopeNote')) {
-      var fromTxt = detailMode === 'live' ? T('last24h') : (fmtShortDate(calFrom) + ' ' + ($('dTimeFrom').value || '00:00'));
-      var toTxt = detailMode === 'live' ? (lang === 'en' ? 'Now' : 'الان') : (fmtShortDate(calTo) + ' ' + ($('dTimeTo').value || '23:59'));
-      $('xlAllScopeNote').textContent = T('xlAllScope', { from: fromTxt, to: toTxt });
-    }
-
-    var msStartMs = b.msStart ? Date.parse(b.msStart) : Date.now();
-    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : (msStartMs + 14 * 864e5);
-    var pwrP = S.powerParams ? S.powerParams(b) : { cap: b.batCap || 5000, per: 3, standby: 0, startAt: null };
-    var pwr = S.powerModel ? S.powerModel(pwrP, b.intervalSec || 900, pwrP.startAt || msStartMs, msEndMs, Date.now()) : { sends: 0, remSends: 0, consumedMah: 0, remainingMah: pwrP.cap, estV: 7.5, remainingPct: 75, needed: 0, enough: true, maxMore: 0 };
-    var leftDays = Math.max(0, Math.ceil((msEndMs - Date.now()) / 864e5));
-    var leftHrs = Math.max(0, Math.round((msEndMs - Date.now()) / 3600000));
-
-    $('detMisCountdown').textContent = T('dDaysLeft', { n: F(leftDays) });
-    $('detMisStats').innerHTML = [
-      [T('misStartShort'), fmtIsoDate(b.msStart)],
-      [T('misEndShort'), fmtIsoDate(b.msEnd)],
-      [lang === 'en' ? 'Sends Done' : lang === 'ar' ? 'الإرسالات المنجزة' : 'ارسال‌های انجام‌شده', F(pwr.sends)],
-      [lang === 'en' ? 'Sends Left' : lang === 'ar' ? 'الإرسالات المتبقية' : 'ارسال‌های باقی‌مانده', F(pwr.remSends)],
-      [lang === 'en' ? 'Send Interval' : lang === 'ar' ? 'الفاصل الزمني' : 'زمان ثابت ارسال', F(Math.round((b.intervalSec || 900) / 60)) + (lang === 'en' ? 'm' : ' د')],
-      [T('misLeftHrsShort'), F(leftHrs) + ' ' + T('hourUnit')]
-    ].map(function (x) { return '<div class="stat-tile"><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('');
-
-    var enough = !!pwr.enough;
-    $('pwBadge').textContent = T(enough ? 'pwEnough' : 'pwNotEnough');
-    $('pwBadge').style.setProperty('--c', enough ? 'var(--gr)' : 'var(--rd)');
-    $('pwBarFill').style.width = Math.max(2, Math.min(100, pwr.remainingPct)).toFixed(1) + '%';
-    $('pwBarFill').style.background = enough ? 'linear-gradient(90deg,var(--gr),var(--aq))' : 'linear-gradient(90deg,var(--rd),var(--am))';
-    $('pwTiles').innerHTML = [
-      ['', T('batTitle'), b.vbat != null ? (F(b.vbat, 2) + ' V') : '—', (b.soc != null ? (F(b.soc) + (lang === 'en' ? '% · ' : '٪ · ')) : '') + F(pwrP.cap) + ' mAh'],
-      ['', lang === 'en' ? 'Consumed Energy' : lang === 'ar' ? 'الطاقة المستهلكة' : 'توان مصرفی', F(Math.round(pwr.consumedMah || 0)) + ' mAh', F(pwr.sends) + (lang === 'en' ? ' sends' : ' ارسال')],
-      [enough ? 'ok' : 'no', lang === 'en' ? 'Remaining Energy' : lang === 'ar' ? 'الطاقة المتبقية' : 'توان مانده', F(Math.round(pwr.remainingMah != null ? pwr.remainingMah : pwrP.cap)) + ' mAh', (lang === 'en' ? 'of ' : 'از ') + F(pwrP.cap) + ' mAh'],
-      ['', lang === 'en' ? 'Est. Battery V' : lang === 'ar' ? 'الجهد التقديري' : 'ولتاژ تخمینی', F(pwr.estV, 2) + ' V', F(pwr.remainingPct, 0) + (lang === 'en' ? '%' : '٪')],
-      ['', lang === 'en' ? 'Sends Left / Needed' : lang === 'ar' ? 'المتبقي / المطلوب' : 'نیاز تا پایان', F(Math.round(pwr.needed)) + ' mAh', F(pwr.remSends) + (lang === 'en' ? ' sends left' : ' ارسال مانده')],
-      [enough ? 'ok' : 'no', lang === 'en' ? 'Threshold & Cap' : lang === 'ar' ? 'الحد والسعة' : 'حدنصاب و ظرفیت', enough ? 'OK' : 'Low', '6.0–8.0V · ' + F(pwrP.cap) + ' mAh']
-    ].map(function (t) { return '<div class="pw-t ' + t[0] + '"><small>' + t[1] + '</small><b>' + t[2] + '</b><span>' + t[3] + '</span></div>'; }).join('');
-    $('pwFirstCapBox').style.display = (!b.batCap && role === 'host') ? 'block' : 'none';
-
-    $('detHeaderCard').innerHTML =
-      '<div class="specs3">' +
-        '<div class="spec-b">' + I('an') + '<div><small>' + T('bsAnchorLen') + '</small><b>' + (b.ancLen != null ? (F(b.ancLen) + ' m') : '—') + '</b></div></div>' +
-        '<div class="spec-b">' + I('life') + '<div><small>' + T('bsAnchorW') + '</small><b>' + (b.ancW != null ? (F(b.ancW) + ' kg') : '—') + '</b></div></div>' +
-        '<div class="spec-b">' + I('chip') + '<div><small>' + T('bsRobotW') + '</small><b>' + (b.robotW != null ? (F(b.robotW) + ' kg') : '—') + '</b></div></div>' +
-      '</div>' +
-      '<div class="info-rows">' +
-        '<div><span>' + (lang === 'en' ? 'Location' : lang === 'ar' ? 'الموقع' : 'محل استقرار') + '</span><b>' + esc(bPlace(b)) + '</b></div>' +
-        '<div><span>ID</span><b class="ltr">' + esc(b.id) + '</b></div>' +
-        '<div><span>' + (lang === 'en' ? 'Window Points' : lang === 'ar' ? 'عدد النقاط' : 'نقاط بازه انتخابی') + '</span><b>' + F(rows.length) + '</b></div>' +
-      '</div>';
-
-    renderDetailBoxes(rows);
-    renderDetailMap(b, rows);
-  };
-
-  window.saveDetCap = function () {
-    var v = parseFloat($('pwCapInp').value);
-    if (!(v > 0)) return;
-    var b = detB(); if (!b) return;
-    b.batCap = v;
-    b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
-    saveBuoyMeta(b);
-    renderDetailAll();
-    toastKey('saved');
-  };
-
-  function mountDetailChartCanvas(d, rows) {
-    var body = $('accB-' + d.id); if (!body) return;
-    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
-    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
-    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
-    if (typeof Chart === 'undefined') return;
-    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
-    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
-    if (d.id === 'bat') {
-      yScale.suggestedMin = 5.8;
-      yScale.suggestedMax = 8.0;
-    }
-    var cfg = {
-      type: 'line',
-      _isBatChart: d.id === 'bat',
-      plugins: [detailCursorPlugin],
-      data: {
-        labels: rows.map(function (r) { return r.lbl; }),
-        datasets: Array.isArray(d.datasets) ? d.datasets.map(function (ds) {
-          return { label: ds.label, data: ds.data, borderColor: ds.color, backgroundColor: ds.color + '1a', fill: false, tension: 0.3, borderWidth: 1.9, pointRadius: rows.length > 40 ? 1 : 2.5, pointHoverRadius: 5 };
-        }) : [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: !!(Array.isArray(d.datasets) && d.datasets.length > 1), labels: { color: tickCol } } },
-        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
-        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
-      }
-    };
-    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
-  }
-
-  var chartIo = null;
-  function renderDetailBoxes(rows) {
-    var b = detB();
-    rows = rows || getFilteredDetailRows(b);
-    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
-    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
-    detailCharts = {};
-    if (chartIo) { chartIo.disconnect(); chartIo = null; }
-
-    var defs = detailDefs(b, s, rows);
-    $('detailBoxes').innerHTML = defs.map(function (d) {
-      var open = detailOpen.has(d.id);
-      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
-        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
-          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
-          '<span>' + esc(d.title) + '</span>' +
-          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
-          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
-        '</button>' +
-        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
-      '</div>';
-    }).join('');
-
-    /* Draw opened charts immediately when visible or on scroll into view */
-    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
-    if ('IntersectionObserver' in window) {
-      chartIo = new IntersectionObserver(function (entries) {
-        entries.forEach(function (ent) {
-          if (!ent.isIntersecting) return;
-          var id = ent.target.getAttribute('data-did');
-          var d = defs.find(function (x) { return x.id === id; });
-          if (d) drawDef(d);
-          chartIo.unobserve(ent.target);
-        });
-      }, { rootMargin: '180px' });
-      defs.forEach(function (d) {
-        if (detailOpen.has(d.id)) {
-          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
-          if (box) {
-            var r = box.getBoundingClientRect();
-            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
-            else chartIo.observe(box);
+;
           }
         }
       });
@@ -445,4 +56,481 @@
   window.exportAllDetailExcel = function () {
     var b = detB(), rows = getFilteredDetailRows(b);
     if (!rows.length) { toastKey('xlNoData', 'err'); return; }
-    var allAoa = [['Timestamp', 'Battery (V)', 'Current (mA)', 'G
+    var allAoa = [['Timestamp', 'Battery (V)', 'Current (mA)', 'GSM (dBm)', 'Inside Temp (C)', 'Inside RH (%)', 'Outside Temp (C)', 'Drift (m)', 'Roll (deg)', 'Pitch (deg)', 'Yaw (deg)', 'Lat', 'Lon']]
+      .concat(rows.map(function (r) { return [r.t.toISOString().replace('T', ' ').slice(0, 19), r.vbat, r.curr, r.rssi, r.ti, r.rh, r.to, r.drift, r.roll, r.pitch, r.yaw, r.lat, r.lon]; }));
+    var defs = detailDefs(b, rows[rows.length - 1], rows).filter(function (d) { return !d.soon; });
+    var sheets = [{ name: 'All_Telemetry', aoa: allAoa }].concat(defs.map(function (d) {
+      return {
+        name: d.id.toUpperCase(),
+        aoa: (d.id === 'att'
+          ? [['Timestamp', 'Roll (deg)', 'Pitch (deg)', 'Yaw (deg)']].concat(rows.map(function (r) { return [r.t.toISOString().replace('T', ' ').slice(0, 19), r.roll, r.pitch, r.yaw]; }))
+          : [['Timestamp', d.colHead]].concat(rows.map(function (r, i) { return [r.t.toISOString().replace('T', ' ').slice(0, 19), d.data[i]]; })))
+      };
+    }));
+    writeExcelWorkbook(sheets, b.id + '-ALL-' + fmtYMD(calFrom));
+  };
+
+  window.exportGuestExcel = function () {
+    var aoa = [[T('gsName'), T('gsIn'), T('gsOut'), T('gsDur')]].concat(guestLog.map(function (g) {
+      if (g && g.guest_name) {
+        var inn = new Date(g.login_at), outDate = g.logout_at ? new Date(g.logout_at) : (Date.now() - new Date(g.last_seen).getTime() <= 180000 ? null : new Date(g.last_seen));
+        return [g.guest_name, inn.toLocaleString(dateLocale()), outDate ? outDate.toLocaleString(dateLocale()) : T('online'), fmtDur(((outDate ? outDate.getTime() : Date.now()) - inn.getTime()))];
+      }
+      return [(g.name && (g.name[lang] || g.name.fa)) || '', g.inAt || '', g.outAt === 'online' ? T('online') : (g.outAt || ''), (g.dur && (g.dur[lang] || g.dur.fa)) || ''];
+    }));
+    writeExcelWorkbook([{ name: 'Guests', aoa: aoa }], 'sayra-guests');
+  };
+
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return [h, m, x].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+  }
+
+  function renderDetailMap(b, rows) {
+    var gpsRows = (rows || []).filter(function (r) { return r.lat != null && r.lon != null && isFinite(r.lat) && isFinite(r.lon); });
+    var s = (detailSelIdx !== null && rows[detailSelIdx] && rows[detailSelIdx].lat != null) ? rows[detailSelIdx] : (gpsRows[gpsRows.length - 1] || null);
+    var cLat = s ? s.lat : (b && b.lat != null ? b.lat : null), cLon = s ? s.lon : (b && b.lon != null ? b.lon : null);
+    $('detLocCoords').textContent = (cLat != null && cLon != null) ? (Number(cLat).toFixed(5) + ' N, ' + Number(cLon).toFixed(5) + ' E') : '—';
+    $('detLocTime').textContent = s ? (detailSelIdx !== null ? T('dSelSampleAt', { dt: s.dtLbl }) : T('dLastSample')) : '—';
+    $('detClearSel').style.display = detailSelIdx !== null ? '' : 'none';
+    if (typeof L === 'undefined' || cLat == null || cLon == null) return;
+    if (!detMap) {
+      detMap = L.map('detailMap', { scrollWheelZoom: false, maxZoom: 20, minZoom: 3 }).setView([cLat, cLon], 16);
+      detTileLayer = createResilientTileLayer(detMap);
+    }
+    detLayers.forEach(function (l) { detMap.removeLayer(l); }); detLayers = [];
+    if (gpsRows.length) detLayers.push(L.polyline(gpsRows.map(function (r) { return [r.lat, r.lon]; }), { color: '#4fe0cf', weight: 2, opacity: 0.7 }).addTo(detMap));
+    detLayers.push(L.circle([cLat, cLon], { radius: (b && b.ancLen) || 22, color: '#6cb8ff', fillOpacity: 0.1, weight: 1.5, dashArray: '4 4' }).addTo(detMap));
+    detLayers.push(L.circleMarker([cLat, cLon], { radius: 7, color: '#fff', weight: 2, fillColor: '#f59e0b', fillOpacity: 1 }).addTo(detMap));
+    setTimeout(function () { detMap.invalidateSize(); detMap.setView([cLat, cLon], Math.max(detMap.getZoom() || 16, 16)); }, 80);
+  }
+
+  /* ---------------- System Settings & Unified Security PIN Locks ---------------- */
+  window.goSysTab = function (i) {
+    sysTabIdx = i;
+    if (i !== 2) lockSecArea('guests');
+    [].forEach.call($('sysTabBar').querySelectorAll('button'), function (b, k) { b.classList.toggle('on', k === i); });
+    for (var p = 0; p < 3; p++) $('sysPane' + p).classList.toggle('on', p === i);
+  };
+  window.goSmsTab = function (i) {
+    smsTabIdx = i;
+    if (i !== 0) lockSecArea('smsSecrets');
+    if (i !== 1) lockSecArea('smsHistory');
+    [].forEach.call($('smsTabBar').querySelectorAll('button'), function (b, k) { b.classList.toggle('on', k === i); });
+    for (var p = 0; p < 2; p++) $('smsPane' + p).classList.toggle('on', p === i);
+  };
+  window.unlockSecArea = async function (area) {
+    var boxId = area === 'buoy' ? 'bsProtected' : area === 'guests' ? 'guestsProtected' : area === 'smsHistory' ? 'smsHistoryProtected' : 'smsSecretsProtected';
+    var subKey = area === 'buoy' ? 'lockSub' : area === 'guests' ? 'guestsLockSub' : area === 'smsHistory' ? 'smsHistLockSub' : 'smsSecLockSub';
+    var uid = (currentUser && currentUser.uid) || '';
+    if (S.SecurityService && navigator.onLine !== false && S.ready && !(window.__RAYKA_LOCAL)) {
+      await S.SecurityService.syncFromServer(false, uid);
+    }
+    var hasPin = S.SecurityService ? S.SecurityService.has(uid) : false;
+    var openArea = function () {
+      if (area === 'buoy') bsUnlocked = true;
+      else if (area === 'guests') { guestsUnlocked = true; loadGuestSessions(false); }
+      else if (area === 'smsHistory') smsHistoryUnlocked = true;
+      else { smsSecretsUnlocked = true; loadRelayKey(); }
+      if ($(boxId)) $(boxId).classList.add('open');
+      closeMd('genMd');
+    };
+
+    if (!hasPin) {
+      $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('pinCreateTitle')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+        '<div class="f-stack"><p class="note-muted">' + esc(T('pinCreateSub')) + '</p>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="secPinNew1" type="password" autocomplete="new-password" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'secPinNew1\',this)"></button></div>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="secPinNew2" type="password" autocomplete="new-password" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'secPinNew2\',this)"></button></div>' +
+        '<button type="button" class="btn btn-pri" id="btnCreateSecPin">' + esc(T('saveBtn')) + '</button></div>';
+      [].forEach.call($('genMdBox').querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
+      $('btnCreateSecPin').onclick = async function () {
+        var p1 = ($('secPinNew1').value || '').trim(), p2 = ($('secPinNew2').value || '').trim();
+        if (p1.length < 4) { toast(lang === 'en' ? 'PIN must be at least 4 characters' : 'رمز امنیتی حداقل ۴ کاراکتر باشد', 'err'); return; }
+        if (p1 !== p2) { toast(lang === 'en' ? 'PIN entries do not match' : 'تکرار رمز مطابقت ندارد', 'err'); return; }
+        if (S.SecurityService) await S.SecurityService.setPassword(p1, uid);
+        toastKey('saved');
+        openArea();
+      };
+      $('genMd').classList.add('s');
+      setTimeout(function () { if ($('secPinNew1')) $('secPinNew1').focus(); }, 60);
+      return;
+    }
+
+    var submitUnlock = async function () {
+      var val = ($('secPinTry') && $('secPinTry').value) || '';
+      if (!val) return;
+      var res = S.SecurityService ? await S.SecurityService.verify(val, uid) : { ok: false };
+      if (res && res.ok) openArea();
+      else toast(lang === 'en' ? 'Incorrect Security PIN' : lang === 'ar' ? 'رمز الأمان غير صحيح' : 'رمز امنیتی اشتباه است', 'err');
+    };
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('lockTitle')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack"><p class="note-muted">' + esc(T(subKey)) + '</p>' +
+      '<div class="pw-wrap"><input class="inp ltr" id="secPinTry" type="password" autocomplete="off" placeholder="••••" value=""><button type="button" class="pw-eye" onclick="toggleEye(\'secPinTry\',this)"></button></div>' +
+      '<button type="button" class="btn btn-pri" id="btnUnlockSec">' + esc(T('btnHostLogin')) + '</button>' +
+      '<button type="button" class="btn-link" id="btnForgotSecPin">' + esc(T('pinForgotBtn')) + '</button></div>';
+    [].forEach.call($('genMdBox').querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
+    $('btnUnlockSec').onclick = submitUnlock;
+    $('btnForgotSecPin').onclick = function () { closeMd('genMd'); window.openMailResetSecModal(); };
+    $('secPinTry').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); submitUnlock(); } };
+    $('genMd').classList.add('s');
+    setTimeout(function () { if ($('secPinTry')) $('secPinTry').focus(); }, 60);
+  };
+  window.lockSecArea = function (area) {
+    if (area === 'buoy') { bsUnlocked = false; if ($('bsProtected')) $('bsProtected').classList.remove('open'); }
+    else if (area === 'guests') { guestsUnlocked = false; if ($('guestsProtected')) $('guestsProtected').classList.remove('open'); }
+    else if (area === 'smsHistory') { smsHistoryUnlocked = false; if ($('smsHistoryProtected')) $('smsHistoryProtected').classList.remove('open'); }
+    else { smsSecretsUnlocked = false; if ($('smsSecretsProtected')) $('smsSecretsProtected').classList.remove('open'); }
+  };
+  window.unlockLoginProtected = window.unlockSecArea;
+  window.lockLoginProtected = window.lockSecArea;
+  window.unlockBuoySettings = function () { window.unlockSecArea('buoy'); };
+  window.lockBuoySettings = function () { window.lockSecArea('buoy'); };
+  window.rotateRelayKey = function () {
+    if (role !== 'host' || !S.sb || navigator.onLine === false) { toastKey('errNet', 'err'); return; }
+    openConfirm(lang === 'en' ? 'Generate a new private X-Relay-Key? Old key will stop working.' : lang === 'ar' ? 'إنشاء مفتاح خاص جديد؟ سيتوقف المفتاح القديم.' : 'آیا کلید خصوصی جدید برای شورت‌کات ساخته شود؟ کلید قبلی غیرفعال می‌شود.', [
+      { label: T('cancelBtn') },
+      { label: T('yesBtn'), cls: 'btn-warn', fn: async function () {
+        var res = await S.sb.rpc('rotate_relay_key');
+        if (res.error || !res.data) { toastKey('errNet', 'err'); return; }
+        relayKeyValue = res.data;
+        if (S.setRelayKeyCached) S.setRelayKeyCached(relayKeyValue);
+        if ($('smsRelayKeyTxt')) $('smsRelayKeyTxt').textContent = relayKeyValue;
+        toastKey('saved');
+      }}
+    ]);
+  };
+  function renderGuestTable() {
+    var body = $('guestTableBody'); if (!body) return;
+    body.innerHTML = guestLog.map(function (g) {
+      if (g && g.guest_name) {
+        var inn = new Date(g.login_at), seen = new Date(g.last_seen).getTime();
+        var onl = !g.logout_at && (Date.now() - seen <= 180000);
+        var outObj = g.logout_at ? new Date(g.logout_at) : (onl ? null : new Date(g.last_seen));
+        var st = onl ? '<span style="color:var(--gr);font-weight:800">' + esc(T('online')) + '</span>' : (outObj ? outObj.toLocaleString(dateLocale()) : '—');
+        var dur = fmtDur((onl ? Date.now() : outObj.getTime()) - inn.getTime());
+        return '<tr><td>' + esc(g.guest_name) + '</td><td>' + esc(inn.toLocaleString(dateLocale())) + '</td><td>' + st + '</td><td class="ltr">' + esc(dur) + '</td></tr>';
+      }
+      var st2 = g.outAt === 'online' ? '<span style="color:var(--gr);font-weight:800">' + esc(T('online')) + '</span>' : esc(g.outAt || '—');
+      return '<tr><td>' + esc((g.name && (g.name[lang] || g.name.fa)) || '') + '</td><td>' + esc(g.inAt || '') + '</td><td>' + st2 + '</td><td>' + esc((g.dur && (g.dur[lang] || g.dur.fa)) || '') + '</td></tr>';
+    }).join('');
+  }
+  window.updWifiSms = function () {
+    var b = curB();
+    var sim = ($('llSim') && $('llSim').value) || (b && b.sim) || '';
+    var code = ($('llCode') && $('llCode').value) || '1405';
+    var mins = ($('llMin') && $('llMin').value) || '60';
+    if ($('llOnLink')) $('llOnLink').href = S.buildSmsHref ? S.buildSmsHref(sim, 'RAYKA:WIFI,ON,' + code + ',' + mins) : '#';
+    if ($('llOffLink')) $('llOffLink').href = S.buildSmsHref ? S.buildSmsHref(sim, 'RAYKA:WIFI,OFF,' + code) : '#';
+    var hostQrUrl = location.origin + location.pathname + '?hm=' + encodeURIComponent((currentUser && currentUser.mobile) || '') + '&ref=' + encodeURIComponent((currentUser && currentUser.referralCode) || '');
+    if ($('refQrThumb') && window.sayraQR && currentUser && currentUser.referralCode) $('refQrThumb').innerHTML = window.sayraQR(hostQrUrl, 54);
+    if ($('wifiQrBox') && window.sayraQR && !$('wifiQrBox').innerHTML) $('wifiQrBox').innerHTML = window.sayraQR('WIFI:T:WPA;S:SAYRA-Buoy;P:SAYRA-1405;;', 120);
+  };
+  window.zoomQr = function (txt, title) {
+    var qr = window.sayraQR ? window.sayraQR(txt, 240) : '';
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(title) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div style="text-align:center"><div style="display:inline-block;background:#fff;padding:12px;border-radius:18px">' + qr + '</div><p class="note-muted ltr" style="margin-top:10px;word-break:break-all">' + esc(txt) + '</p></div>';
+    $('genMd').classList.add('s');
+  };
+  window.openRefQrModal = function () {
+    var payload = location.origin + location.pathname + '?hm=' + encodeURIComponent((currentUser && currentUser.mobile) || '') + '&ref=' + encodeURIComponent((currentUser && currentUser.referralCode) || '');
+    zoomQr(payload, 'QR');
+  };
+  window.openMailResetSecModal = function () {
+    var emDef = (currentUser && currentUser.email) || '';
+    var uid = (currentUser && currentUser.uid) || '';
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('secChangeBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="tabbar" id="secModeTabs" style="margin-bottom:10px">' +
+        '<button type="button" class="on" id="secTabPwdBtn">' + esc(T('secTabPwd')) + '</button>' +
+        '<button type="button" id="secTabPinBtn">' + esc(T('secTabPin')) + '</button>' +
+        '<button type="button" id="secTabOtpBtn">' + esc(T('secTabOtp')) + '</button>' +
+      '</div>' +
+      '<div class="f-stack" id="secPanePwd">' +
+        '<label class="df-lbl">' + esc(T('oldLoginPassLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="secVerifyLoginPass" type="password" autocomplete="current-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'secVerifyLoginPass\',this)"></button></div>' +
+        '<label class="df-lbl">' + esc(T('newSecPinLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="newSecPinPwd" type="password" autocomplete="new-password" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'newSecPinPwd\',this)"></button></div>' +
+        '<p class="note-muted">' + esc(T('secNote')) + '</p>' +
+        '<button type="button" class="btn btn-ok" id="btnSavePinViaPwd">' + esc(T('saveBtn')) + '</button>' +
+      '</div>' +
+      '<div class="f-stack" id="secPanePin" style="display:none">' +
+        '<label class="df-lbl">' + esc(T('curSecPinLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="secCurPinTry" type="password" autocomplete="off" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'secCurPinTry\',this)"></button></div>' +
+        '<label class="df-lbl">' + esc(T('newSecPinLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="newSecPinCur" type="password" autocomplete="new-password" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'newSecPinCur\',this)"></button></div>' +
+        '<button type="button" class="btn btn-ok" id="btnSavePinViaPin">' + esc(T('saveBtn')) + '</button>' +
+      '</div>' +
+      '<div class="f-stack" id="secPaneOtp" style="display:none">' +
+        '<div class="f-stack" id="secOtpStep1">' +
+          '<label class="df-lbl">' + esc(T('phEmail')) + '</label><input class="inp ltr" id="secResetEm" type="email" value="' + esc(emDef) + '">' +
+          '<button type="button" class="btn btn-pri" id="btnSendSecOtp">' + esc(T('btnSendResetCode')) + '</button>' +
+        '</div>' +
+        '<div class="f-stack" id="secOtpStep2" style="display:none">' +
+          '<label class="df-lbl">' + esc(T('phActivationCode')) + '</label><input class="inp ltr" id="secResetCode" inputmode="numeric" placeholder="••••••">' +
+          '<label class="df-lbl">' + esc(T('newSecPinLbl')) + '</label>' +
+          '<div class="pw-wrap"><input class="inp ltr" id="newSecPin" type="password" autocomplete="new-password" placeholder="••••"><button type="button" class="pw-eye" onclick="toggleEye(\'newSecPin\',this)"></button></div>' +
+          '<button type="button" class="btn btn-ok" id="btnSaveNewPin">' + esc(T('saveBtn')) + '</button>' +
+        '</div>' +
+      '</div>';
+    [].forEach.call($('genMdBox').querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
+
+    var setSecTab = function (tab) {
+      $('secTabPwdBtn').classList.toggle('on', tab === 'pwd');
+      $('secTabPinBtn').classList.toggle('on', tab === 'pin');
+      $('secTabOtpBtn').classList.toggle('on', tab === 'otp');
+      $('secPanePwd').style.display = tab === 'pwd' ? 'flex' : 'none';
+      $('secPanePin').style.display = tab === 'pin' ? 'flex' : 'none';
+      $('secPaneOtp').style.display = tab === 'otp' ? 'flex' : 'none';
+    };
+    $('secTabPwdBtn').onclick = function () { setSecTab('pwd'); };
+    $('secTabPinBtn').onclick = function () { setSecTab('pin'); };
+    $('secTabOtpBtn').onclick = function () { setSecTab('otp'); };
+
+    $('btnSavePinViaPwd').onclick = async function () {
+      var lp = ($('secVerifyLoginPass').value || '');
+      var np = ($('newSecPinPwd').value || '').trim();
+      if (!lp) { toast(T('errFillFields'), 'err'); return; }
+      if (np.length < 4) { toast(lang === 'en' ? 'PIN must be at least 4 characters' : 'رمز امنیتی حداقل ۴ کاراکتر باشد', 'err'); return; }
+      this.disabled = true;
+      var vr = await S.SecurityService.verifyLoginPassword(emDef, lp, uid);
+      if (!vr.ok) {
+        this.disabled = false;
+        toast(vr.offline ? T('errOfflineNeedCache') : (lang === 'en' ? 'Current login password is incorrect' : 'رمز عبور ورود اشتباه است'), 'err');
+        return;
+      }
+      if (np === lp) toast(T('pinSameWarn'), 'info');
+      var sr = await S.SecurityService.setPassword(np, uid);
+      this.disabled = false;
+      if (!sr || !sr.ok) { toast(T('errNet'), 'err'); return; }
+      closeMd('genMd'); toastKey('saved');
+    };
+
+    $('btnSavePinViaPin').onclick = async function () {
+      var cp = ($('secCurPinTry').value || '').trim();
+      var np = ($('newSecPinCur').value || '').trim();
+      if (!cp || np.length < 4) { toast(lang === 'en' ? 'Enter current and new PIN (4+ chars)' : 'رمز فعلی و جدید (حداقل ۴ کاراکتر) را وارد کنید', 'err'); return; }
+      this.disabled = true;
+      var vr = await S.SecurityService.verify(cp, uid);
+      if (!vr.ok) {
+        this.disabled = false;
+        toast(lang === 'en' ? 'Current Security PIN is incorrect' : 'رمز امنیتی فعلی اشتباه است', 'err');
+        return;
+      }
+      var sr = await S.SecurityService.setPassword(np, uid);
+      this.disabled = false;
+      if (!sr || !sr.ok) { toast(T('errNet'), 'err'); return; }
+      closeMd('genMd'); toastKey('saved');
+    };
+
+    $('btnSendSecOtp').onclick = async function () {
+      var em = ($('secResetEm').value || '').trim().toLowerCase();
+      if (!em || !S.SecurityService) return;
+      this.disabled = true;
+      var r = await S.SecurityService.sendEmailOtp(em);
+      this.disabled = false;
+      if (!r.ok) {
+        toast(r.smtp ? T('errSmtpFailed') : (r.offline ? T('errNet') : (r.error || T('errRateLimit'))), 'err');
+        return;
+      }
+      $('secOtpStep1').style.display = 'none';
+      $('secOtpStep2').style.display = 'flex';
+      toastKey('codeResent', 'info');
+    };
+    $('btnSaveNewPin').onclick = async function () {
+      var em = ($('secResetEm').value || '').trim().toLowerCase();
+      var code = S.normDigits($('secResetCode').value || '').trim();
+      var np = ($('newSecPin').value || '').trim();
+      if (!code || np.length < 4) { toast(T('errWeakPassword'), 'err'); return; }
+      this.disabled = true;
+      var r = await S.SecurityService.confirmEmailOtpAndSetPin(em, code, np, uid);
+      this.disabled = false;
+      if (!r.ok) { toast(T('errWrongCode'), 'err'); return; }
+      closeMd('genMd'); toastKey('saved');
+    };
+    $('genMd').classList.add('s');
+  };
+
+  window.openChangeLoginPassModal = function () {
+    if (!currentUser || role !== 'host') return;
+    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('loginPassChangeBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
+      '<div class="f-stack">' +
+        '<p class="note-muted">' + esc(T('secNote')) + '</p>' +
+        '<label class="df-lbl">' + esc(T('oldLoginPassLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="lpOldInp" type="password" autocomplete="current-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpOldInp\',this)"></button></div>' +
+        '<label class="df-lbl">' + esc(T('newLoginPassLbl')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="lpNew1Inp" type="password" autocomplete="new-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpNew1Inp\',this)"></button></div>' +
+        '<label class="df-lbl">' + esc(T('phConfirmPass')) + '</label>' +
+        '<div class="pw-wrap"><input class="inp ltr" id="lpNew2Inp" type="password" autocomplete="new-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpNew2Inp\',this)"></button></div>' +
+        '<button type="button" class="btn btn-pri" id="btnSaveLoginPass">' + esc(T('saveBtn')) + '</button>' +
+      '</div>';
+    [].forEach.call($('genMdBox').querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
+    $('btnSaveLoginPass').onclick = async function () {
+      var oldP = $('lpOldInp').value || '', n1 = $('lpNew1Inp').value || '', n2 = $('lpNew2Inp').value || '';
+      if (!oldP || !n1) { toast(T('errFillFields'), 'err'); return; }
+      if (n1.length < 6) { toast(T('errWeakPassword'), 'err'); return; }
+      if (n1 !== n2) { toast(T('errPassMismatch'), 'err'); return; }
+      this.disabled = true;
+      var r = await S.SecurityService.changeLoginPassword(oldP, n1, currentUser);
+      this.disabled = false;
+      if (!r.ok) {
+        toast(r.offline ? T('errNet') : (r.wrongOld || r.wrongCurrent) ? (lang === 'en' ? 'Current password incorrect' : 'رمز عبور فعلی اشتباه است') : (r.error || T('errNet')), 'err');
+        return;
+      }
+      renderSavedLogins();
+      closeMd('genMd'); toastKey('saved');
+    };
+    $('genMd').classList.add('s');
+  };
+
+  /* ---------------- Buoy Settings & Unified Security PIN Lock ---------------- */
+  window.loadBuoySettingsForm = function (preservePicked) {
+    var sel = $('bsBuoySelect');
+    var prevVal = preservePicked ? sel.value : '';
+    sel.innerHTML = buoys.map(function (b) { return '<option value="' + b.id + '">' + esc(b.id + ' — ' + bName(b)) + '</option>'; }).join('');
+    var pickId = (prevVal && buoys.some(function (x) { return x.id === prevVal; })) ? prevVal : (buoys.some(function (x) { return x.id === activeBuoyId; }) ? activeBuoyId : (buoys[0] && buoys[0].id));
+    if (pickId) sel.value = pickId;
+    var b = buoys.find(function (x) { return x.id === sel.value; }) || curB();
+    if (!b) { syncBsLockState(null); return; }
+    $('bsRobotW').value = b.robotW != null ? b.robotW : '';
+    $('bsAncLen').value = b.ancLen != null ? b.ancLen : '';
+    $('bsAncW').value = b.ancW != null ? b.ancW : '';
+    var hasCap = !!(b.batCap && Number(b.batCap) > 0);
+    $('bsBatCap').value = hasCap ? b.batCap : '';
+    $('bsBatCap').placeholder = '10000';
+    $('bsBatCap').disabled = hasCap;
+    if ($('bsBatBtn')) $('bsBatBtn').textContent = T(hasCap ? 'editBtn' : 'saveBtn');
+    var hasCyc = !!(b.batCycles != null && Number(b.batCycles) >= 0 && isFinite(Number(b.batCycles)));
+    if ($('bsBatCycles')) {
+      $('bsBatCycles').value = hasCyc ? b.batCycles : '';
+      $('bsBatCycles').placeholder = '0';
+      $('bsBatCycles').disabled = hasCyc;
+    }
+    if ($('bsCycBtn')) $('bsCycBtn').textContent = T(hasCyc ? 'editBtn' : 'saveBtn');
+    var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+    if (capNote) {
+      capNote.textContent = T(hasCap ? 'bsCapNote' : 'bsCapFirstNote');
+      capNote.style.color = hasCap ? '' : 'var(--am)';
+    }
+    $('swMission').classList.toggle('on', !!b.missionOn);
+    $('msStart').value = String(b.msStart || '').slice(0, 16);
+    $('msEnd').value = String(b.msEnd || '').slice(0, 16);
+    $('intH').value = Math.floor((b.intervalSec || 900) / 3600);
+    $('intM').value = Math.floor(((b.intervalSec || 900) % 3600) / 60);
+    $('intS').value = (b.intervalSec || 900) % 60;
+    updIntPreview(); renderPhoneRows(b);
+    syncBsLockState(b);
+  };
+  function syncBsLockState(b) {
+    b = b || activeBsBuoy();
+    var allow = !!b && (role === 'host') && !!(b.sw && b.sw.sp);
+    var isHost = !!b && (role === 'host');
+    if ($('bsInnerBox')) $('bsInnerBox').classList.toggle('cmd-off', !allow);
+    if ($('bsBuoyOffNotice')) $('bsBuoyOffNotice').style.display = (b && role === 'host' && !b.sw.sp) ? 'block' : 'none';
+    ['bsRobotW', 'bsAncLen', 'bsAncW', 'swMission', 'msStart', 'msEnd', 'intH', 'intM', 'intS', 'btnSaveBsForm'].forEach(function (id) {
+      if ($(id)) $(id).disabled = !allow;
+    });
+    if ($('bsBatBtn')) $('bsBatBtn').disabled = !isHost;
+    if ($('bsCycBtn')) $('bsCycBtn').disabled = !isHost;
+    if ($('phoneRows')) [].forEach.call($('phoneRows').querySelectorAll('input,button'), function (el) { el.disabled = !allow; });
+  }
+  window.toggleBsBatCap = function () {
+    var inp = $('bsBatCap'), btn = $('bsBatBtn');
+    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
+    else {
+      var b = activeBsBuoy();
+      var v = parseFloat(S.normDigits(inp.value || ''));
+      if (!(v > 0)) { toast(lang === 'en' ? 'Enter a valid battery capacity (mAh)' : 'مقدار ظرفیت باتری (mAh) معتبر نیست', 'err'); return; }
+      inp.disabled = true; btn.textContent = T('editBtn');
+      if (b) {
+        b.batCap = v;
+        b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+        saveBuoyMeta(b);
+        persistBuoySnapshot();
+        if (b.id === activeBuoyId) applyBuoy(b.id);
+        if (b.id === detailBuoyId) renderDetailAll();
+      }
+      var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
+      if (capNote) { capNote.textContent = T('bsCapNote'); capNote.style.color = ''; }
+      toastKey('saved');
+    }
+  };
+  window.toggleBsBatCycles = function () {
+    var inp = $('bsBatCycles'), btn = $('bsCycBtn');
+    if (!inp || !btn) return;
+    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
+    else {
+      var b = activeBsBuoy();
+      var v = parseInt(S.normDigits(inp.value || ''), 10);
+      if (!(v >= 0)) { toast(lang === 'en' ? 'Enter a valid battery cycle count' : 'تعداد سایکل باتری معتبر نیست', 'err'); return; }
+      inp.disabled = true; btn.textContent = T('editBtn');
+      if (b) {
+        b.batCycles = v;
+        b.meta = Object.assign({}, b.meta || {}, { batCycles: v });
+        saveBuoyMeta(b);
+        persistBuoySnapshot();
+        if (b.id === activeBuoyId) applyBuoy(b.id);
+      }
+      toastKey('saved');
+    }
+  };
+  function fmtUtcCompact(isoOrLocal) {
+    var d = new Date(isoOrLocal);
+    if (isNaN(d.getTime())) return '0000000000';
+    var z = function (n) { return String(n).padStart(2, '0'); };
+    return z(d.getUTCFullYear() % 100) + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + z(d.getUTCHours()) + z(d.getUTCMinutes());
+  }
+  function relaysStr(b) {
+    var list = (b && b.recipients && b.recipients.length) ? b.recipients.slice() : [(b && b.relay) || ''].filter(Boolean);
+    var idx = Math.max(0, Math.min(list.length - 1, (b && b.mainIdx) || 0));
+    var main = list[idx] || '';
+    return [main].concat(list.filter(function (_, k) { return k !== idx; })).filter(Boolean).join(';');
+  }
+  function activeBsBuoy() {
+    var sel = $('bsBuoySelect');
+    return buoys.find(function (x) { return x.id === (sel && sel.value); }) || curB();
+  }
+  window.askMissionToggle = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var next = !$('swMission').classList.contains('on');
+    var sIso = new Date($('msStart').value || b.msStart).toISOString();
+    var eIso = new Date($('msEnd').value || b.msEnd).toISOString();
+    var parts = ['MISSION=' + (next ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T('msToggle') + ' (' + (next ? 'ON' : 'OFF') + ')', sms, b, function () {
+      b.missionOn = next;
+      b.meta = Object.assign({}, b.meta || {}, { missionOn: next, missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      $('swMission').classList.toggle('on', next);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, null, 'mission', { on: next, start: sIso, end: eIso }, parts);
+  };
+  window.confirmMissionDateChange = function (which) {
+    var b = activeBsBuoy(); if (!b) return;
+    var prevVal = b[which] || String(b[which] || '').slice(0, 16);
+    var newVal = $(which) && $(which).value;
+    if (!newVal || newVal === prevVal) return;
+    var sVal = which === 'msStart' ? newVal : ($('msStart').value || b.msStart);
+    var eVal = which === 'msEnd' ? newVal : ($('msEnd').value || b.msEnd);
+    var sIso = new Date(sVal).toISOString(), eIso = new Date(eVal).toISOString();
+    var parts = ['MISSION=' + (b.missionOn ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
+    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
+    dispatchCommandSms(T(which), sms, b, function () {
+      b[which] = newVal;
+      b.meta = Object.assign({}, b.meta || {}, { missionStart: sIso, missionEnd: eIso });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      if ($(which)) $(which).value = prevVal;
+    }, 'mission', { on: !!b.missionOn, start: sIso, end: eIso }, parts);
+  };
+  window.confirmIntervalChange = function () {
+    var b = activeBsBuoy(); if (!b) return;
+    var newSec = ((+$('intH').value || 0) * 3600) + ((+$('intM').value || 0) * 60) + (+$('intS').value || 0);
+    if (newSec < 30) newSec = 30;
+    if (newSec === b.intervalSec) return;
+    dispatchCommandSms(T('intTitle'), 'RAYKA:SET,ID=' + b.id + ',INT=' + newSec, b, function () {
+      b.intervalSec = newSec;
+      b.meta = Object.assign({}, b.meta || {}, { intervalSeconds: newSec });
+      saveBuoyMeta(b);
+      if (b.id === activeBuoyId) applyBuoy(b.id);
+    }, function () {
+      $('intH').value = Math.floor(b.intervalSec

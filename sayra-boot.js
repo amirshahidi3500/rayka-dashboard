@@ -3,9 +3,9 @@
   'use strict';
 
   var MANIFEST = {
-    v: '5.2.a34687e1',
+    v: '5.2.9ddae717',
     libs: 21,
-    app: 14,
+    app: 12,
     imu: 2,
     esp: 1,
     map: 17,

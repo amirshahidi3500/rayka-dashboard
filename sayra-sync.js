@@ -772,10 +772,30 @@
     return s;
   }
 
+  function parseShortUtcTs(rawTs) {
+    var d = normDigits(String(rawTs || '')).trim();
+    if (!/^\d{10}$/.test(d)) return null;
+    var cand = Date.UTC(
+      2000 + parseInt(d.slice(0, 2), 10),
+      parseInt(d.slice(2, 4), 10) - 1,
+      parseInt(d.slice(4, 6), 10),
+      parseInt(d.slice(6, 8), 10),
+      parseInt(d.slice(8, 10), 10),
+      0
+    );
+    return isNaN(cand) ? null : cand;
+  }
+
+  function stripBidiMarks(raw) {
+    return String(raw || '').replace(/[\uFEFF\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  }
+
   function parseRaykaSms(raw, fleet, receivedAtMs) {
     if (!raw || typeof raw !== 'string') return null;
-    var trimmed = raw.trim();
-    if (!/^RA[IY]KA:/i.test(trimmed)) return null;
+    var cleaned = stripBidiMarks(raw);
+    var mStart = cleaned.match(/RA[IY]KA:/i);
+    var trimmed = mStart ? cleaned.slice(mStart.index).trim() : '';
+    if (!trimmed || !/^RA[IY]KA:/i.test(trimmed)) return null;
     var body = trimmed.replace(/^RA[IY]KA:/i, '');
     var parts = body.split(',');
     var verb = String(parts[0] || '').trim().toUpperCase();
@@ -793,19 +813,19 @@
       var v = parseFloat(normDigits(String(s)).replace(/[^\d.\-]/g, ''));
       return isFinite(v) ? v : null;
     };
-    var boolFlag = function (s) { return (s === undefined || s === '') ? null : (s === '1' || s === 'true'); };
+    var boolFlag = function (s) {
+      if (s === undefined || s === null || s === '') return null;
+      var v = normDigits(String(s)).trim().toLowerCase();
+      if (v === '1' || v === 'true') return true;
+      if (v === '0' || v === 'false') return false;
+      return null;
+    };
 
     var rxMs = receivedAtMs || Date.now();
     var tsMs = rxMs;
-    if (kv.TS && /^\d{10}$/.test(normDigits(kv.TS))) {
-      var tsd = normDigits(kv.TS);
-      var yy = 2000 + parseInt(tsd.slice(0, 2), 10);
-      var mo = parseInt(tsd.slice(2, 4), 10) - 1;
-      var dd = parseInt(tsd.slice(4, 6), 10);
-      var hh = parseInt(tsd.slice(6, 8), 10);
-      var mi = parseInt(tsd.slice(8, 10), 10);
-      var cand = Date.UTC(yy, mo, dd, hh, mi, 0);
-      if (!isNaN(cand) && cand <= rxMs + FUTURE_TOLERANCE_MS) tsMs = cand;
+    if (kv.TS) {
+      var cand = parseShortUtcTs(kv.TS);
+      if (cand !== null && cand <= rxMs + FUTURE_TOLERANCE_MS) tsMs = cand;
     }
 
     var resolvedId = resolveBuoyId(kv.ID, fleet);
@@ -823,36 +843,55 @@
     var ack = (kv.ACK || '').trim().toUpperCase();
     var nack = (kv.NACK || '').trim().toUpperCase();
     var pair = (kv.PAIR || '').trim().toUpperCase();
+    var dash = (kv.DASH || '').trim().toUpperCase();
     var alert = (kv.ALERT || '').trim().toUpperCase();
     var sat = kv.SAT !== undefined ? num(kv.SAT) : (kv.SATS !== undefined ? num(kv.SATS) : (kv.NSAT !== undefined ? num(kv.NSAT) : null));
     var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : (kv.TEMP_INT !== undefined ? kv.TEMP_INT : (kv.TEMPIN !== undefined ? kv.TEMPIN : kv.TIN)));
 
+    var wifiFlag = boolFlag(kv.WIFI);
+    if (dash === 'ON') wifiFlag = true;
+    else if (dash === 'OFF') wifiFlag = false;
+
+    var hasStateKv = (
+      wifiFlag !== null || kv.DISP !== undefined || kv.SKT !== undefined ||
+      kv.ROBOT !== undefined || kv.MISSION !== undefined || kv.OP !== undefined ||
+      kv.FANM !== undefined || kv.FAN !== undefined || kv.CYC !== undefined
+    );
+
     var metaPatch = {};
-    if (hasTelemetry || alert) {
+    if (hasTelemetry || alert || dash === 'ON' || dash === 'OFF' || (!isCmdVerb && hasStateKv)) {
       var dispFlag = boolFlag(kv.DISP);
       var sktFlag = boolFlag(kv.SKT);
       var robotFlag = boolFlag(kv.ROBOT);
-      var wifiFlag = boolFlag(kv.WIFI);
       var misFlag = boolFlag(kv.MISSION);
-      var intNum = num(kv.INT);
+      var intNum = num(kv.INT !== undefined ? kv.INT : kv.INTERVAL);
       if (dispFlag !== null) metaPatch.display = dispFlag;
       if (sktFlag !== null) metaPatch.rs485 = sktFlag;
       if (robotFlag !== null) metaPatch.robot = robotFlag;
-      if (wifiFlag !== null) metaPatch.wifiOn = wifiFlag;
+      if (wifiFlag !== null) {
+        metaPatch.wifi = wifiFlag;
+        metaPatch.wifiOn = wifiFlag;
+      }
       if (misFlag !== null) metaPatch.missionOn = misFlag;
       if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
-      if (kv.OP !== undefined) metaPatch.powerOn = String(kv.OP).trim() !== '0';
+      if (kv.OP !== undefined) metaPatch.powerOn = normDigits(String(kv.OP)).trim() !== '0';
       var cycNum = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
       if (cycNum !== null && cycNum >= 0) metaPatch.batCycles = Math.round(cycNum);
-      if (kv.FANM !== undefined || kv.FANA !== undefined || kv.FANP !== undefined || kv.FANL !== undefined || kv.FANON !== undefined) {
-        metaPatch.fan = {
-          m: kv.FANM !== undefined ? Math.round(num(kv.FANM) || 0) : undefined,
-          a: kv.FANA !== undefined ? Math.round(num(kv.FANA) || 0) : undefined,
-          p: kv.FANP !== undefined ? Math.round(num(kv.FANP) || 70) : undefined,
-          l: kv.FANL !== undefined ? Math.round(num(kv.FANL) || 2) : undefined,
-          on: kv.FANON !== undefined ? Math.round(num(kv.FANON) || 0) : undefined
-        };
+      var fanPatch = {};
+      if (kv.FAN !== undefined) {
+        var fp = String(kv.FAN).split(':');
+        if (fp[0] !== undefined && num(fp[0]) !== null) fanPatch.m = Math.round(num(fp[0]));
+        if (fp[1] !== undefined && num(fp[1]) !== null) fanPatch.a = Math.round(num(fp[1]));
+        if (fp[2] !== undefined && num(fp[2]) !== null) fanPatch.p = Math.round(num(fp[2]));
+        if (fp[3] !== undefined && num(fp[3]) !== null) fanPatch.l = Math.round(num(fp[3]));
+        if (fp[4] !== undefined && num(fp[4]) !== null) fanPatch.on = Math.round(num(fp[4]));
       }
+      if (kv.FANM !== undefined && num(kv.FANM) !== null) fanPatch.m = Math.round(num(kv.FANM));
+      if (kv.FANA !== undefined && num(kv.FANA) !== null) fanPatch.a = Math.round(num(kv.FANA));
+      if (kv.FANP !== undefined && num(kv.FANP) !== null) fanPatch.p = Math.round(num(kv.FANP));
+      if (kv.FANL !== undefined && num(kv.FANL) !== null) fanPatch.l = Math.round(num(kv.FANL));
+      if (kv.FANON !== undefined && num(kv.FANON) !== null) fanPatch.on = Math.round(num(kv.FANON));
+      if (Object.keys(fanPatch).length) metaPatch.fan = fanPatch;
     }
 
     var telemetry = hasTelemetry ? {
@@ -891,6 +930,7 @@
       ack: ack,
       nack: nack,
       pair: pair,
+      dash: dash,
       alert: alert,
       alerts: alerts,
       batTier: batAlertTier(bat),
@@ -898,6 +938,98 @@
       telemetry: telemetry,
       metaPatch: metaPatch
     };
+  }
+
+  function parseSetCommandPatch(cmdText) {
+    var cleaned = stripBidiMarks(cmdText);
+    var mStart = cleaned.match(/RA[IY]KA:/i);
+    var trimmed = mStart ? cleaned.slice(mStart.index).trim() : '';
+    var mp = {};
+    if (!trimmed) return mp;
+    var parts = trimmed.replace(/^RA[IY]KA:/i, '').split(',');
+    var verb = String(parts[0] || '').trim().toUpperCase();
+    var kv = {};
+    var pos = [];
+    parts.forEach(function (part, idx) {
+      var eq = part.indexOf('=');
+      if (eq === -1) {
+        if (idx > 0 && part.trim()) pos.push(part.trim());
+        return;
+      }
+      kv[part.slice(0, eq).trim().toUpperCase()] = part.slice(eq + 1).trim();
+    });
+    var num = function (s) {
+      if (s === undefined || s === '') return null;
+      var v = parseFloat(normDigits(String(s)).replace(/[^\d.\-]/g, ''));
+      return isFinite(v) ? v : null;
+    };
+    var boolFlag = function (s) {
+      if (s === undefined || s === null || s === '') return null;
+      var v = normDigits(String(s)).trim().toLowerCase();
+      if (v === '1' || v === 'true') return true;
+      if (v === '0' || v === 'false') return false;
+      return null;
+    };
+
+    if (verb === 'WIFI') {
+      var act = String(pos[0] || '').trim().toUpperCase();
+      if (act === 'ON') { mp.wifi = true; mp.wifiOn = true; }
+      else if (act === 'OFF') { mp.wifi = false; mp.wifiOn = false; }
+    } else if (verb === 'DASH') {
+      var dMin = num(kv.MIN);
+      var dashOn = (dMin === null || dMin > 0);
+      mp.wifi = dashOn;
+      mp.wifiOn = dashOn;
+    }
+
+    var wifiV = boolFlag(kv.WIFI);
+    if (wifiV !== null) { mp.wifi = wifiV; mp.wifiOn = wifiV; }
+    var dispV = boolFlag(kv.DISP);
+    if (dispV !== null) mp.display = dispV;
+    var sktV = boolFlag(kv.SKT);
+    if (sktV !== null) mp.rs485 = sktV;
+    var robotV = boolFlag(kv.ROBOT);
+    if (robotV !== null) mp.robot = robotV;
+    var misV = boolFlag(kv.MISSION);
+    if (misV !== null) mp.missionOn = misV;
+
+    var stMs = kv.START ? parseShortUtcTs(kv.START) : null;
+    if (stMs !== null) mp.missionStart = new Date(stMs).toISOString();
+    var enMs = kv.END ? parseShortUtcTs(kv.END) : null;
+    if (enMs !== null) mp.missionEnd = new Date(enMs).toISOString();
+
+    var iv = num(kv.INT !== undefined ? kv.INT : kv.INTERVAL);
+    if (iv !== null && iv >= 30 && iv <= 604800) mp.intervalSeconds = Math.round(iv);
+
+    var cyc = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
+    if (cyc !== null && cyc >= 0) mp.batCycles = Math.round(cyc);
+
+    if (kv.RELAYS) {
+      var rels = String(kv.RELAYS).split(';').map(function (s) { return normDigits(s).trim(); }).filter(Boolean);
+      if (rels.length) {
+        mp.recipients = rels;
+        mp.mainIdx = 0;
+        mp.relayPhone = rels[0];
+      }
+    }
+
+    var fanObj = {};
+    if (kv.FAN) {
+      var fp = String(kv.FAN).split(':');
+      if (fp[0] !== undefined && num(fp[0]) !== null) fanObj.m = Math.round(num(fp[0]));
+      if (fp[1] !== undefined && num(fp[1]) !== null) fanObj.a = Math.round(num(fp[1]));
+      if (fp[2] !== undefined && num(fp[2]) !== null) fanObj.p = Math.round(num(fp[2]));
+      if (fp[3] !== undefined && num(fp[3]) !== null) fanObj.l = Math.round(num(fp[3]));
+      if (fp[4] !== undefined && num(fp[4]) !== null) fanObj.on = Math.round(num(fp[4]));
+    }
+    if (kv.FANM !== undefined && num(kv.FANM) !== null) fanObj.m = Math.round(num(kv.FANM));
+    if (kv.FANA !== undefined && num(kv.FANA) !== null) fanObj.a = Math.round(num(kv.FANA));
+    if (kv.FANP !== undefined && num(kv.FANP) !== null) fanObj.p = Math.round(num(kv.FANP));
+    if (kv.FANL !== undefined && num(kv.FANL) !== null) fanObj.l = Math.round(num(kv.FANL));
+    if (kv.FANON !== undefined && num(kv.FANON) !== null) fanObj.on = Math.round(num(kv.FANON));
+    if (Object.keys(fanObj).length) mp.fan = fanObj;
+
+    return mp;
   }
 
   /* ---------------- SMS Inbox / Outbox Persistence & Upload ---------------- */
@@ -914,10 +1046,13 @@
   }
 
   function updateOutboxAck(seq, ok, buoyId) {
-    if (!seq) return;
+    var s = String(seq || '').trim().toUpperCase();
+    if (!s) return;
     var list = getOutbox(), changed = false;
     list.forEach(function (item) {
-      if (item.seq && item.seq === seq && (!buoyId || !item.buoyId || item.buoyId === buoyId)) {
+      var iSeq = String(item.seq || '').trim().toUpperCase();
+      var aSeq = String(item.altSeq || '').trim().toUpperCase();
+      if ((iSeq === s || aSeq === s) && (!buoyId || !item.buoyId || item.buoyId === buoyId)) {
         item.status = ok ? 'acked' : 'rejected';
         changed = true;
       }
@@ -1543,6 +1678,7 @@
     purgeBuoyIdb: purgeBuoyIdb,
     resolveBuoyId: resolveBuoyId,
     parseRaykaSms: parseRaykaSms,
+    parseSetCommandPatch: parseSetCommandPatch,
     getInbox: getInbox,
     saveInbox: saveInbox,
     getOutbox: getOutbox,
