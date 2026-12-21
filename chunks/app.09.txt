@@ -1,4 +1,82 @@
-bPhone = (fallbackBuoy && fallbackBuoy.sim) || '';
+/ جامعة يزد' }, ''],
+      ['shield', 'var(--vi)', T('supLeadElec'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['bolt', 'var(--am)', T('supElec'), { fa: 'سید امیر حسین محسنی', en: 'Seyed Amir Hossein Mohseni', ar: 'سيد أمير حسين محسني' }, ''],
+      ['gear', 'var(--aq)', T('supMech'), { fa: 'علی فرچ‌نژاد', en: 'Ali Farajnejad', ar: 'علي فرج‌نژاد' }, ''],
+      ['code', 'var(--gr)', T('supDev'), { fa: 'سید امیر شهیدی', en: 'Seyed Amir Shahidi', ar: 'سيد أمير شهيدي' }, ''],
+      ['phone', 'var(--gr)', T('supPhone'), '09135383485', 'tel:09135383485']
+    ];
+    $('supportList').innerHTML = rows.map(function (r) {
+      var val = typeof r[3] === 'object' ? (r[3][lang] || r[3].fa) : r[3];
+      var isLtr = !!r[4];
+      var inner = '<div class="hi" style="--c:' + r[1] + '">' + I(r[0]) + '</div><div><small>' + esc(r[2]) + '</small><b class="' + (isLtr ? 'ltr' : '') + '">' + esc(val) + '</b></div>';
+      return r[4] ? '<a class="sup-row" href="' + r[4] + '"' + (r[4].indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>' : '<div class="sup-row">' + inner + '</div>';
+    }).join('');
+  }
+
+  async function callPair(action, buoyId, extra) {
+    if (!S.sb || !S.ready) return { error: 'no-supabase' };
+    try {
+      var res = await S.sb.functions.invoke('buoy-pair', { body: Object.assign({ action: action, buoy_id: buoyId }, extra || {}) });
+      if (res.error) return { error: res.error.message || 'error' };
+      return res.data || {};
+    } catch (e) { return { error: String(e) }; }
+  }
+
+  function startPairPoll() {
+    clearInterval(pairPollTimer); pairPollTimer = null;
+    if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) return;
+    pairPollTimer = setInterval(async function () {
+      if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
+      var pend = buoys.filter(function (b) { return b.pairStatus === 'pending_buoy'; }).map(function (b) { return b.id; });
+      if (!pend.length) { clearInterval(pairPollTimer); pairPollTimer = null; return; }
+      var res = await S.sb.from('buoys').select('id, pair_status, pair_error').in('id', pend);
+      if (res.error || !res.data) return;
+      var changed = false;
+      res.data.forEach(function (row) {
+        var b = buoys.find(function (x) { return x.id === row.id; }); if (!b) return;
+        if (row.pair_status !== b.pairStatus || (row.pair_error || null) !== (b.pairError || null)) {
+          b.pairStatus = row.pair_status; b.pairError = row.pair_error || null; changed = true;
+          if (row.pair_status === 'connected') toast((b.name || b.id) + ' ✓', 'ok');
+        }
+      });
+      if (changed) { persistBuoySnapshot(); renderFleet(); }
+      if (!buoys.some(function (b) { return b.pairStatus === 'pending_buoy'; })) { clearInterval(pairPollTimer); pairPollTimer = null; }
+    }, 8000);
+  }
+
+  function isIosWebClient() {
+    return !window.RaykaNative && !!(S.isIOS && S.isIOS());
+  }
+  function cachePairPass(buoyId, pass) {
+    if (!buoyId || !pass) return;
+    var b = buoys.find(function (x) { return x.id === buoyId; });
+    if (b) b._pairPass = pass;
+    try { sessionStorage.setItem('sayra_pp_' + buoyId, pass); } catch (e) {}
+  }
+  function readPairPass(buoyId, b) {
+    if (b && b._pairPass) return b._pairPass;
+    var hit = buoys.find(function (x) { return x.id === buoyId && x._pairPass; });
+    if (hit) return hit._pairPass;
+    try { return sessionStorage.getItem('sayra_pp_' + buoyId) || ''; } catch (e) { return ''; }
+  }
+  function buildLocalPairSms(b, pass) {
+    var id = b && b.id ? String(b.id).trim() : '';
+    var p = String(pass || '').trim();
+    if (!id || !/^RAYKA-/i.test(id) || !/^[A-Za-z0-9]{4,16}$/.test(p)) return '';
+    var hostMob = S.cleanPhone((currentUser && currentUser.mobile) || '');
+    var rel = S.cleanPhone((b && (b.relay || (b.recipients && b.recipients[0]))) || hostMob || '');
+    if (!hostMob) hostMob = rel;
+    if (!hostMob || !rel) return '';
+    var disp = (b && b.sw && b.sw.sd === false) ? 0 : (b && b.meta && b.meta.display === false ? 0 : 1);
+    var skt = (b && ((b.sw && b.sw.sr) || (b.meta && b.meta.rs485))) ? 1 : 0;
+    return 'RAYKA:PAIR,ID=' + id + ',HOST=' + hostMob + ',RELAY=' + rel + ',PASS=' + p + ',DISP=' + disp + ',SKT=' + skt;
+  }
+  function buildPairSmsUri(phone, message) {
+    var sep = (S.isIOS && S.isIOS()) ? '&' : '?';
+    return 'sms:' + String(phone == null ? '' : phone).replace(/[^\d+]/g, '') + sep + 'body=' + encodeURIComponent(message || '');
+  }
+  async function fetchPairSmsInfo(buoyId, fallbackBuoy) {
+    var fbPhone = (fallbackBuoy && fallbackBuoy.sim) || '';
     if (S.sb && S.ready && navigator.onLine !== false) {
       try {
         var q = await S.sb.from('commands').select('id, phone, message').eq('buoy_id', buoyId).eq('kind', 'pair').order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -405,33 +483,4 @@ bPhone = (fallbackBuoy && fallbackBuoy.sim) || '';
   /* Exact v4.6 Localized 5-Step Animated Share Wizard (iPhone PWA) */
   var SX_SHARE = {
     fa: {
-      title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیامک بویه را چگونه می‌گیرد؟',
-      host: 'میزبان', hostS: 'مدیریت کامل بویه', guest: 'مهمان', guestS: 'فقط مشاهده',
-      online: 'آنلاین', onlineS: 'از راه اینترنت و سرور', offline: 'آفلاین', offlineS: 'بدون اینترنت',
-      near: 'نزدیک بویه', nearS: 'وصل به وای‌فای خود بویه', far: 'دور از بویه', farS: 'پیامک',
-      fphone: 'اتصال به گوشی دریافت‌کننده', fphoneS: 'وای‌فای/هات‌اسپات گوشی‌ای که پیامک را می‌گیرد', fself: 'خودش دریافت‌کننده است', fselfS: 'سیم‌کارت خودش در لیست بویه',
-      fnone: 'از همه دور است', fnoneS: 'نه به بویه و نه به گوشی گیرنده دسترسی دارد',
-      s5: 'کدام گوشی پیامک بویه را می‌گیرد؟', wthis: 'همین گوشی', wthisS: 'لینک از اشتراک میزبان همین گوشی ساخته می‌شود', wother: 'گوشی دیگر', wotherS: 'گوشی‌ای که الان دست من نیست',
-      wifiQ: 'وای‌فای بویه', appQ: 'اپ / داشبورد', stepsT: 'مراحل', qrHint: 'این QR را با دوربین گوشی اسکن کنید.',
-      onlineN: 'آیفون: در PWA باز می‌شود. اندروید: اگر اپ نصب باشد همان اپ، وگرنه سایت.',
-      nearN: 'اول QR وای‌فای بویه را اسکن کنید و وصل شوید، بعد QR دوم (اپ) را. دسترسی نزدیک بویه برای گوشی متصل به شبکه محلی بویه است.',
-      hostPhoneN: 'اول شخص باید به وای‌فای یا هات‌اسپات «گوشی دریافت‌کننده» وصل شود، بعد این QR را اسکن کند.',
-      hoN: 'لینک گوشی دیگر از اینجا ساخته نمی‌شود، چون آدرس محلی آن گوشی فقط روی خودش معلوم است. اشتراک باید روی همان گوشی باز شود.',
-      selfN: 'شمارهٔ شخص باید در لیست شماره‌های واسط بویه ثبت شود (توسط میزبان). متن زیر را برای ثبت بفرستید:',
-      nnN: 'در این وضعیت راهی برای دیدن داده نیست مگر اینکه شماره‌اش در لیست واسط ثبت شود (اپ خودش شماره‌ای اضافه نمی‌کند):',
-      guide: 'برای دیدن داده‌های بویه به صورت آفلاین، شمارهٔ موبایل خود را به میزبان بدهید تا در «لیست شماره‌های واسط» بویه ثبت شود.',
-      ios: 'آیفون (PWA): لینک آنلاین، لینک گوشی دریافت‌کننده، وای‌فای بویه (192.168.4.1) و پیامک آفلاین از طریق شورت‌کات آیفون پشتیبانی می‌شود.',
-      onS1: 'QR را اسکن کنید', onS2: 'اپ/سایت باز می‌شود', onS3: 'وارد شوید یا ثبت‌نام کنید',
-      nrS1: 'QR وای‌فای بویه را اسکن و وصل شوید', nrS2: 'QR دوم (اپ) را اسکن کنید', nrS3: 'داشبورد بویه باز می‌شود',
-      hpS1: 'گوشی دریافت‌کننده: هات‌اسپات را روشن کنید', hpS2: 'گوشی مقابل: به وای‌فای آن گوشی وصل شود', hpS3: 'QR را اسکن کند تا داشبورد باز شود',
-      hoS1: 'روی گوشی دریافت‌کننده، همین «اشتراک‌گذاری» را باز کنید', hoS2: 'همان مسیر را تا QR نهایی بروید', hoS3: 'QR یا لینک را برای او بفرستید',
-      sfS1: 'شمارهٔ موبایل شخص را بگیرید', sfS2: 'میزبان آن را در «لیست شماره‌های واسط» ثبت کند', sfS3: 'بویه از این به بعد پیامک را برای او هم می‌فرستد'
-    },
-    en: {
-      title: 'Share the app and dashboard', s1: 'Who is it for?', s2: 'Does it have internet?', s3: 'Where is it?', s4: 'How does it get buoy SMS?',
-      host: 'Host', hostS: 'Full buoy control', guest: 'Guest', guestS: 'View only',
-      online: 'Online', onlineS: 'Via internet & server', offline: 'Offline', offlineS: 'No internet',
-      near: 'Near the buoy', nearS: 'Join buoy Wi-Fi', far: 'Far from the buoy', farS: 'SMS',
-      fphone: 'Connect to receiver phone', fphoneS: 'Hotspot of phone receiving SMS', fself: 'Receives SMS itself', fselfS: 'SIM is in buoy relay list',
-      fnone: 'Far from everything', fnoneS: 'No access to buoy or receiver phone',
-      s5: 'Which phone receives SMS?', wthis: 'This phone', wthisS: 'Build link
+      title: 'اشتراک‌گذاری اپ و داشبورد', s1: 'برای چه کسی؟', s2: 'اینترنت دارد؟', s3: 'کجاست؟', s4: 'پیا

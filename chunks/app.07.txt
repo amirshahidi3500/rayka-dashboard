@@ -1,4 +1,82 @@
-;
+);
+    toastKey('saved');
+  };
+
+  function mountDetailChartCanvas(d, rows) {
+    var body = $('accB-' + d.id); if (!body) return;
+    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
+    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
+    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
+    if (typeof Chart === 'undefined') return;
+    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
+    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
+    if (d.id === 'bat') {
+      yScale.suggestedMin = 5.8;
+      yScale.suggestedMax = 8.0;
+    }
+    var cfg = {
+      type: 'line',
+      _isBatChart: d.id === 'bat',
+      plugins: [detailCursorPlugin],
+      data: {
+        labels: rows.map(function (r) { return r.lbl; }),
+        datasets: Array.isArray(d.datasets) ? d.datasets.map(function (ds) {
+          return { label: ds.label, data: ds.data, borderColor: ds.color, backgroundColor: ds.color + '1a', fill: false, tension: 0.3, borderWidth: 1.9, pointRadius: rows.length > 40 ? 1 : 2.5, pointHoverRadius: 5 };
+        }) : [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: !!(Array.isArray(d.datasets) && d.datasets.length > 1), labels: { color: tickCol } } },
+        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
+        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
+      }
+    };
+    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
+  }
+
+  var chartIo = null;
+  function renderDetailBoxes(rows) {
+    var b = detB();
+    rows = rows || getFilteredDetailRows(b);
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
+    detailCharts = {};
+    if (chartIo) { chartIo.disconnect(); chartIo = null; }
+
+    var defs = detailDefs(b, s, rows);
+    $('detailBoxes').innerHTML = defs.map(function (d) {
+      var open = detailOpen.has(d.id);
+      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
+        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
+          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
+          '<span>' + esc(d.title) + '</span>' +
+          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
+          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
+        '</button>' +
+        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
+      '</div>';
+    }).join('');
+
+    /* Draw opened charts immediately when visible or on scroll into view */
+    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
+    if ('IntersectionObserver' in window) {
+      chartIo = new IntersectionObserver(function (entries) {
+        entries.forEach(function (ent) {
+          if (!ent.isIntersecting) return;
+          var id = ent.target.getAttribute('data-did');
+          var d = defs.find(function (x) { return x.id === id; });
+          if (d) drawDef(d);
+          chartIo.unobserve(ent.target);
+        });
+      }, { rootMargin: '180px' });
+      defs.forEach(function (d) {
+        if (detailOpen.has(d.id)) {
+          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
+          if (box) {
+            var r = box.getBoundingClientRect();
+            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
+            else chartIo.observe(box);
           }
         }
       });
@@ -449,88 +527,4 @@
         if (b.id === detailBuoyId) renderDetailAll();
       }
       var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
-      if (capNote) { capNote.textContent = T('bsCapNote'); capNote.style.color = ''; }
-      toastKey('saved');
-    }
-  };
-  window.toggleBsBatCycles = function () {
-    var inp = $('bsBatCycles'), btn = $('bsCycBtn');
-    if (!inp || !btn) return;
-    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
-    else {
-      var b = activeBsBuoy();
-      var v = parseInt(S.normDigits(inp.value || ''), 10);
-      if (!(v >= 0)) { toast(lang === 'en' ? 'Enter a valid battery cycle count' : 'تعداد سایکل باتری معتبر نیست', 'err'); return; }
-      inp.disabled = true; btn.textContent = T('editBtn');
-      if (b) {
-        b.batCycles = v;
-        b.meta = Object.assign({}, b.meta || {}, { batCycles: v });
-        saveBuoyMeta(b);
-        persistBuoySnapshot();
-        if (b.id === activeBuoyId) applyBuoy(b.id);
-      }
-      toastKey('saved');
-    }
-  };
-  function fmtUtcCompact(isoOrLocal) {
-    var d = new Date(isoOrLocal);
-    if (isNaN(d.getTime())) return '0000000000';
-    var z = function (n) { return String(n).padStart(2, '0'); };
-    return z(d.getUTCFullYear() % 100) + z(d.getUTCMonth() + 1) + z(d.getUTCDate()) + z(d.getUTCHours()) + z(d.getUTCMinutes());
-  }
-  function relaysStr(b) {
-    var list = (b && b.recipients && b.recipients.length) ? b.recipients.slice() : [(b && b.relay) || ''].filter(Boolean);
-    var idx = Math.max(0, Math.min(list.length - 1, (b && b.mainIdx) || 0));
-    var main = list[idx] || '';
-    return [main].concat(list.filter(function (_, k) { return k !== idx; })).filter(Boolean).join(';');
-  }
-  function activeBsBuoy() {
-    var sel = $('bsBuoySelect');
-    return buoys.find(function (x) { return x.id === (sel && sel.value); }) || curB();
-  }
-  window.askMissionToggle = function () {
-    var b = activeBsBuoy(); if (!b) return;
-    var next = !$('swMission').classList.contains('on');
-    var sIso = new Date($('msStart').value || b.msStart).toISOString();
-    var eIso = new Date($('msEnd').value || b.msEnd).toISOString();
-    var parts = ['MISSION=' + (next ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T('msToggle') + ' (' + (next ? 'ON' : 'OFF') + ')', sms, b, function () {
-      b.missionOn = next;
-      b.meta = Object.assign({}, b.meta || {}, { missionOn: next, missionStart: sIso, missionEnd: eIso });
-      saveBuoyMeta(b);
-      $('swMission').classList.toggle('on', next);
-      if (b.id === activeBuoyId) applyBuoy(b.id);
-    }, null, 'mission', { on: next, start: sIso, end: eIso }, parts);
-  };
-  window.confirmMissionDateChange = function (which) {
-    var b = activeBsBuoy(); if (!b) return;
-    var prevVal = b[which] || String(b[which] || '').slice(0, 16);
-    var newVal = $(which) && $(which).value;
-    if (!newVal || newVal === prevVal) return;
-    var sVal = which === 'msStart' ? newVal : ($('msStart').value || b.msStart);
-    var eVal = which === 'msEnd' ? newVal : ($('msEnd').value || b.msEnd);
-    var sIso = new Date(sVal).toISOString(), eIso = new Date(eVal).toISOString();
-    var parts = ['MISSION=' + (b.missionOn ? 1 : 0), 'START=' + fmtUtcCompact(sIso), 'END=' + fmtUtcCompact(eIso)];
-    var sms = 'RAYKA:SET,ID=' + b.id + ',' + parts.join(',');
-    dispatchCommandSms(T(which), sms, b, function () {
-      b[which] = newVal;
-      b.meta = Object.assign({}, b.meta || {}, { missionStart: sIso, missionEnd: eIso });
-      saveBuoyMeta(b);
-      if (b.id === activeBuoyId) applyBuoy(b.id);
-    }, function () {
-      if ($(which)) $(which).value = prevVal;
-    }, 'mission', { on: !!b.missionOn, start: sIso, end: eIso }, parts);
-  };
-  window.confirmIntervalChange = function () {
-    var b = activeBsBuoy(); if (!b) return;
-    var newSec = ((+$('intH').value || 0) * 3600) + ((+$('intM').value || 0) * 60) + (+$('intS').value || 0);
-    if (newSec < 30) newSec = 30;
-    if (newSec === b.intervalSec) return;
-    dispatchCommandSms(T('intTitle'), 'RAYKA:SET,ID=' + b.id + ',INT=' + newSec, b, function () {
-      b.intervalSec = newSec;
-      b.meta = Object.assign({}, b.meta || {}, { intervalSeconds: newSec });
-      saveBuoyMeta(b);
-      if (b.id === activeBuoyId) applyBuoy(b.id);
-    }, function () {
-      $('intH').value = Math.floor(b.intervalSec
+      if (capNote) { capNote.textContent = T('bsCapNote'); cap

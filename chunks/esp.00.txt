@@ -188,6 +188,8 @@
       pitch: has(L.pitch) ? L.pitch : null,
       yaw: has(L.yaw) ? L.yaw : null,
       bat_cycles: has(set.cyc) ? set.cyc : null,
+      last_sent_ms: (s.lastSent && s.lastSent > 1700000000) ? Number(s.lastSent) * 1000 : null,
+      next_send_ms: (s.nextSend && s.nextSend > 1700000000) ? Number(s.nextSend) * 1000 : null,
       raw_sms: null,
       _live: true
     };
@@ -242,6 +244,15 @@
     m.rs485 = !!set.skt;
     m.robot = !!set.robot;
     m.wifi = has(set.wifi) ? !!set.wifi : (has(s.wifi) ? !!s.wifi : true);
+    m.wifiOn = m.wifi;
+    if (s.lastSent && s.lastSent > 1700000000) {
+      m.lastSentMs = Number(s.lastSent) * 1000;
+      m.lastSentAt = new Date(m.lastSentMs).toISOString();
+    }
+    if (s.nextSend && s.nextSend > 1700000000) {
+      m.nextSendMs = Number(s.nextSend) * 1000;
+      m.nextSendAt = new Date(m.nextSendMs).toISOString();
+    }
     if (has(set.cyc)) m.batCycles = set.cyc;
     if (set.fan && typeof set.fan === 'object') {
       m.fan = {

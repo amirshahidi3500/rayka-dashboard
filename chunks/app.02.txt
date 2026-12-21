@@ -145,6 +145,16 @@
   };
 
   /* ---------------- Live Fleet Model & Persistence ---------------- */
+  function isSyncOnlyTelemetryRow(r) {
+    if (!r || typeof r !== 'object') return false;
+    if (r._isSyncOnly) return true;
+    var raw = String(r.raw_sms || '');
+    if (!/(?:^|[,;\s])STS=1(?:[,;\s]|$)/i.test(raw)) return false;
+    return r.lat == null && r.battery_voltage == null && r.temp_ext == null && r.temp_in == null &&
+      r.hum_int == null && r.solar_voltage == null && r.current_ma == null && r.leak == null &&
+      r.roll == null && r.pitch == null && r.yaw == null;
+  }
+
   function makeEmptyBuoy(row) {
     var m = (row && row.meta && typeof row.meta === 'object') ? row.meta : {};
     var id = (row && row.id) ? row.id : 'RAYKA-00';
@@ -180,6 +190,9 @@
       hasData: !!(m.status === 'has_data'),
       lastUpdate: null,
       lastTelTs: 0,
+      lastRssiTs: 0,
+      lastSentMs: Number(m.lastSentMs || (m.lastSentAt ? Date.parse(m.lastSentAt) : 0) || 0),
+      nextSendMs: Number(m.nextSendMs || (m.nextSendAt ? Date.parse(m.nextSendAt) : 0) || 0),
       msStart: ms,
       msEnd: me,
       day: calcMissionDay(ms, me),
@@ -498,16 +511,4 @@
   function hideAuthError() { showAuthError(''); }
 
   window.setHostMode = function (m) {
-    hostAuthMode = m;
-    $('btnModeLogin').classList.toggle('on', m === 'login');
-    $('btnModeSignup').classList.toggle('on', m === 'signup');
-    $('hostSubSeg').style.display = m === 'forgot' ? 'none' : 'flex';
-    $('hostLoginForm').style.display = m === 'login' ? 'flex' : 'none';
-    $('hostSignupForm').style.display = m === 'signup' ? 'flex' : 'none';
-    $('hostForgotForm').style.display = m === 'forgot' ? 'flex' : 'none';
-    syncAuthFormInputsState();
-    hideAuthError();
-    tone(500, 0.1);
-  };
-  window.backForgot1 = function () { $('forgotStep2').style.display = 'none'; $('forgotStep1').style.display = 'flex'; hideAuthError(); };
-  window.backSignup1 = function () { $('signupSte
+ 

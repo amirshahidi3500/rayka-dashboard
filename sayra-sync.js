@@ -839,31 +839,50 @@
       if (pitch === null && attParts[1] !== undefined) pitch = num(attParts[1]);
       if (yaw === null && attParts[2] !== undefined) yaw = num(attParts[2]);
     }
-    var hasTelemetry = (lat !== null || bat !== null || num(kv.TEMP_EXT) !== null || num(kv.HUM_INT) !== null || num(kv.RSSI) !== null || roll !== null || pitch !== null || yaw !== null);
+    var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : (kv.TEMP_INT !== undefined ? kv.TEMP_INT : (kv.TEMPIN !== undefined ? kv.TEMPIN : kv.TIN)));
+    var tempExt = num(kv.TEMP_EXT !== undefined ? kv.TEMP_EXT : kv.TOUT);
+    var humInt = num(kv.HUM_INT !== undefined ? kv.HUM_INT : kv.RH);
+    var solarV = num(kv.SOLAR);
+    var currMa = num(kv.CURR);
+    var leakVal = boolFlag(kv.LEAK);
+    var rssiVal = num(kv.RSSI);
+    var sat = kv.SAT !== undefined ? num(kv.SAT) : (kv.SATS !== undefined ? num(kv.SATS) : (kv.NSAT !== undefined ? num(kv.NSAT) : null));
     var ack = (kv.ACK || '').trim().toUpperCase();
     var nack = (kv.NACK || '').trim().toUpperCase();
     var pair = (kv.PAIR || '').trim().toUpperCase();
     var dash = (kv.DASH || '').trim().toUpperCase();
     var alert = (kv.ALERT || '').trim().toUpperCase();
-    var sat = kv.SAT !== undefined ? num(kv.SAT) : (kv.SATS !== undefined ? num(kv.SATS) : (kv.NSAT !== undefined ? num(kv.NSAT) : null));
-    var tempIn = num(kv.TEMP_IN !== undefined ? kv.TEMP_IN : (kv.TEMP_INT !== undefined ? kv.TEMP_INT : (kv.TEMPIN !== undefined ? kv.TEMPIN : kv.TIN)));
+    var sts = kv.STS === '1';
+
+    var hasSensorReading = (
+      lat !== null || bat !== null || tempExt !== null || tempIn !== null ||
+      humInt !== null || solarV !== null || currMa !== null || leakVal !== null ||
+      roll !== null || pitch !== null || yaw !== null
+    );
+    var isSyncOnly = (sts && !hasSensorReading);
+    var hasTelemetry = (hasSensorReading || rssiVal !== null);
 
     var wifiFlag = boolFlag(kv.WIFI);
     if (dash === 'ON') wifiFlag = true;
     else if (dash === 'OFF') wifiFlag = false;
 
     var hasStateKv = (
-      wifiFlag !== null || kv.DISP !== undefined || kv.SKT !== undefined ||
-      kv.ROBOT !== undefined || kv.MISSION !== undefined || kv.OP !== undefined ||
-      kv.FANM !== undefined || kv.FAN !== undefined || kv.CYC !== undefined
+      sts || wifiFlag !== null || kv.DISP !== undefined || kv.SKT !== undefined ||
+      kv.ROBOT !== undefined || kv.MISSION !== undefined || kv.MON !== undefined || kv.OP !== undefined ||
+      kv.FANM !== undefined || kv.FAN !== undefined || kv.CYC !== undefined ||
+      kv.NEXT !== undefined || kv.START !== undefined || kv.END !== undefined ||
+      kv.RELAYS !== undefined || kv.INT !== undefined || kv.INTERVAL !== undefined
     );
+
+    var nextSec = num(kv.NEXT);
+    var nextSendMs = (nextSec !== null && nextSec > 1700000000) ? Math.round(nextSec) * 1000 : null;
 
     var metaPatch = {};
     if (hasTelemetry || alert || dash === 'ON' || dash === 'OFF' || (!isCmdVerb && hasStateKv)) {
       var dispFlag = boolFlag(kv.DISP);
       var sktFlag = boolFlag(kv.SKT);
       var robotFlag = boolFlag(kv.ROBOT);
-      var misFlag = boolFlag(kv.MISSION);
+      var misFlag = boolFlag(kv.MISSION !== undefined ? kv.MISSION : kv.MON);
       var intNum = num(kv.INT !== undefined ? kv.INT : kv.INTERVAL);
       if (dispFlag !== null) metaPatch.display = dispFlag;
       if (sktFlag !== null) metaPatch.rs485 = sktFlag;
@@ -873,10 +892,36 @@
         metaPatch.wifiOn = wifiFlag;
       }
       if (misFlag !== null) metaPatch.missionOn = misFlag;
+      if (kv.START) {
+        var msS = parseShortUtcTs(kv.START);
+        if (msS !== null) metaPatch.missionStart = new Date(msS).toISOString();
+      }
+      if (kv.END) {
+        var msE = parseShortUtcTs(kv.END);
+        if (msE !== null) metaPatch.missionEnd = new Date(msE).toISOString();
+      }
       if (intNum !== null && intNum >= 30 && intNum <= 604800) metaPatch.intervalSeconds = Math.round(intNum);
       if (kv.OP !== undefined) metaPatch.powerOn = normDigits(String(kv.OP)).trim() !== '0';
       var cycNum = num(kv.CYC !== undefined ? kv.CYC : kv.CYCLES);
       if (cycNum !== null && cycNum >= 0) metaPatch.batCycles = Math.round(cycNum);
+      if (nextSendMs !== null) {
+        metaPatch.nextSendMs = nextSendMs;
+        metaPatch.nextSendAt = new Date(nextSendMs).toISOString();
+      }
+      if (hasSensorReading && !alert && !sts) {
+        metaPatch.lastSentMs = tsMs;
+        metaPatch.lastSentAt = new Date(tsMs).toISOString();
+      }
+      if (kv.RELAYS) {
+        var relList = String(kv.RELAYS).split(';').map(function (x) {
+          return normDigits(String(x)).replace(/[^\d+]/g, '');
+        }).filter(function (x) { return /^\+?\d{10,15}$/.test(x); });
+        if (relList.length) {
+          metaPatch.recipients = relList;
+          metaPatch.mainIdx = 0;
+          metaPatch.relayPhone = relList[0];
+        }
+      }
       var fanPatch = {};
       if (kv.FAN !== undefined) {
         var fp = String(kv.FAN).split(':');
@@ -900,23 +945,25 @@
       lon: lon,
       alt: num(kv.ALT),
       battery_voltage: bat,
-      solar_voltage: num(kv.SOLAR),
-      current_ma: num(kv.CURR),
-      temp_ext: num(kv.TEMP_EXT !== undefined ? kv.TEMP_EXT : kv.TOUT),
+      solar_voltage: solarV,
+      current_ma: currMa,
+      temp_ext: tempExt,
       temp_in: tempIn,
-      hum_int: num(kv.HUM_INT !== undefined ? kv.HUM_INT : kv.RH),
-      leak: boolFlag(kv.LEAK),
+      hum_int: humInt,
+      leak: leakVal,
       skt: kv.SKT !== undefined ? parseInt(normDigits(kv.SKT), 10) : null,
       op: kv.OP !== undefined ? parseInt(normDigits(kv.OP), 10) : null,
       gps_fix: kv.GPS_FIX || null,
       sat: sat,
-      rssi: num(kv.RSSI),
+      rssi: rssiVal,
       roll: roll,
       pitch: pitch,
       yaw: yaw,
       device_ts: new Date(tsMs).toISOString(),
       raw_sms: uploadBodyWithFullId(trimmed, resolvedId),
-      source: 'pwa_sms'
+      source: 'pwa_sms',
+      next_send_ms: nextSendMs,
+      _isSyncOnly: isSyncOnly
     } : null;
 
     var alerts = [];
@@ -931,10 +978,12 @@
       nack: nack,
       pair: pair,
       dash: dash,
+      sts: sts,
       alert: alert,
       alerts: alerts,
       batTier: batAlertTier(bat),
       tsMs: tsMs,
+      nextSendMs: nextSendMs,
       telemetry: telemetry,
       metaPatch: metaPatch
     };

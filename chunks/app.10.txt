@@ -1,4 +1,33 @@
- from this device', wother: 'Another phone', wotherS: 'Phone I do not have right now',
+مک بویه را چگونه می‌گیرد؟',
+      host: 'میزبان', hostS: 'مدیریت کامل بویه', guest: 'مهمان', guestS: 'فقط مشاهده',
+      online: 'آنلاین', onlineS: 'از راه اینترنت و سرور', offline: 'آفلاین', offlineS: 'بدون اینترنت',
+      near: 'نزدیک بویه', nearS: 'وصل به وای‌فای خود بویه', far: 'دور از بویه', farS: 'پیامک',
+      fphone: 'اتصال به گوشی دریافت‌کننده', fphoneS: 'وای‌فای/هات‌اسپات گوشی‌ای که پیامک را می‌گیرد', fself: 'خودش دریافت‌کننده است', fselfS: 'سیم‌کارت خودش در لیست بویه',
+      fnone: 'از همه دور است', fnoneS: 'نه به بویه و نه به گوشی گیرنده دسترسی دارد',
+      s5: 'کدام گوشی پیامک بویه را می‌گیرد؟', wthis: 'همین گوشی', wthisS: 'لینک از اشتراک میزبان همین گوشی ساخته می‌شود', wother: 'گوشی دیگر', wotherS: 'گوشی‌ای که الان دست من نیست',
+      wifiQ: 'وای‌فای بویه', appQ: 'اپ / داشبورد', stepsT: 'مراحل', qrHint: 'این QR را با دوربین گوشی اسکن کنید.',
+      onlineN: 'آیفون: در PWA باز می‌شود. اندروید: اگر اپ نصب باشد همان اپ، وگرنه سایت.',
+      nearN: 'اول QR وای‌فای بویه را اسکن کنید و وصل شوید، بعد QR دوم (اپ) را. دسترسی نزدیک بویه برای گوشی متصل به شبکه محلی بویه است.',
+      hostPhoneN: 'اول شخص باید به وای‌فای یا هات‌اسپات «گوشی دریافت‌کننده» وصل شود، بعد این QR را اسکن کند.',
+      hoN: 'لینک گوشی دیگر از اینجا ساخته نمی‌شود، چون آدرس محلی آن گوشی فقط روی خودش معلوم است. اشتراک باید روی همان گوشی باز شود.',
+      selfN: 'شمارهٔ شخص باید در لیست شماره‌های واسط بویه ثبت شود (توسط میزبان). متن زیر را برای ثبت بفرستید:',
+      nnN: 'در این وضعیت راهی برای دیدن داده نیست مگر اینکه شماره‌اش در لیست واسط ثبت شود (اپ خودش شماره‌ای اضافه نمی‌کند):',
+      guide: 'برای دیدن داده‌های بویه به صورت آفلاین، شمارهٔ موبایل خود را به میزبان بدهید تا در «لیست شماره‌های واسط» بویه ثبت شود.',
+      ios: 'آیفون (PWA): لینک آنلاین، لینک گوشی دریافت‌کننده، وای‌فای بویه (192.168.4.1) و پیامک آفلاین از طریق شورت‌کات آیفون پشتیبانی می‌شود.',
+      onS1: 'QR را اسکن کنید', onS2: 'اپ/سایت باز می‌شود', onS3: 'وارد شوید یا ثبت‌نام کنید',
+      nrS1: 'QR وای‌فای بویه را اسکن و وصل شوید', nrS2: 'QR دوم (اپ) را اسکن کنید', nrS3: 'داشبورد بویه باز می‌شود',
+      hpS1: 'گوشی دریافت‌کننده: هات‌اسپات را روشن کنید', hpS2: 'گوشی مقابل: به وای‌فای آن گوشی وصل شود', hpS3: 'QR را اسکن کند تا داشبورد باز شود',
+      hoS1: 'روی گوشی دریافت‌کننده، همین «اشتراک‌گذاری» را باز کنید', hoS2: 'همان مسیر را تا QR نهایی بروید', hoS3: 'QR یا لینک را برای او بفرستید',
+      sfS1: 'شمارهٔ موبایل شخص را بگیرید', sfS2: 'میزبان آن را در «لیست شماره‌های واسط» ثبت کند', sfS3: 'بویه از این به بعد پیامک را برای او هم می‌فرستد'
+    },
+    en: {
+      title: 'Share the app and dashboard', s1: 'Who is it for?', s2: 'Does it have internet?', s3: 'Where is it?', s4: 'How does it get buoy SMS?',
+      host: 'Host', hostS: 'Full buoy control', guest: 'Guest', guestS: 'View only',
+      online: 'Online', onlineS: 'Via internet & server', offline: 'Offline', offlineS: 'No internet',
+      near: 'Near the buoy', nearS: 'Join buoy Wi-Fi', far: 'Far from the buoy', farS: 'SMS',
+      fphone: 'Connect to receiver phone', fphoneS: 'Hotspot of phone receiving SMS', fself: 'Receives SMS itself', fselfS: 'SIM is in buoy relay list',
+      fnone: 'Far from everything', fnoneS: 'No access to buoy or receiver phone',
+      s5: 'Which phone receives SMS?', wthis: 'This phone', wthisS: 'Build link from this device', wother: 'Another phone', wotherS: 'Phone I do not have right now',
       wifiQ: 'Buoy Wi-Fi', appQ: 'App / Dashboard', stepsT: 'Steps', qrHint: 'Scan this QR with the phone camera.',
       onlineN: 'Opens PWA on iPhone or web dashboard.',
       nearN: 'Scan the buoy Wi-Fi QR first to join, then scan the second App QR.',
@@ -427,82 +456,4 @@
     Object.keys(map).forEach(function (k) { if ($(k)) $(k).innerHTML = I(map[k][0], map[k][1]); });
     [].forEach.call(document.querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
     $('ctt').innerHTML = I('sl') + ' <span>' + esc(T('controlTitle')) + '</span>';
-    $('dt').innerHTML = I('cmp') + ' <span>' + esc(T('menuTitle')) + '</span>';
-    $('bgsm').innerHTML = '<span class="bars"><i></i><i></i><i></i><i></i></span><span class="lb">GSM</span><span class="val"></span><i class="led"></i>';
-    $('bgps').innerHTML = I('gps') + '<span class="lb">GPS</span><span class="val"></span><i class="led"></i>';
-    $('bcore').innerHTML = I('chip') + '<span class="lb">Core</span><span class="val"></span><i class="led"></i>';
-
-    $('navRecent').innerHTML = I('chart') + '<span>' + esc(T('navRecent')) + '</span>';
-    $('navFleetParent').innerHTML = I('lay') + '<span>' + esc(T('navFleetParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navFleet').innerHTML = I('list') + '<span>' + esc(T('navFleet')) + '</span>';
-    $('navDetail').innerHTML = I('info') + '<span>' + esc(T('navDetail')) + '</span>';
-    $('navSettingsParent').innerHTML = I('gear') + '<span>' + esc(T('navSettingsParent')) + '</span><span class="ch">' + I('chv') + '</span>';
-    $('navSys').innerHTML = I('sl') + '<span>' + esc(T('navSys')) + '</span>';
-    $('navBuoySet').innerHTML = I('life') + '<span>' + esc(T('navBuoySet')) + '</span>';
-    $('navRelay').innerHTML = I('sms') + '<span>' + esc(T('navRelay')) + '</span>';
-    $('navSupport').innerHTML = I('head') + '<span>' + esc(T('navSupport')) + '</span>';
-  }
-
-  $('authThemeBtn').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('thm').onclick = function () { setTheme(theme === 'dark' ? 'light' : 'dark'); };
-  $('snd').onclick = toggleSound;
-  $('mb').onclick = function () { dr(true); };
-  $('dx').onclick = $('sc').onclick = function () { dr(false); };
-  $('dr').onclick = function (e) {
-    var b = e.target.closest('.nl'); if (!b) return;
-    if (b.dataset.sub) { b.classList.toggle('o'); $(b.dataset.sub).classList.toggle('o'); tone(520, 0.1); }
-    else if (b.dataset.sec) showSection(b.dataset.sec);
-  };
-  $('qb').onclick = function (e) { e.stopPropagation(); $('mn2').classList.toggle('s'); };
-  document.addEventListener('click', function () {
-    $('mn2').classList.remove('s');
-    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { m.classList.remove('s'); });
-  });
-  var mvOrigParent = null, mvOrigNext = null;
-  function toggleMapFs(forceState) {
-    var m = $('mv'); if (!m) return;
-    var next = typeof forceState === 'boolean' ? forceState : !m.classList.contains('fs');
-    if (next && m.parentNode !== document.body) {
-      mvOrigParent = m.parentNode;
-      mvOrigNext = m.nextSibling;
-      document.body.appendChild(m);
-    } else if (!next && mvOrigParent && m.parentNode === document.body) {
-      mvOrigParent.insertBefore(m, mvOrigNext || null);
-    }
-    m.classList.toggle('fs', next);
-    document.body.classList.toggle('map-fs', next);
-    if ($('fs')) $('fs').innerHTML = I(next ? 'x' : 'exp');
-    if (liveMap) {
-      setTimeout(function () { liveMap.invalidateSize(true); }, 40);
-      setTimeout(function () { liveMap.invalidateSize(true); }, 220);
-    }
-  }
-  $('fs').onclick = function () { toggleMapFs(); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('mv') && $('mv').classList.contains('fs')) toggleMapFs(false); });
-  $('cp').onclick = function () { copyText($('valCoords').textContent); toastKey('copied'); };
-  $('bq').onclick = function (e) {
-    var r = e.target.closest('[data-rm]');
-    if (r) { var q = batchQ.splice(+r.dataset.rm, 1)[0]; if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); renderBatchQ(); return; }
-    if (e.target.closest('#bqx')) { bqOpen = !bqOpen; renderBatchQ(); return; }
-    if (e.target.closest('#bqn')) { batchQ.forEach(function (q) { if (q.k && $(q.k)) $(q.k).classList.remove('q'); if (q.revertFn) q.revertFn(); }); batchQ = []; renderBatchQ(); return; }
-    if (e.target.closest('#bqs')) {
-      var list = batchQ.slice(); batchQ = []; renderBatchQ();
-      if (!list.length) return;
-      var byBuoy = {};
-      list.forEach(function (q) {
-        if (q.k && $(q.k)) $(q.k).classList.remove('q');
-        var bid = q.buoyId || (curB() && curB().id) || '';
-        if (!byBuoy[bid]) byBuoy[bid] = [];
-        byBuoy[bid].push(q);
-      });
-      Object.keys(byBuoy).forEach(function (bid) {
-        var grp = byBuoy[bid];
-        var tb = buoys.find(function (x) { return x.id === bid; }) || curB();
-        if (!tb) return;
-        // Single queued command in Online mode runs unified SMS-first + server fallback; multiple commands open 1 compact SMS first then notify server fallback
-        if (grp.length === 1 && grp[0].k && connMode === 'online') {
-          executeSwitchCmd(grp[0].k, grp[0].to);
-          return;
-        }
-        if (grp.length === 1 && !grp[0].k && grp[0].kind && connMode === 'online') {
-        
+    $('dt').i

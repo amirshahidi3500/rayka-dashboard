@@ -1,4 +1,16 @@
-p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
+   hostAuthMode = m;
+    $('btnModeLogin').classList.toggle('on', m === 'login');
+    $('btnModeSignup').classList.toggle('on', m === 'signup');
+    $('hostSubSeg').style.display = m === 'forgot' ? 'none' : 'flex';
+    $('hostLoginForm').style.display = m === 'login' ? 'flex' : 'none';
+    $('hostSignupForm').style.display = m === 'signup' ? 'flex' : 'none';
+    $('hostForgotForm').style.display = m === 'forgot' ? 'flex' : 'none';
+    syncAuthFormInputsState();
+    hideAuthError();
+    tone(500, 0.1);
+  };
+  window.backForgot1 = function () { $('forgotStep2').style.display = 'none'; $('forgotStep1').style.display = 'flex'; hideAuthError(); };
+  window.backSignup1 = function () { $('signupStep2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
   window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
 
   /* Native browser / OS Password Manager (Google / Apple Keychain) handles credential suggestions directly on #hostEmail/#hostPass */
@@ -515,11 +527,19 @@ p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthEr
 
     var tsMs = t.device_ts ? Date.parse(t.device_ts) : Date.now();
     if (isNaN(tsMs)) tsMs = Date.now();
-    if (opts.alreadyOnServer && b.hasData && b.lastTelTs && tsMs < b.lastTelTs) return false;
-    var isNewPacket = !b.lastTelTs || tsMs > b.lastTelTs;
+    if (opts.alreadyOnServer && !opts.forceRefresh && b.hasData && b.lastTelTs && tsMs < b.lastTelTs) return false;
+    var isSyncOnly = !!(t._isSyncOnly || isSyncOnlyTelemetryRow(t));
+    var isLive = !!t._live;
+    var isNewPacket = !isSyncOnly && (!b.lastTelTs || tsMs > b.lastTelTs);
 
-    if (t.lat !== null && t.lat !== undefined) b.lat = Number(t.lat);
-    if (t.lon !== null && t.lon !== undefined) b.lon = Number(t.lon);
+    if (t.lat !== null && t.lat !== undefined && t.lon !== null && t.lon !== undefined) {
+      b.lat = Number(t.lat);
+      b.lon = Number(t.lon);
+    } else if (isLive) {
+      b.lat = null;
+      b.lon = null;
+    }
+
     if (t.battery_voltage !== null && t.battery_voltage !== undefined) {
       b.vbat = Number(t.battery_voltage);
       b.soc = S.estimateSocFromVoltage ? S.estimateSocFromVoltage(b.vbat) : Math.max(0, Math.min(100, Math.round(((b.vbat - 6.0) / 2.0) * 100)));
@@ -527,14 +547,39 @@ p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthEr
         b.sw.sp = false;
         b.meta = Object.assign({}, b.meta || {}, { robot: false });
       }
+    } else if (isLive) {
+      b.vbat = null;
+      b.soc = null;
     }
+
     if (t.temp_in !== null && t.temp_in !== undefined) b.ti = Number(t.temp_in);
+    else if (isLive) b.ti = null;
+
     if (t.temp_ext !== null && t.temp_ext !== undefined) b.to = Number(t.temp_ext);
+    else if (isLive) b.to = null;
+
     if (t.hum_int !== null && t.hum_int !== undefined) b.rh = Number(t.hum_int);
+    else if (isLive) b.rh = null;
+
     if (t.current_ma !== null && t.current_ma !== undefined) b.curr = Number(t.current_ma);
+    else if (isLive) b.curr = null;
+
     if (t.bat_cycles !== null && t.bat_cycles !== undefined && isFinite(Number(t.bat_cycles))) b.batCycles = Number(t.bat_cycles);
-    if (t.rssi !== null && t.rssi !== undefined) { b.rssi = Number(t.rssi); b.gsm = 1; }
+
+    if (t.rssi !== null && t.rssi !== undefined) {
+      if (isLive || !b.lastRssiTs || tsMs >= b.lastRssiTs) {
+        b.rssi = Number(t.rssi);
+        b.gsm = 1;
+        if (!isLive) b.lastRssiTs = tsMs;
+      }
+    } else if (isLive) {
+      b.rssi = null;
+      b.gsm = 0;
+    }
+
     if (t.sat !== null && t.sat !== undefined) { b.sat = Number(t.sat); }
+    else if (isLive) { b.sat = 0; }
+
     if ((t.roll == null || t.pitch == null || t.yaw == null) && t.raw_sms && S.parseRaykaSms) {
       var fp = S.parseRaykaSms(t.raw_sms, buoys);
       if (fp && fp.telemetry) {
@@ -543,26 +588,54 @@ p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthEr
         if (t.yaw == null && fp.telemetry.yaw != null) t.yaw = fp.telemetry.yaw;
       }
     }
-    if (t.roll !== null && t.roll !== undefined && isFinite(Number(t.roll))) { b.roll = Number(t.roll); }
-    if (t.pitch !== null && t.pitch !== undefined && isFinite(Number(t.pitch))) { b.pitch = Number(t.pitch); }
-    if (t.yaw !== null && t.yaw !== undefined && isFinite(Number(t.yaw))) { b.yaw = Number(t.yaw); }
+    if (isLive && t.roll == null && t.pitch == null && t.yaw == null) {
+      b.roll = null; b.pitch = null; b.yaw = null;
+    } else {
+      if (t.roll !== null && t.roll !== undefined && isFinite(Number(t.roll))) b.roll = Number(t.roll);
+      else if (isLive) b.roll = null;
+      if (t.pitch !== null && t.pitch !== undefined && isFinite(Number(t.pitch))) b.pitch = Number(t.pitch);
+      else if (isLive) b.pitch = null;
+      if (t.yaw !== null && t.yaw !== undefined && isFinite(Number(t.yaw))) b.yaw = Number(t.yaw);
+      else if (isLive) b.yaw = null;
+    }
+
     if (t.gps_fix !== null && t.gps_fix !== undefined) {
       b.gpsFix = t.gps_fix;
-      b.gps = (t._live && t.gps_fix === 'NO') ? 0 : ((t.gps_fix && t.gps_fix !== '0' && t.gps_fix !== 'NO') ? 1 : b.gps);
+      b.gps = (isLive && t.gps_fix === 'NO') ? 0 : ((t.gps_fix && t.gps_fix !== '0' && t.gps_fix !== 'NO') ? 1 : (isLive ? 0 : b.gps));
+    } else if (t.lat !== null && t.lon !== null) {
+      b.gps = 1;
+    } else if (isLive) {
+      b.gpsFix = 'NO';
+      b.gps = 0;
     }
-    else if (t.lat !== null && t.lon !== null) { b.gps = 1; }
-    if (t.leak !== null && t.leak !== undefined) { b.leak = t.leak ? 'WET' : 'DRY'; }
 
-    b.lastUpdate = t.device_ts || new Date(tsMs).toISOString();
-    b.lastTelTs = Math.max(b.lastTelTs || 0, tsMs);
-    b.hasData = true;
-    b.meta = b.meta || {};
-    if (b.meta.status !== 'has_data') {
-      b.meta.status = 'has_data';
-      b.pairStatus = 'has_data';
-      if (role === 'host' && !opts.fastLive) saveBuoyMeta(b);
+    if (t.leak !== null && t.leak !== undefined) { b.leak = t.leak ? 'WET' : 'DRY'; }
+    else if (isLive) { b.leak = null; }
+
+    if (t.last_sent_ms != null && isFinite(Number(t.last_sent_ms)) && Number(t.last_sent_ms) > 1700000000000) {
+      b.lastSentMs = Math.max(b.lastSentMs || 0, Number(t.last_sent_ms));
     }
-    if (!opts.skipIdb && S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
+    if (t.next_send_ms != null && isFinite(Number(t.next_send_ms)) && Number(t.next_send_ms) > 1700000000000) {
+      b.nextSendMs = Number(t.next_send_ms);
+    }
+
+    if (!isSyncOnly) {
+      b.lastUpdate = t.device_ts || new Date(tsMs).toISOString();
+      if (!isLive) {
+        b.lastTelTs = Math.max(b.lastTelTs || 0, tsMs);
+        if (!(t.raw_sms && /ALERT=/i.test(t.raw_sms))) {
+          b.lastSentMs = Math.max(b.lastSentMs || 0, tsMs);
+        }
+      }
+      b.hasData = true;
+      b.meta = b.meta || {};
+      if (b.meta.status !== 'has_data') {
+        b.meta.status = 'has_data';
+        b.pairStatus = 'has_data';
+        if (role === 'host' && !opts.fastLive) saveBuoyMeta(b);
+      }
+    }
+    if (!opts.skipIdb && !isSyncOnly && S.cacheTelemetryLocally) S.cacheTelemetryLocally(t, !!opts.alreadyOnServer);
     if (t.battery_voltage !== null && t.battery_voltage !== undefined) {
       clearAckLatchOnRecovery(b.id, Number(t.battery_voltage), t.leak);
     } else if (t.leak === false) {
@@ -627,6 +700,10 @@ p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthEr
     if (b.meta.anchorWeightKg != null) b.ancW = b.meta.anchorWeightKg;
     if (b.meta.powerCapacityMah != null) b.batCap = b.meta.powerCapacityMah;
     if (b.meta.batCycles != null) b.batCycles = Number(b.meta.batCycles);
+    var mLastMs = Number(b.meta.lastSentMs || (b.meta.lastSentAt ? Date.parse(b.meta.lastSentAt) : 0) || 0);
+    if (mLastMs > 1700000000000) b.lastSentMs = Math.max(b.lastSentMs || 0, mLastMs);
+    var mNextMs = Number(b.meta.nextSendMs || (b.meta.nextSendAt ? Date.parse(b.meta.nextSendAt) : 0) || 0);
+    if (mNextMs > 1700000000000) b.nextSendMs = mNextMs;
     b.day = calcMissionDay(b.msStart, b.msEnd);
     if (opts.fastLive) persistBuoySnapshotFast(); else persistBuoySnapshot();
     if (b.id === activeBuoyId) applyBuoy(b.id, opts.skipFocus ? { skipFocus: true } : undefined);
@@ -663,63 +740,4 @@ p2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthEr
           nb.meta = Object.assign({}, nb.meta || {}, old.meta || {});
           if (old.sw) nb.sw = Object.assign({}, nb.sw, old.sw);
           if (old.fan) nb.fan = Object.assign({}, nb.fan, old.fan);
-          if (typeof old.missionOn === 'boolean') nb.missionOn = old.missionOn;
-          if (old.msStart) nb.msStart = old.msStart;
-          if (old.msEnd) nb.msEnd = old.msEnd;
-          if (old.intervalSec) nb.intervalSec = old.intervalSec;
-          if (Array.isArray(old.recipients) && old.recipients.length) nb.recipients = old.recipients.slice();
-          if (typeof old.mainIdx === 'number') nb.mainIdx = old.mainIdx;
-          if (old.relay) nb.relay = old.relay;
-          if (old.batCycles != null) nb.batCycles = old.batCycles;
-        }
-        if (old && old.hasData) {
-          ['lat', 'lon', 'vbat', 'soc', 'ti', 'to', 'rh', 'curr', 'rssi', 'sat', 'roll', 'pitch', 'yaw', 'gsm', 'gps', 'leak', 'lastUpdate', 'lastTelTs', 'hasData'].forEach(function (k) {
-            if (old[k] !== null && old[k] !== undefined) nb[k] = old[k];
-          });
-          if (nb.pairStatus === 'connected') nb.pairStatus = 'has_data';
-        }
-        return nb;
-      });
-      if (!buoys.some(function (x) { return x.id === activeBuoyId; })) {
-        activeBuoyId = buoys[0] ? buoys[0].id : null;
-        pendingBuoyId = activeBuoyId;
-        detailBuoyId = activeBuoyId;
-      }
-      persistBuoySnapshot();
-      applyBuoy(activeBuoyId);
-      if (window.SayraImuHorizon) window.SayraImuHorizon.redrawNow();
-      renderFleet();
-      startPairPoll();
-    } catch (e) {}
-  }
-
-  async function fetchLatestTelemetryForAllBuoys() {
-    if (!S.sb || !S.ready || !buoys.length || navigator.onLine === false) return;
-    try {
-      var ids = buoys.map(function (b) { return b.id; });
-      var res = await S.sb.from('telemetry').select('*').in('buoy_id', ids)
-        .order('device_ts', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false }).limit(500);
-      if (res.error || !Array.isArray(res.data)) return;
-      if (S.cacheTelemetryBatchLocally && res.data.length) {
-        S.cacheTelemetryBatchLocally(res.data, true);
-      }
-      var seen = {};
-      res.data.forEach(function (r) {
-        if (seen[r.buoy_id]) return;
-        seen[r.buoy_id] = true;
-        applyTelemetryRecord(r, { alreadyOnServer: true, silent: true, skipIdb: true });
-      });
-    } catch (e) {}
-  }
-
-  async function syncBuoyStatesFromBackend() {
-    if (!S.sb || !S.ready || !currentUser || !buoys.length || navigator.onLine === false) return;
-    try {
-      var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
-      var res = await S.sb.from('buoys').select('id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number').eq('owner_id', ownerId);
-      if (!res.error && Array.isArray(res.data)) res.data.forEach(applyBuoyRowState);
-    } catch (e) {}
-  }
-
-  async functio
+          if (typeof old.missionOn === 'boolean') nb.missionOn = old.

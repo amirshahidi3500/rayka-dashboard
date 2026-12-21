@@ -1,4 +1,78 @@
-function (id) {
+d: b.id, phone: b.sim, applyFn: applyFn, revertFn: revertFn
+        });
+        renderBatchQ();
+      }},
+      { label: T('sendBtn'), cls: 'btn-pri', fn: function () {
+        if (apiKind) {
+          runUnifiedCommand(b, apiKind, apiParams, smsBody, applyFn, revertFn, cmdLabel);
+        } else {
+          if (applyFn) applyFn();
+          recordOutboxItem(b.sim, '', smsBody, b.id, 'wait');
+          if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, smsBody);
+          toastKey('cmdSentOk', 'ok', { lbl: cmdLabel });
+        }
+      }}
+    ]);
+  }
+  window.triggerInstantTelem = function () {
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var btn = $('btnTelem'), bar = $('bar-telem');
+    dispatchCommandSms(T('ctlTelem'), 'RAYKA:SET,ID=' + b.id + ',TELEM=1', b, function () {
+      if (btn) btn.classList.add('busy');
+      if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendingBtn');
+      if (bar) bar.classList.add('run');
+      setTimeout(function () {
+        if (btn) btn.classList.remove('busy');
+        if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendBtn');
+        if (bar) bar.classList.remove('run');
+      }, 1200);
+    }, null, 'telem', {}, ['TELEM=1']);
+  };
+
+  /* ---------------- Fleet Management ---------------- */
+  window.renderFleet = function () {
+    var grid = $('fleetGrid'), isHost = role === 'host', isOff = connMode !== 'online' || navigator.onLine === false;
+    $('btnAddBuoy').style.display = isHost ? '' : 'none';
+    $('fleetLockNote').style.display = (!isHost || isOff) ? 'block' : 'none';
+    $('fleetLockNote').textContent = !isHost ? T('fleetGuestLock') : T('fleetOffLock');
+
+    var stLabel = {
+      has_data: [T('stHasData'), 'var(--gr)'],
+      connected: [T('stConnected'), 'var(--bl)'],
+      pending_buoy: [T('stPendingBuoy'), 'var(--am)'],
+      pending_host: [T('stPendingHost'), 'var(--am)']
+    };
+    grid.innerHTML = buoys.map(function (b) {
+      var st = stLabel[b.pairStatus] || stLabel.connected;
+      var active = b.id === pendingBuoyId;
+      var menu = isHost ? (
+        '<div class="bc-dots" onclick="event.stopPropagation()">' +
+          '<button type="button" class="ib" style="width:30px;height:30px" onclick="toggleBuoyMenu(\'' + b.id + '\')">⋮</button>' +
+          '<div class="bc-menu" id="bmenu-' + b.id + '">' +
+            (b.pairStatus === 'pending_host' ? '<button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
+            (b.pairStatus === 'pending_buoy' ? '<button type="button" onclick="openModal(\'pairPassModal\',\'' + b.id + '\')">' + T('menuPairPass') + '</button>' : '') +
+            '<button type="button" onclick="openModal(\'editModal\',\'' + b.id + '\')">' + T('menuEdit') + '</button>' +
+            '<button type="button" class="dng" onclick="deleteDemoBuoy(\'' + b.id + '\')">' + T('menuDelete') + '</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+      return '<div class="g buoy-card ' + (active ? 'active' : '') + '" onclick="previewFleetBuoy(\'' + b.id + '\')">' +
+        '<div class="bc-top">' +
+          '<span class="bc-id">' + I('an', 14) + ' ' + esc(b.id) + '</span>' +
+          menu +
+        '</div>' +
+        '<div class="bc-st-row"><span class="pill-badge" style="--c:' + st[1] + '">' + esc(st[0]) + '</span></div>' +
+        '<div style="font-weight:800;font-size:.94rem;overflow-wrap:anywhere">' + esc(bName(b)) + '</div>' +
+        '<div style="font-size:.75rem;color:var(--mu);margin-top:2px;overflow-wrap:anywhere">' + esc(bPlace(b)) + '</div>' +
+        '<div class="bc-foot"><span>' + T('voltageLbl') + ' <b class="ltr">' + F(b.vbat, 1) + ' V</b></span><span class="pill-badge" style="--c:' + socToColor(b.soc) + '">' + F(b.soc) + (lang === 'en' ? '%' : '٪') + '</span></div>' +
+      '</div>';
+    }).join('');
+  };
+  window.previewFleetBuoy = function (id) { pendingBuoyId = id; renderFleet(); };
+  window.openBuoyDetail = function (id) { detailBuoyId = id; showSection('buoy-detail'); };
+  window.toggleBuoyMenu = function (id) {
     [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { if (m.id !== 'bmenu-' + id) m.classList.remove('s'); });
     var el = $('bmenu-' + id); if (el) el.classList.toggle('s');
   };
@@ -52,6 +126,8 @@ function (id) {
 
   function normalizeDetailRows(rawRows, b) {
     if (!Array.isArray(rawRows) || !rawRows.length) return [];
+    rawRows = rawRows.filter(function (r) { return !isSyncOnlyTelemetryRow(r); });
+    if (!rawRows.length) return [];
     var baseLat = null, baseLon = null;
     rawRows.forEach(function (r) {
       if (baseLat === null && r.lat != null && r.lon != null) { baseLat = Number(r.lat); baseLon = Number(r.lon); }
@@ -70,7 +146,7 @@ function (id) {
         curr: r.current_ma != null ? Number(r.current_ma) : null,
         rssi: r.rssi != null ? Number(r.rssi) : null,
         drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
-        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
+        ti: r.temp_in != null ? Number(r.temp_in) : null,
         rh: r.hum_int != null ? Number(r.hum_int) : null,
         to: r.temp_ext != null ? Number(r.temp_ext) : null,
         lat: la,
@@ -465,82 +541,4 @@ function (id) {
     b.batCap = v;
     b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
     saveBuoyMeta(b);
-    renderDetailAll();
-    toastKey('saved');
-  };
-
-  function mountDetailChartCanvas(d, rows) {
-    var body = $('accB-' + d.id); if (!body) return;
-    if (d.soon) { body.innerHTML = '<p class="note-muted">' + T('dSoonNote') + '</p>'; return; }
-    if (!rows.length) { body.innerHTML = '<p class="note-muted">' + T('xlNoData') + '</p>'; return; }
-    body.innerHTML = '<div class="acc-cw"><canvas></canvas></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm btn-xl" onclick="exportChartExcel(\'' + d.id + '\')">' + T('xlDownload') + '</button></div>';
-    if (typeof Chart === 'undefined') return;
-    var tickCol = theme === 'dark' ? '#8aa7b4' : '#4b6775';
-    var yScale = { ticks: { color: tickCol }, grid: { color: 'rgba(148,163,184,.16)' } };
-    if (d.id === 'bat') {
-      yScale.suggestedMin = 5.8;
-      yScale.suggestedMax = 8.0;
-    }
-    var cfg = {
-      type: 'line',
-      _isBatChart: d.id === 'bat',
-      plugins: [detailCursorPlugin],
-      data: {
-        labels: rows.map(function (r) { return r.lbl; }),
-        datasets: Array.isArray(d.datasets) ? d.datasets.map(function (ds) {
-          return { label: ds.label, data: ds.data, borderColor: ds.color, backgroundColor: ds.color + '1a', fill: false, tension: 0.3, borderWidth: 1.9, pointRadius: rows.length > 40 ? 1 : 2.5, pointHoverRadius: 5 };
-        }) : [{ label: d.lbl, data: d.data, borderColor: d.col, backgroundColor: d.col + '26', fill: true, tension: 0.3, borderWidth: 2, pointRadius: rows.length > 40 ? 1 : 2.8, pointHoverRadius: 5 }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { display: !!(Array.isArray(d.datasets) && d.datasets.length > 1), labels: { color: tickCol } } },
-        scales: { x: { ticks: { color: tickCol, maxTicksLimit: 6 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: yScale },
-        onClick: function (e, els) { if (els && els.length) pickDetailSample(els[0].index); }
-      }
-    };
-    detailCharts[d.id] = new Chart(body.querySelector('canvas').getContext('2d'), cfg);
-  }
-
-  var chartIo = null;
-  function renderDetailBoxes(rows) {
-    var b = detB();
-    rows = rows || getFilteredDetailRows(b);
-    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
-    Object.keys(detailCharts).forEach(function (k) { if (detailCharts[k]) detailCharts[k].destroy(); });
-    detailCharts = {};
-    if (chartIo) { chartIo.disconnect(); chartIo = null; }
-
-    var defs = detailDefs(b, s, rows);
-    $('detailBoxes').innerHTML = defs.map(function (d) {
-      var open = detailOpen.has(d.id);
-      return '<div class="acc ' + (open ? 'open' : '') + '" data-did="' + d.id + '">' +
-        '<button type="button" class="acc-h" onclick="toggleDetAcc(\'' + d.id + '\')">' +
-          '<span style="color:' + d.col + ';display:flex">' + I(d.ic) + '</span>' +
-          '<span>' + esc(d.title) + '</span>' +
-          '<span class="acc-v" id="accHeadVal-' + d.id + '">' + esc(d.val) + '</span>' +
-          '<span class="acc-ch">' + I('chv', 16) + '</span>' +
-        '</button>' +
-        '<div class="acc-b" id="accB-' + d.id + '"' + (open ? '' : ' hidden') + '></div>' +
-      '</div>';
-    }).join('');
-
-    /* Draw opened charts immediately when visible or on scroll into view */
-    var drawDef = function (d) { if (detailOpen.has(d.id) && !detailCharts[d.id]) mountDetailChartCanvas(d, rows); };
-    if ('IntersectionObserver' in window) {
-      chartIo = new IntersectionObserver(function (entries) {
-        entries.forEach(function (ent) {
-          if (!ent.isIntersecting) return;
-          var id = ent.target.getAttribute('data-did');
-          var d = defs.find(function (x) { return x.id === id; });
-          if (d) drawDef(d);
-          chartIo.unobserve(ent.target);
-        });
-      }, { rootMargin: '180px' });
-      defs.forEach(function (d) {
-        if (detailOpen.has(d.id)) {
-          var box = $('detailBoxes').querySelector('[data-did="' + d.id + '"]');
-          if (box) {
-            var r = box.getBoundingClientRect();
-            if (r.top < (window.innerHeight || 900) + 180) drawDef(d);
-            else chartIo.observe(box)
+    renderDetailAll(
