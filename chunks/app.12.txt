@@ -1,0 +1,63 @@
+diff = b.nextSendMs - Date.now();
+        rem = diff > 0 ? diff : (ivMs - ((-diff) % ivMs));
+      } else {
+        var baseMs = b.lastSentMs || b.lastTelTs || 0;
+        if (baseMs > 0) rem = ivMs - ((Date.now() - baseMs) % ivMs);
+      }
+      if (rem !== null) {
+        var h = Math.floor(rem / 3600000), m = Math.floor(rem % 3600000 / 60000), s = Math.floor(rem % 60000 / 1000);
+        var z = function (n) { return F(n).padStart(2, F(0)); };
+        nxVal = z(h) + ':' + z(m) + ':' + z(s);
+      }
+    }
+    if ($('nx') && nxVal !== lastNxTxt) { lastNxTxt = nxVal; $('nx').textContent = nxVal; }
+    var nowVal = d.toLocaleDateString(dateLocale()) + ' · ' + d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if ($('now') && nowVal !== lastNowTxt) { lastNowTxt = nowVal; $('now').textContent = nowVal; }
+  }
+
+  function handleUrlStartupParams() {
+    try {
+      var sp = new URLSearchParams(location.search || '');
+      var hm = sp.get('hm') || sp.get('mobile'), ref = sp.get('ref'), rParam = sp.get('role');
+      if (ref || rParam === 'guest') {
+        selectRole('guest');
+        if (hm && $('guestMobile')) $('guestMobile').value = hm;
+        if (ref && $('guestRef')) $('guestRef').value = ref;
+      }
+      var smsIn = sp.get('sms_in') || sp.get('sms');
+      if (smsIn) {
+        parseAndApplySayraSms(smsIn, 'Shortcut URL');
+        sp.delete('sms_in'); sp.delete('sms'); sp.delete('from'); sp.delete('sender');
+        var qs = sp.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      }
+      if (window.__RAYKA_LOCAL) {
+        var lr = window.__RAYKA_LOCAL.role || 'guest';
+        localServerUrl = location.origin;
+        currentUser = { role: lr, uid: 'local-' + lr, username: lr === 'host' ? 'میزبان محلی' : 'مهمان محلی', local: true };
+        connMode = 'sms'; smsReceiver = 'proxy';
+        enterApp(lr);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  document.body.classList.toggle('ios-pwa', !!(S.isIOS && S.isIOS() && !window.RaykaNative));
+  if (isIOS() && !window.RaykaNative) ensureIosTap();
+  mountIcons();
+  syncThemeUI();
+  syncAuthFormInputsState();
+  renderSmsSetupSteps();
+  mountIosFilmPlayer('smsInlineFilm');
+  if (window.renderSavedLogins) renderSavedLogins();
+  tickClk(true);
+  setInterval(function () { if (!document.hidden) tickClk(false); }, 1000);
+
+  /* Strict Credential Entry: never auto-enter dashboard on reload/launch; always require password or Autofill */
+  (async function bootSession() {
+    if (S.hydrateOfflineCachesFromIdb) { try { await S.hydrateOfflineCachesFromIdb(); } catch (e) {} }
+    if (window.renderSavedLogins) renderSavedLogins();
+    handleUrlStartupParams();
+  })();
+})();

@@ -1,4 +1,58 @@
-missionOn;
+ssionEnd).slice(0, 16);
+    if (typeof b.meta.missionOn === 'boolean') b.missionOn = b.meta.missionOn;
+    if (Array.isArray(b.meta.recipients)) {
+      b.recipients = uniqPhonesList(b.meta.recipients);
+      delete pendingRelayByBuoy[b.id];
+    }
+    if (typeof b.meta.mainIdx === 'number') b.mainIdx = Math.max(0, Math.min(b.meta.mainIdx, Math.max(0, b.recipients.length - 1)));
+    if (b.recipients.length && b.mainIdx >= 0 && b.mainIdx < b.recipients.length) b.relay = b.recipients[b.mainIdx];
+    if (b.meta.robotWeightKg != null) b.robotW = b.meta.robotWeightKg;
+    if (b.meta.anchorLengthM != null) b.ancLen = b.meta.anchorLengthM;
+    if (b.meta.anchorWeightKg != null) b.ancW = b.meta.anchorWeightKg;
+    if (b.meta.powerCapacityMah != null) b.batCap = b.meta.powerCapacityMah;
+    if (b.meta.batCycles != null) b.batCycles = Number(b.meta.batCycles);
+    var mLastMs = Number(b.meta.lastSentMs || (b.meta.lastSentAt ? Date.parse(b.meta.lastSentAt) : 0) || 0);
+    if (mLastMs > 1700000000000) b.lastSentMs = Math.max(b.lastSentMs || 0, mLastMs);
+    var mNextMs = Number(b.meta.nextSendMs || (b.meta.nextSendAt ? Date.parse(b.meta.nextSendAt) : 0) || 0);
+    if (mNextMs > 1700000000000) b.nextSendMs = mNextMs;
+    b.day = calcMissionDay(b.msStart, b.msEnd);
+    if (opts.fastLive) persistBuoySnapshotFast(); else persistBuoySnapshot();
+    if (b.id === activeBuoyId) applyBuoy(b.id, opts.skipFocus ? { skipFocus: true } : undefined);
+    if (curSection === 'buoy-settings' && $('bsBuoySelect') && $('bsBuoySelect').value === b.id) {
+      var ae = document.activeElement;
+      if (!(ae && $('phoneRows') && $('phoneRows').contains(ae) && ae.tagName === 'INPUT')) renderPhoneRows(b);
+      if (!(ae && $('sec-buoy-settings').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) loadBuoySettingsForm(true);
+    }
+    if (!opts.fastLive && !opts.skipRender) renderFleet();
+    return true;
+  }
+
+  async function loadFleetFromServer() {
+    if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) return;
+    var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
+    if (!ownerId) return;
+    try {
+      var res = await S.sb.from('buoys').select('*').eq('owner_id', ownerId);
+      if (res.error || !Array.isArray(res.data)) return;
+      var prevById = {};
+      buoys.forEach(function (x) { prevById[x.id] = x; });
+      var list = res.data;
+      if (!list.length && buoys.length && connMode !== 'online') return;
+
+      var dirtyMap = (S.getDirtyMap && S.getDirtyMap()) || {};
+      buoys = list.map(function (row) {
+        var old = prevById[row.id];
+        var nb = makeEmptyBuoy(row);
+        var dirty = dirtyMap[row.id];
+        var sMeta = (row.meta && typeof row.meta === 'object') ? row.meta : {};
+        var sTs = Number(sMeta._metaTs || (sMeta.updatedAt ? Date.parse(sMeta.updatedAt) : 0) || 0);
+        var oldTs = Number((old && old.meta && old.meta._metaTs) || 0);
+        var keepLocalMeta = !!(old && ((dirty && dirty.updatedAt && dirty.updatedAt > sTs) || oldTs > sTs));
+        if (keepLocalMeta) {
+          nb.meta = Object.assign({}, nb.meta || {}, old.meta || {});
+          if (old.sw) nb.sw = Object.assign({}, nb.sw, old.sw);
+          if (old.fan) nb.fan = Object.assign({}, nb.fan, old.fan);
+          if (typeof old.missionOn === 'boolean') nb.missionOn = old.missionOn;
           if (old.msStart) nb.msStart = old.msStart;
           if (old.msEnd) nb.msEnd = old.msEnd;
           if (old.intervalSec) nb.intervalSec = old.intervalSec;
@@ -61,11 +115,48 @@ missionOn;
   }
 
   async function syncBuoyStatesFromBackend() {
-    if (!S.sb || !S.ready || !currentUser || !buoys.length || navigator.onLine === false) return;
+    if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) return;
     try {
       var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
-      var res = await S.sb.from('buoys').select('id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number').eq('owner_id', ownerId);
-      if (!res.error && Array.isArray(res.data)) res.data.forEach(applyBuoyRowState);
+      if (!ownerId) return;
+      var res = await S.sb.from('buoys').select('id,owner_id,name,location_name,meta,pair_status,pair_error,relay_phone,sim_number,lat,lon,updated_at').eq('owner_id', ownerId);
+      if (res.error || !Array.isArray(res.data)) return;
+      var pendingDel = {};
+      if (S.getOfflineCmdQueue) {
+        (S.getOfflineCmdQueue() || []).forEach(function (q) { if (q && q.opType === 'delete_buoy' && q.id) pendingDel[q.id] = true; });
+      }
+      var seen = {}, added = false;
+      res.data.forEach(function (row) {
+        if (!row || !row.id || pendingDel[row.id]) return;
+        seen[row.id] = true;
+        clearBuoyDeletedTs(row.id);
+        if (!buoys.some(function (x) { return x.id === row.id; })) {
+          buoys.push(makeEmptyBuoy(row));
+          added = true;
+        }
+        applyBuoyRowState(row, { skipRender: true });
+      });
+      var kept = [], removed = false;
+      buoys.forEach(function (b) {
+        if (seen[b.id] || String(b.id).indexOf('OFF-') === 0 || b._localEsp) {
+          kept.push(b);
+        } else {
+          removed = true;
+          markBuoyDeletedTs(b.id, Date.now());
+          if (S.purgeBuoyIdb) S.purgeBuoyIdb(b.id);
+        }
+      });
+      if (removed) buoys = kept;
+      if (added || removed) {
+        if (!buoys.some(function (x) { return x.id === activeBuoyId; })) activeBuoyId = buoys[0] ? buoys[0].id : null;
+        if (!buoys.some(function (x) { return x.id === pendingBuoyId; })) pendingBuoyId = activeBuoyId;
+        if (!buoys.some(function (x) { return x.id === detailBuoyId; })) detailBuoyId = activeBuoyId;
+        persistBuoySnapshot();
+        applyBuoy(activeBuoyId, { skipFocus: true });
+        renderFleet();
+        if (curSection === 'buoy-settings') loadBuoySettingsForm(true);
+        if (added) { fetchLatestTelemetryForAllBuoys(); startPairPoll(); }
+      }
     } catch (e) {}
   }
 
@@ -291,17 +382,11 @@ missionOn;
           var targetRow = Object.assign({}, snap.buoy);
           var targetTel = snap.live ? Object.assign({}, snap.live) : null;
           var matched = buoys.find(function (x) { return x.id === targetRow.id; });
-          if (!matched && !snap.paired && buoys.length) {
-            var fb = curB();
-            if (fb) {
-              targetRow.id = fb.id;
-              targetRow.name = fb.name || targetRow.name;
-              if (targetTel) targetTel.buoy_id = fb.id;
-              matched = fb;
-            }
-          }
           if (!matched) {
-            buoys.push(makeEmptyBuoy(targetRow));
+            targetRow._localEsp = true;
+            var espB = makeEmptyBuoy(targetRow);
+            espB._localEsp = true;
+            buoys.push(espB);
             applyBuoyRowState(targetRow, { forceEsp: true, skipFocus: false });
             activeBuoyId = targetRow.id; pendingBuoyId = targetRow.id; detailBuoyId = targetRow.id;
             renderFleet();
@@ -371,23 +456,36 @@ missionOn;
     stopOnlinePipeline();
     stopLocalPolling();
     if (connMode === 'online') {
+      var expectedOwner = currentUser ? (currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid) : '';
       if (S.subscribeRealtime && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
-        S.subscribeRealtime(currentUser && currentUser.uid, {
+        S.subscribeRealtime(expectedOwner || (currentUser && currentUser.uid), {
           isHost: role === 'host',
           onTelemetry: function (row) { applyTelemetryRecord(row, { alreadyOnServer: true }); },
           onBuoy: function (row) {
             if (!row || !row.id) return;
-            if (!buoys.some(function (x) { return x.id === row.id; })) {
+            if (expectedOwner && row.owner_id && row.owner_id !== expectedOwner) return;
+            clearBuoyDeletedTs(row.id);
+            var isNewB = !buoys.some(function (x) { return x.id === row.id; });
+            if (isNewB) {
               buoys.push(makeEmptyBuoy(row));
               if (!activeBuoyId) activeBuoyId = row.id;
             }
-            applyBuoyRowState(row);
+            applyBuoyRowState(row, { skipFocus: !isNewB });
+            if (isNewB) {
+              if (curSection === 'buoy-settings') loadBuoySettingsForm(true);
+              fetchLatestTelemetryForAllBuoys();
+            }
           },
           onBuoyDelete: function (oldRow) {
             if (!oldRow || !oldRow.id) return;
+            markBuoyDeletedTs(oldRow.id, Date.now());
             if (S.purgeBuoyIdb) S.purgeBuoyIdb(oldRow.id);
             buoys = buoys.filter(function (x) { return x.id !== oldRow.id; });
-            if (activeBuoyId === oldRow.id) applyBuoy(buoys[0] ? buoys[0].id : null);
+            if (!buoys.some(function (x) { return x.id === activeBuoyId; })) activeBuoyId = buoys[0] ? buoys[0].id : null;
+            if (!buoys.some(function (x) { return x.id === pendingBuoyId; })) pendingBuoyId = activeBuoyId;
+            if (!buoys.some(function (x) { return x.id === detailBuoyId; })) detailBuoyId = activeBuoyId;
+            applyBuoy(activeBuoyId, { skipFocus: true });
+            if (curSection === 'buoy-settings') loadBuoySettingsForm(true);
             persistBuoySnapshot();
             renderFleet();
           },
@@ -396,16 +494,20 @@ missionOn;
           onAlert: function () { fetchAlerts(); }
         });
       }
+      var onlinePollTick = 0;
       onlinePollTimer = setInterval(async function () {
         if (connMode !== 'online' || document.hidden || navigator.onLine === false) return;
         if (S.checkCloudReachable) {
-          var reach = await S.checkCloudReachable(2200);
+          var reach = await S.checkCloudReachable(1800);
           if (!reach) { updateCloudStatusBar(false); return; }
         }
+        onlinePollTick++;
         syncBuoyStatesFromBackend();
-        fetchLatestTelemetryForAllBuoys();
-        if (role === 'host' && S.syncAllToCloud) S.syncAllToCloud({ connMode: connMode, role: role });
-      }, 15000);
+        if (onlinePollTick % 3 === 1) {
+          fetchLatestTelemetryForAllBuoys();
+          if (role === 'host' && S.syncAllToCloud) S.syncAllToCloud({ connMode: connMode, role: role });
+        }
+      }, 4000);
     } else if (connMode === 'esp' || (connMode === 'sms' && smsReceiver === 'proxy')) {
       pollLocalNetwork();
       localPollTimer = setInterval(pollLocalNetwork, connMode === 'esp' ? 350 : 2500);
@@ -612,103 +714,4 @@ missionOn;
       return;
     }
     var hasBat = b.vbat !== null && b.vbat !== undefined && isFinite(Number(b.vbat));
-    var soc = hasBat ? (b.soc != null ? b.soc : S.estimateSocFromVoltage(b.vbat)) : null;
-    $('cb').textContent = T('buoyPrefix') + ': ' + b.id + ' (' + bName(b) + ')';
-    // Island Battery (%)
-    $('ibn').textContent = soc != null ? (F(soc) + (lang === 'en' ? '%' : '٪')) : '—';
-    $('ibf').style.width = (soc != null ? soc : 0) + '%';
-    $('ib').title = hasBat ? (F(b.vbat, 2) + ' V') : '—';
-    // Top Pills
-    var hasRssi = b.rssi !== null && b.rssi !== undefined && isFinite(Number(b.rssi));
-    var bars = !hasRssi ? 0 : (b.rssi > -75 ? 4 : b.rssi > -88 ? 3 : b.rssi > -98 ? 2 : 1);
-    setPill('bgsm', b.gsm, hasRssi ? (b.rssi + '') : '—', b.gsm ? bars : 0);
-    setPill('bgps', b.gps, b.gps && b.sat ? F(b.sat) : '—');
-    setPill('bcore', b.hasData ? 1 : 0, '');
-    // Battery Card (6.0-8.0V scale + 5.8-6.0V alert + <5.8V ESP32 cutoff)
-    $('valBat').textContent = hasBat ? F(b.vbat, 2) : '—';
-    var bCol = soc != null ? socToColor(soc) : '#64748b';
-    var bTailCol = soc != null ? socToColor(Math.max(0, soc - 22)) : '#64748b';
-    var bGrad = $('batGrad');
-    if (bGrad && bGrad.children.length >= 2 && soc != null) {
-      bGrad.children[0].setAttribute('stop-color', bTailCol);
-      for (var gs = 1; gs < bGrad.children.length - 1; gs++) {
-        bGrad.children[gs].setAttribute('stop-color', socToColor(Math.max(0, soc - (bGrad.children.length - 1 - gs) * 6)));
-      }
-      bGrad.children[bGrad.children.length - 1].setAttribute('stop-color', bCol);
-    }
-    var vPct = soc != null ? Math.max(0.02, Math.min(1, soc / 100)) : 0.01;
-    var bArc = $('batArc');
-    bArc.style.strokeDashoffset = (188.5 * (1 - vPct)).toFixed(1);
-    bArc.setAttribute('stroke', (soc != null && soc <= 12) ? bCol : 'url(#batGrad)');
-    bArc.style.filter = 'drop-shadow(0 0 6px ' + bCol + ')';
-    $('valBatStatus').textContent = T((hasBat && b.vbat > 0) ? 'stConnected' : 'stDisconnected');
-    $('valBatStatus').style.color = bCol;
-    if ($('valBatPct')) $('valBatPct').textContent = soc != null ? (F(soc) + (lang === 'en' ? '%' : '٪')) : '—';
-    bArc.closest('.c').style.setProperty('--c', bCol);
-
-    var hasCurr = b.curr !== null && b.curr !== undefined && isFinite(Number(b.curr));
-    var currV = hasCurr ? Number(b.curr) : null;
-    if ($('valBatCurr')) {
-      $('valBatCurr').textContent = hasCurr
-        ? (Math.abs(currV) >= 1000 ? ((currV > 0 ? '+' : '') + F(currV / 1000, 2) + ' A') : ((currV > 0 ? '+' : '') + F(Math.round(currV)) + ' mA'))
-        : '—';
-    }
-    if ($('valBatFlow')) {
-      var flowState = !hasCurr ? 'idle' : (currV < -5 ? 'chg' : currV > 5 ? 'dis' : 'idle');
-      $('valBatFlow').textContent = hasCurr ? T(flowState === 'chg' ? 'batFlowChg' : flowState === 'dis' ? 'batFlowDis' : 'batFlowIdle') : '—';
-      $('valBatFlow').className = hasCurr ? flowState : '';
-    }
-    if ($('valBatHealth')) {
-      var cyc = b.batCycles != null && isFinite(Number(b.batCycles)) ? Number(b.batCycles) : null;
-      $('valBatHealth').textContent = cyc != null ? (F(Math.round(cyc)) + ' ' + T('batCyclesUnit')) : T('batCyclesUnset');
-    }
-
-    var warnPill = $('batWarnPill');
-    if (warnPill) {
-      var tier = hasBat && S.batAlertTier ? S.batAlertTier(b.vbat) : 'none';
-      if (tier === 'low' || tier === 'cutoff') {
-        warnPill.style.display = 'block';
-        warnPill.className = 'bat-warn-pill ' + tier;
-        warnPill.textContent = T(tier === 'cutoff' ? 'batWarnCutoff' : 'batWarnLow');
-      } else {
-        warnPill.style.display = 'none';
-      }
-    }
-
-    // Mission (with start/end dates & remaining hours)
-    b.day = calcMissionDay(b.msStart, b.msEnd);
-    $('mrv').style.strokeDashoffset = (251.3 * (1 - b.day / 14)).toFixed(1);
-    $('mdn').textContent = F(b.day);
-    $('valMisState').textContent = T(b.missionOn ? (b.day >= 14 ? 'misDone' : 'misRunning') : 'misStopped');
-    $('misStartVal').textContent = fmtIsoDate(b.msStart);
-    $('misEndVal').textContent = fmtIsoDate(b.msEnd);
-    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : Date.now();
-    var leftHrs = b.missionOn && isFinite(msEndMs) ? Math.max(0, Math.round((msEndMs - Date.now()) / 3600000)) : 0;
-    $('misLeftHrs').textContent = F(leftHrs) + ' ' + T('hourUnit');
-
-    // GSM
-    var gPc = hasRssi ? Math.max(0.08, Math.min(1, (b.rssi + 110) / 55)) : 0.04;
-    $('gav').style.strokeDashoffset = (188.5 * (1 - gPc)).toFixed(1);
-    $('valRssiArc').textContent = hasRssi ? (b.rssi + ' dBm') : '—';
-    $('rssi').textContent = hasRssi ? (b.rssi + ' dBm') : '—';
-    $('gsmInlineInd').closest('.c').style.setProperty('--c', b.gsm ? 'var(--gr)' : 'var(--am)');
-    [].forEach.call($('gsmInlineInd').querySelectorAll('i'), function (el, idx) { el.classList.toggle('on', idx < bars); });
-
-    // GPS
-    $('gpsInlineInd').closest('.c').style.setProperty('--c', b.gps ? 'var(--gr)' : 'var(--am)');
-    $('sdt').innerHTML = Array.apply(null, Array(12)).map(function (_, k) {
-      return '<i class="' + (k < (b.sat || 0) ? 'on' : '') + '"></i>';
-    }).join('');
-    $('sat').textContent = (b.gps && b.sat) ? F(b.sat) : '—';
-    $('spd').textContent = b.spd || '—';
-    $('valCoords').textContent = (b.lat != null && b.lon != null) ? (Number(b.lat).toFixed(4) + '° N, ' + Number(b.lon).toFixed(4) + '° E') : '—';
-
-    // Attitude / 3D Marine Buoy Horizon (MPU-9250 from 4.ino)
-    var hasAtt = b.roll != null || b.pitch != null || b.yaw != null;
-    var rollV = b.roll != null ? Number(b.roll) : 0;
-    var pitchV = b.pitch != null ? Number(b.pitch) : 0;
-    var streaming = !!(window.SayraImuHorizon && window.SayraImuHorizon.isStreaming && window.SayraImuHorizon.isStreaming());
-    if (window.SayraImuHorizon && !streaming) {
-      window.SayraImuHorizon.setEuler(hasAtt ? b.roll : null, hasAtt ? b.pitch : null, hasAtt ? b.yaw : null);
-    }
-    if ($('attStatePill')) {
+    var soc = hasBat ? (b.s

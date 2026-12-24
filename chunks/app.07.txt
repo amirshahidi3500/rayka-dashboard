@@ -1,4 +1,98 @@
-);
+L =
+      '<div class="cal-hdr">' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
+        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
+      '</div>' +
+      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
+      '<div class="cal-presets">' +
+        '<button type="button" class="' + (detailMode === 'live' ? 'on' : '') + '" onclick="event.stopPropagation(); resetDetailLive()">' + esc(T('detailLiveChip')) + '</button>' +
+        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
+      '</div>';
+  }
+  window.pickCalDay = function (ms) {
+    var d = new Date(ms);
+    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
+    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal').setAttribute('hidden', ''); }
+    detailSelIdx = null; renderCal(); loadDetailData(true);
+  };
+  window.presetRange = function (days) {
+    calTo = new Date(); calFrom = new Date(Date.now() - days * 864e5); detailMode = 'range';
+    detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true);
+  };
+
+  window.renderDetailAll = function () {
+    var b = detB();
+    if (!b) return;
+    var rows = getFilteredDetailRows(b);
+    if (detailSelIdx !== null && detailSelIdx >= rows.length) detailSelIdx = null;
+    $('dStartBtn').textContent = fmtShortDate(calFrom);
+    $('dEndBtn').textContent = fmtShortDate(calTo);
+    if ($('dLiveBtn')) $('dLiveBtn').classList.toggle('on', detailMode === 'live');
+    $('dStartBtn').classList.toggle('on', calOpen && calPick === 'start');
+    $('dEndBtn').classList.toggle('on', calOpen && calPick === 'end');
+    if ($('xlAllScopeNote')) {
+      var fromTxt = detailMode === 'live' ? T('last24h') : (fmtShortDate(calFrom) + ' ' + ($('dTimeFrom').value || '00:00'));
+      var toTxt = detailMode === 'live' ? (lang === 'en' ? 'Now' : 'الان') : (fmtShortDate(calTo) + ' ' + ($('dTimeTo').value || '23:59'));
+      $('xlAllScopeNote').textContent = T('xlAllScope', { from: fromTxt, to: toTxt });
+    }
+
+    var msStartMs = b.msStart ? Date.parse(b.msStart) : Date.now();
+    var msEndMs = b.msEnd ? Date.parse(b.msEnd) : (msStartMs + 14 * 864e5);
+    var pwrP = S.powerParams ? S.powerParams(b) : { cap: b.batCap || 5000, per: 3, standby: 0, startAt: null };
+    var pwr = S.powerModel ? S.powerModel(pwrP, b.intervalSec || 900, pwrP.startAt || msStartMs, msEndMs, Date.now()) : { sends: 0, remSends: 0, consumedMah: 0, remainingMah: pwrP.cap, estV: 7.5, remainingPct: 75, needed: 0, enough: true, maxMore: 0 };
+    var leftDays = Math.max(0, Math.ceil((msEndMs - Date.now()) / 864e5));
+    var leftHrs = Math.max(0, Math.round((msEndMs - Date.now()) / 3600000));
+
+    $('detMisCountdown').textContent = T('dDaysLeft', { n: F(leftDays) });
+    $('detMisStats').innerHTML = [
+      [T('misStartShort'), fmtIsoDate(b.msStart)],
+      [T('misEndShort'), fmtIsoDate(b.msEnd)],
+      [lang === 'en' ? 'Sends Done' : lang === 'ar' ? 'الإرسالات المنجزة' : 'ارسال‌های انجام‌شده', F(pwr.sends)],
+      [lang === 'en' ? 'Sends Left' : lang === 'ar' ? 'الإرسالات المتبقية' : 'ارسال‌های باقی‌مانده', F(pwr.remSends)],
+      [lang === 'en' ? 'Send Interval' : lang === 'ar' ? 'الفاصل الزمني' : 'زمان ثابت ارسال', F(Math.round((b.intervalSec || 900) / 60)) + (lang === 'en' ? 'm' : ' د')],
+      [T('misLeftHrsShort'), F(leftHrs) + ' ' + T('hourUnit')]
+    ].map(function (x) { return '<div class="stat-tile"><small>' + x[0] + '</small><b>' + x[1] + '</b></div>'; }).join('');
+
+    var enough = !!pwr.enough;
+    $('pwBadge').textContent = T(enough ? 'pwEnough' : 'pwNotEnough');
+    $('pwBadge').style.setProperty('--c', enough ? 'var(--gr)' : 'var(--rd)');
+    $('pwBarFill').style.width = Math.max(2, Math.min(100, pwr.remainingPct)).toFixed(1) + '%';
+    $('pwBarFill').style.background = enough ? 'linear-gradient(90deg,var(--gr),var(--aq))' : 'linear-gradient(90deg,var(--rd),var(--am))';
+    $('pwTiles').innerHTML = [
+      ['', T('batTitle'), b.vbat != null ? (F(b.vbat, 2) + ' V') : '—', (b.soc != null ? (F(b.soc) + (lang === 'en' ? '% · ' : '٪ · ')) : '') + F(pwrP.cap) + ' mAh'],
+      ['', lang === 'en' ? 'Consumed Energy' : lang === 'ar' ? 'الطاقة المستهلكة' : 'توان مصرفی', F(Math.round(pwr.consumedMah || 0)) + ' mAh', F(pwr.sends) + (lang === 'en' ? ' sends' : ' ارسال')],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Remaining Energy' : lang === 'ar' ? 'الطاقة المتبقية' : 'توان مانده', F(Math.round(pwr.remainingMah != null ? pwr.remainingMah : pwrP.cap)) + ' mAh', (lang === 'en' ? 'of ' : 'از ') + F(pwrP.cap) + ' mAh'],
+      ['', lang === 'en' ? 'Est. Battery V' : lang === 'ar' ? 'الجهد التقديري' : 'ولتاژ تخمینی', F(pwr.estV, 2) + ' V', F(pwr.remainingPct, 0) + (lang === 'en' ? '%' : '٪')],
+      ['', lang === 'en' ? 'Sends Left / Needed' : lang === 'ar' ? 'المتبقي / المطلوب' : 'نیاز تا پایان', F(Math.round(pwr.needed)) + ' mAh', F(pwr.remSends) + (lang === 'en' ? ' sends left' : ' ارسال مانده')],
+      [enough ? 'ok' : 'no', lang === 'en' ? 'Threshold & Cap' : lang === 'ar' ? 'الحد والسعة' : 'حدنصاب و ظرفیت', enough ? 'OK' : 'Low', '6.0–8.0V · ' + F(pwrP.cap) + ' mAh']
+    ].map(function (t) { return '<div class="pw-t ' + t[0] + '"><small>' + t[1] + '</small><b>' + t[2] + '</b><span>' + t[3] + '</span></div>'; }).join('');
+    $('pwFirstCapBox').style.display = (!b.batCap && role === 'host') ? 'block' : 'none';
+
+    $('detHeaderCard').innerHTML =
+      '<div class="specs3">' +
+        '<div class="spec-b">' + I('an') + '<div><small>' + T('bsAnchorLen') + '</small><b>' + (b.ancLen != null ? (F(b.ancLen) + ' m') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('life') + '<div><small>' + T('bsAnchorW') + '</small><b>' + (b.ancW != null ? (F(b.ancW) + ' kg') : '—') + '</b></div></div>' +
+        '<div class="spec-b">' + I('chip') + '<div><small>' + T('bsRobotW') + '</small><b>' + (b.robotW != null ? (F(b.robotW) + ' kg') : '—') + '</b></div></div>' +
+      '</div>' +
+      '<div class="info-rows">' +
+        '<div><span>' + (lang === 'en' ? 'Location' : lang === 'ar' ? 'الموقع' : 'محل استقرار') + '</span><b>' + esc(bPlace(b)) + '</b></div>' +
+        '<div><span>ID</span><b class="ltr">' + esc(b.id) + '</b></div>' +
+        '<div><span>' + (lang === 'en' ? 'Window Points' : lang === 'ar' ? 'عدد النقاط' : 'نقاط بازه انتخابی') + '</span><b>' + F(rows.length) + '</b></div>' +
+      '</div>';
+
+    renderDetailBoxes(rows);
+    renderDetailMap(b, rows);
+  };
+
+  window.saveDetCap = function () {
+    var v = parseFloat($('pwCapInp').value);
+    if (!(v > 0)) return;
+    var b = detB(); if (!b) return;
+    b.batCap = v;
+    b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
+    saveBuoyMeta(b);
+    renderDetailAll();
     toastKey('saved');
   };
 
@@ -401,130 +495,4 @@
 
     $('btnSendSecOtp').onclick = async function () {
       var em = ($('secResetEm').value || '').trim().toLowerCase();
-      if (!em || !S.SecurityService) return;
-      this.disabled = true;
-      var r = await S.SecurityService.sendEmailOtp(em);
-      this.disabled = false;
-      if (!r.ok) {
-        toast(r.smtp ? T('errSmtpFailed') : (r.offline ? T('errNet') : (r.error || T('errRateLimit'))), 'err');
-        return;
-      }
-      $('secOtpStep1').style.display = 'none';
-      $('secOtpStep2').style.display = 'flex';
-      toastKey('codeResent', 'info');
-    };
-    $('btnSaveNewPin').onclick = async function () {
-      var em = ($('secResetEm').value || '').trim().toLowerCase();
-      var code = S.normDigits($('secResetCode').value || '').trim();
-      var np = ($('newSecPin').value || '').trim();
-      if (!code || np.length < 4) { toast(T('errWeakPassword'), 'err'); return; }
-      this.disabled = true;
-      var r = await S.SecurityService.confirmEmailOtpAndSetPin(em, code, np, uid);
-      this.disabled = false;
-      if (!r.ok) { toast(T('errWrongCode'), 'err'); return; }
-      closeMd('genMd'); toastKey('saved');
-    };
-    $('genMd').classList.add('s');
-  };
-
-  window.openChangeLoginPassModal = function () {
-    if (!currentUser || role !== 'host') return;
-    $('genMdBox').innerHTML = '<div class="md-head"><h4>' + esc(T('loginPassChangeBtn')) + '</h4><button type="button" class="ib" style="width:32px;height:32px" onclick="closeMd(\'genMd\')">✕</button></div>' +
-      '<div class="f-stack">' +
-        '<p class="note-muted">' + esc(T('secNote')) + '</p>' +
-        '<label class="df-lbl">' + esc(T('oldLoginPassLbl')) + '</label>' +
-        '<div class="pw-wrap"><input class="inp ltr" id="lpOldInp" type="password" autocomplete="current-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpOldInp\',this)"></button></div>' +
-        '<label class="df-lbl">' + esc(T('newLoginPassLbl')) + '</label>' +
-        '<div class="pw-wrap"><input class="inp ltr" id="lpNew1Inp" type="password" autocomplete="new-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpNew1Inp\',this)"></button></div>' +
-        '<label class="df-lbl">' + esc(T('phConfirmPass')) + '</label>' +
-        '<div class="pw-wrap"><input class="inp ltr" id="lpNew2Inp" type="password" autocomplete="new-password" placeholder="••••••"><button type="button" class="pw-eye" onclick="toggleEye(\'lpNew2Inp\',this)"></button></div>' +
-        '<button type="button" class="btn btn-pri" id="btnSaveLoginPass">' + esc(T('saveBtn')) + '</button>' +
-      '</div>';
-    [].forEach.call($('genMdBox').querySelectorAll('.pw-eye'), function (b) { b.innerHTML = I('eye', 17); });
-    $('btnSaveLoginPass').onclick = async function () {
-      var oldP = $('lpOldInp').value || '', n1 = $('lpNew1Inp').value || '', n2 = $('lpNew2Inp').value || '';
-      if (!oldP || !n1) { toast(T('errFillFields'), 'err'); return; }
-      if (n1.length < 6) { toast(T('errWeakPassword'), 'err'); return; }
-      if (n1 !== n2) { toast(T('errPassMismatch'), 'err'); return; }
-      this.disabled = true;
-      var r = await S.SecurityService.changeLoginPassword(oldP, n1, currentUser);
-      this.disabled = false;
-      if (!r.ok) {
-        toast(r.offline ? T('errNet') : (r.wrongOld || r.wrongCurrent) ? (lang === 'en' ? 'Current password incorrect' : 'رمز عبور فعلی اشتباه است') : (r.error || T('errNet')), 'err');
-        return;
-      }
-      renderSavedLogins();
-      closeMd('genMd'); toastKey('saved');
-    };
-    $('genMd').classList.add('s');
-  };
-
-  /* ---------------- Buoy Settings & Unified Security PIN Lock ---------------- */
-  window.loadBuoySettingsForm = function (preservePicked) {
-    var sel = $('bsBuoySelect');
-    var prevVal = preservePicked ? sel.value : '';
-    sel.innerHTML = buoys.map(function (b) { return '<option value="' + b.id + '">' + esc(b.id + ' — ' + bName(b)) + '</option>'; }).join('');
-    var pickId = (prevVal && buoys.some(function (x) { return x.id === prevVal; })) ? prevVal : (buoys.some(function (x) { return x.id === activeBuoyId; }) ? activeBuoyId : (buoys[0] && buoys[0].id));
-    if (pickId) sel.value = pickId;
-    var b = buoys.find(function (x) { return x.id === sel.value; }) || curB();
-    if (!b) { syncBsLockState(null); return; }
-    $('bsRobotW').value = b.robotW != null ? b.robotW : '';
-    $('bsAncLen').value = b.ancLen != null ? b.ancLen : '';
-    $('bsAncW').value = b.ancW != null ? b.ancW : '';
-    var hasCap = !!(b.batCap && Number(b.batCap) > 0);
-    $('bsBatCap').value = hasCap ? b.batCap : '';
-    $('bsBatCap').placeholder = '10000';
-    $('bsBatCap').disabled = hasCap;
-    if ($('bsBatBtn')) $('bsBatBtn').textContent = T(hasCap ? 'editBtn' : 'saveBtn');
-    var hasCyc = !!(b.batCycles != null && Number(b.batCycles) >= 0 && isFinite(Number(b.batCycles)));
-    if ($('bsBatCycles')) {
-      $('bsBatCycles').value = hasCyc ? b.batCycles : '';
-      $('bsBatCycles').placeholder = '0';
-      $('bsBatCycles').disabled = hasCyc;
-    }
-    if ($('bsCycBtn')) $('bsCycBtn').textContent = T(hasCyc ? 'editBtn' : 'saveBtn');
-    var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
-    if (capNote) {
-      capNote.textContent = T(hasCap ? 'bsCapNote' : 'bsCapFirstNote');
-      capNote.style.color = hasCap ? '' : 'var(--am)';
-    }
-    $('swMission').classList.toggle('on', !!b.missionOn);
-    $('msStart').value = String(b.msStart || '').slice(0, 16);
-    $('msEnd').value = String(b.msEnd || '').slice(0, 16);
-    $('intH').value = Math.floor((b.intervalSec || 900) / 3600);
-    $('intM').value = Math.floor(((b.intervalSec || 900) % 3600) / 60);
-    $('intS').value = (b.intervalSec || 900) % 60;
-    updIntPreview(); renderPhoneRows(b);
-    syncBsLockState(b);
-  };
-  function syncBsLockState(b) {
-    b = b || activeBsBuoy();
-    var allow = !!b && (role === 'host') && !!(b.sw && b.sw.sp);
-    var isHost = !!b && (role === 'host');
-    if ($('bsInnerBox')) $('bsInnerBox').classList.toggle('cmd-off', !allow);
-    if ($('bsBuoyOffNotice')) $('bsBuoyOffNotice').style.display = (b && role === 'host' && !b.sw.sp) ? 'block' : 'none';
-    ['bsRobotW', 'bsAncLen', 'bsAncW', 'swMission', 'msStart', 'msEnd', 'intH', 'intM', 'intS', 'btnSaveBsForm'].forEach(function (id) {
-      if ($(id)) $(id).disabled = !allow;
-    });
-    if ($('bsBatBtn')) $('bsBatBtn').disabled = !isHost;
-    if ($('bsCycBtn')) $('bsCycBtn').disabled = !isHost;
-    if ($('phoneRows')) [].forEach.call($('phoneRows').querySelectorAll('input,button'), function (el) { el.disabled = !allow; });
-  }
-  window.toggleBsBatCap = function () {
-    var inp = $('bsBatCap'), btn = $('bsBatBtn');
-    if (inp.disabled) { inp.disabled = false; btn.textContent = T('saveBtn'); inp.focus(); }
-    else {
-      var b = activeBsBuoy();
-      var v = parseFloat(S.normDigits(inp.value || ''));
-      if (!(v > 0)) { toast(lang === 'en' ? 'Enter a valid battery capacity (mAh)' : 'مقدار ظرفیت باتری (mAh) معتبر نیست', 'err'); return; }
-      inp.disabled = true; btn.textContent = T('editBtn');
-      if (b) {
-        b.batCap = v;
-        b.meta = Object.assign({}, b.meta || {}, { powerCapacityMah: v });
-        saveBuoyMeta(b);
-        persistBuoySnapshot();
-        if (b.id === activeBuoyId) applyBuoy(b.id);
-        if (b.id === detailBuoyId) renderDetailAll();
-      }
-      var capNote = document.querySelector('#sec-buoy-settings [data-i18n="bsCapNote"]');
-      if (capNote) { capNote.textContent = T('bsCapNote'); cap
+      if (!em || !S.SecuritySe

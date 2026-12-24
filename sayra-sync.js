@@ -82,6 +82,13 @@
     return d.length > 10 ? d.slice(-10) : d;
   }
 
+  function samePhone(a, b) {
+    var na = normPhone10(a), nb = normPhone10(b);
+    if (na && nb) return na === nb;
+    var ca = cleanPhone(a), cb = cleanPhone(b);
+    return !!(ca && cb && ca === cb);
+  }
+
   function randomHex(n) {
     var a = new Uint8Array(n || 8);
     try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
@@ -751,18 +758,39 @@
 
   /* ---------------- SMS Parser (RAYKA / RAIKA) & ID Normalization ---------------- */
   function resolveBuoyId(rawId, fleet) {
-    var clean = String(rawId || '').trim().toUpperCase();
+    var clean = normDigits(String(rawId || '')).trim().toUpperCase().replace(/^RAIKA-/i, 'RAYKA-');
     if (!clean) return fleet && fleet[0] ? fleet[0].id : '';
     var list = Array.isArray(fleet) ? fleet : [];
-    var exact = list.find(function (b) { return b.id.toUpperCase() === clean; });
+    var exact = list.find(function (b) { return b && b.id && b.id.toUpperCase() === clean; });
     if (exact) return exact.id;
-    var suffix = clean.replace(/^RA[IY]KA-/i, '');
+    var mFull = clean.match(/^RAYKA-(\d+)-([A-Z0-9]+)$/);
+    if (mFull) {
+      var fullHost = mFull[1], fullPart = mFull[2];
+      var fullPartNum = /^\d+$/.test(fullPart) ? parseInt(fullPart, 10) : NaN;
+      var sameHostMatch = list.find(function (b) {
+        var up = b && b.id ? b.id.toUpperCase() : '';
+        var bm = up.match(/^RAYKA-(\d+)-([A-Z0-9]+)$/);
+        if (!bm || bm[1] !== fullHost) return false;
+        if (bm[2] === fullPart) return true;
+        return isFinite(fullPartNum) && /^\d+$/.test(bm[2]) && parseInt(bm[2], 10) === fullPartNum;
+      });
+      return sameHostMatch ? sameHostMatch.id : clean;
+    }
+    var suffix = clean.replace(/^RAYKA-/i, '');
+    var sufNum = /^\d+$/.test(suffix) ? parseInt(suffix, 10) : NaN;
     var bySuffix = list.find(function (b) {
-      var up = b.id.toUpperCase();
-      return up === 'RAYKA-' + suffix || up.endsWith('-' + suffix) || up.endsWith('-' + suffix.padStart(3, '0')) || (b.part && b.part.toUpperCase() === suffix);
+      var up = b && b.id ? b.id.toUpperCase() : '';
+      if (!up) return false;
+      if (up === 'RAYKA-' + suffix || up.endsWith('-' + suffix) || up.endsWith('-' + suffix.padStart(2, '0')) || up.endsWith('-' + suffix.padStart(3, '0'))) return true;
+      if (b.part && b.part.toUpperCase() === suffix) return true;
+      if (isFinite(sufNum)) {
+        var tail = up.match(/-(\d+)$/);
+        if (tail && parseInt(tail[1], 10) === sufNum) return true;
+      }
+      return false;
     });
     if (bySuffix) return bySuffix.id;
-    return clean.indexOf('RAYKA-') === 0 || clean.indexOf('RAIKA-') === 0 ? clean.replace(/^RAIKA-/i, 'RAYKA-') : 'RAYKA-' + clean.padStart(2, '0');
+    return clean.indexOf('RAYKA-') === 0 ? clean : 'RAYKA-' + clean.padStart(2, '0');
   }
 
   function uploadBodyWithFullId(raw, fullId) {
@@ -774,16 +802,48 @@
 
   function parseShortUtcTs(rawTs) {
     var d = normDigits(String(rawTs || '')).trim();
-    if (!/^\d{10}$/.test(d)) return null;
+    if (!/^\d{10}$/.test(d) && !/^\d{12}$/.test(d)) return null;
+    var sec = d.length === 12 ? parseInt(d.slice(10, 12), 10) : 0;
     var cand = Date.UTC(
       2000 + parseInt(d.slice(0, 2), 10),
       parseInt(d.slice(2, 4), 10) - 1,
       parseInt(d.slice(4, 6), 10),
       parseInt(d.slice(6, 8), 10),
       parseInt(d.slice(8, 10), 10),
-      0
+      sec
     );
     return isNaN(cand) ? null : cand;
+  }
+
+  function cleanSmsVal(s) {
+    return stripBidiMarks(String(s == null ? '' : s)).replace(/[,;\r\n=]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function fmtShortUtcTs12(ms) {
+    var d = new Date(ms || Date.now());
+    var p2 = function (n) { return String(n).padStart(2, '0'); };
+    return String(d.getUTCFullYear()).slice(-2) + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + p2(d.getUTCSeconds());
+  }
+
+  function buildFleetSyncSms(op, buoy, nowMs) {
+    var bid = buoy && buoy.id ? String(buoy.id).trim().toUpperCase() : '';
+    if (!bid) return '';
+    var t = nowMs || Date.now();
+    var cleanOp = String(op || 'ADD').toUpperCase() === 'DEL' ? 'DEL' : 'ADD';
+    var parts = ['RAYKA:FLEET', 'OP=' + cleanOp, 'ID=' + bid];
+    if (cleanOp === 'ADD') {
+      var nm = cleanSmsVal(buoy.name || '');
+      var lc = cleanSmsVal(buoy.loc || '');
+      var sim = cleanPhone(buoy.sim || '');
+      var rels = Array.isArray(buoy.recipients) ? buoy.recipients.map(cleanPhone).filter(function (x) { return /^\+?\d{10,15}$/.test(x); }) : [];
+      if (nm) parts.push('NAME=' + nm);
+      if (lc) parts.push('LOC=' + lc);
+      if (sim) parts.push('SIM=' + sim);
+      if (rels.length) parts.push('REL=' + rels.join(';'));
+    }
+    parts.push('TS=' + fmtShortUtcTs12(t));
+    parts.push('TSMS=' + Math.round(t));
+    return parts.join(',');
   }
 
   function stripBidiMarks(raw) {
@@ -823,12 +883,32 @@
 
     var rxMs = receivedAtMs || Date.now();
     var tsMs = rxMs;
-    if (kv.TS) {
+    if (kv.TSMS) {
+      var candMs = num(kv.TSMS);
+      if (candMs !== null && candMs > 1700000000000 && candMs <= rxMs + FUTURE_TOLERANCE_MS) tsMs = Math.round(candMs);
+    } else if (kv.TS) {
       var cand = parseShortUtcTs(kv.TS);
       if (cand !== null && cand <= rxMs + FUTURE_TOLERANCE_MS) tsMs = cand;
     }
 
+    var isFleetVerb = (verb === 'FLEET');
+    var fleetOpRaw = isFleetVerb ? String(kv.OP || '').trim().toUpperCase() : '';
+    var fleetOp = (fleetOpRaw === 'DEL' || fleetOpRaw === 'DELETE' || fleetOpRaw === 'REMOVE') ? 'DEL' : ((fleetOpRaw === 'ADD' || fleetOpRaw === 'UPSERT') ? 'ADD' : '');
     var resolvedId = resolveBuoyId(kv.ID, fleet);
+    var relField = kv.REL !== undefined ? kv.REL : kv.RELAYS;
+    var fleetRel = isFleetVerb && relField !== undefined ? String(relField).split(';').map(function (x) {
+      return cleanPhone(x);
+    }).filter(function (x) { return /^\+?\d{10,15}$/.test(x); }) : null;
+    var fleetBuoy = (isFleetVerb && fleetOp && resolvedId) ? {
+      id: resolvedId,
+      op: fleetOp,
+      name: kv.NAME ? String(kv.NAME).trim() : '',
+      loc: kv.LOC ? String(kv.LOC).trim() : '',
+      sim: kv.SIM ? cleanPhone(kv.SIM) : '',
+      recipients: fleetRel,
+      tsMs: tsMs
+    } : null;
+
     var lat = num(kv.LAT), lon = num(kv.LON), bat = num(kv.BAT !== undefined ? kv.BAT : kv.VBAT);
     var roll = num(kv.ROLL !== undefined ? kv.ROLL : (kv.ROL !== undefined ? kv.ROL : kv.R));
     var pitch = num(kv.PITCH !== undefined ? kv.PITCH : (kv.PIT !== undefined ? kv.PIT : kv.P));
@@ -854,19 +934,19 @@
     var alert = (kv.ALERT || '').trim().toUpperCase();
     var sts = kv.STS === '1';
 
-    var hasSensorReading = (
+    var hasSensorReading = !isFleetVerb && (
       lat !== null || bat !== null || tempExt !== null || tempIn !== null ||
       humInt !== null || solarV !== null || currMa !== null || leakVal !== null ||
       roll !== null || pitch !== null || yaw !== null
     );
-    var isSyncOnly = (sts && !hasSensorReading);
-    var hasTelemetry = (hasSensorReading || rssiVal !== null);
+    var isSyncOnly = (!isFleetVerb && sts && !hasSensorReading);
+    var hasTelemetry = (!isFleetVerb && (hasSensorReading || rssiVal !== null));
 
     var wifiFlag = boolFlag(kv.WIFI);
     if (dash === 'ON') wifiFlag = true;
     else if (dash === 'OFF') wifiFlag = false;
 
-    var hasStateKv = (
+    var hasStateKv = !isFleetVerb && (
       sts || wifiFlag !== null || kv.DISP !== undefined || kv.SKT !== undefined ||
       kv.ROBOT !== undefined || kv.MISSION !== undefined || kv.MON !== undefined || kv.OP !== undefined ||
       kv.FANM !== undefined || kv.FAN !== undefined || kv.CYC !== undefined ||
@@ -984,6 +1064,8 @@
       batTier: batAlertTier(bat),
       tsMs: tsMs,
       nextSendMs: nextSendMs,
+      fleetOp: fleetOp,
+      fleetBuoy: fleetBuoy,
       telemetry: telemetry,
       metaPatch: metaPatch
     };
@@ -1054,7 +1136,7 @@
     if (cyc !== null && cyc >= 0) mp.batCycles = Math.round(cyc);
 
     if (kv.RELAYS) {
-      var rels = String(kv.RELAYS).split(';').map(function (s) { return normDigits(s).trim(); }).filter(Boolean);
+      var rels = String(kv.RELAYS).split(';').map(function (s) { return cleanPhone(s); }).filter(function (s) { return /^\+?\d{10,15}$/.test(s); });
       if (rels.length) {
         mp.recipients = rels;
         mp.mainIdx = 0;
@@ -1275,6 +1357,11 @@
       }
       var item = ordered[idx++];
       var body = item.uploadBody || item.body;
+      if (/^RA[IY]KA:FLEET\b/i.test(String(body || '').trim())) {
+        item.syncedMain = true;
+        flushed++;
+        return next();
+      }
       return postSmsToIngest(body, item.sender, explicitKey).then(function (res) {
         if (res.ok || res.status === 400) {
           item.syncedMain = true;
@@ -1671,7 +1758,7 @@
 
   function buildSmsHref(phone, message) {
     var sep = isIOS() ? '&' : '?';
-    return 'sms:' + String(phone == null ? '' : phone).replace(/[^\d+]/g, '') + sep + 'body=' + encodeURIComponent(message);
+    return 'sms:' + String(phone == null ? '' : phone).replace(/[^\d+,]/g, '').replace(/^,+|,+$/g, '') + sep + 'body=' + encodeURIComponent(message);
   }
 
   function openNativeSms(phone, message) {
@@ -1702,6 +1789,9 @@
     normDigits: normDigits,
     cleanPhone: cleanPhone,
     normPhone10: normPhone10,
+    samePhone: samePhone,
+    fmtShortUtcTs12: fmtShortUtcTs12,
+    buildFleetSyncSms: buildFleetSyncSms,
     newSeq: newSeq,
     isIOS: isIOS,
     sha256Hex: sha256Hex,

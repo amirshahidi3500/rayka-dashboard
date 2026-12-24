@@ -265,6 +265,72 @@
     persistBuoySnapshot();
   }
 
+  var pendingSwitchByBuoy = {};
+  var pendingRelayByBuoy = {};
+  function isSwitchPending(bid, k) { return !!(bid && pendingSwitchByBuoy[bid] && pendingSwitchByBuoy[bid][k]); }
+  function setSwitchPending(bid, k, on) {
+    if (!bid || !k) return;
+    if (!pendingSwitchByBuoy[bid]) pendingSwitchByBuoy[bid] = {};
+    if (on) pendingSwitchByBuoy[bid][k] = true;
+    else delete pendingSwitchByBuoy[bid][k];
+  }
+  function uniqPhonesList(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (raw) {
+      var c = S.cleanPhone ? S.cleanPhone(raw) : String(raw || '').trim();
+      if (!c || c.length < 10) return;
+      var dup = out.some(function (x) { return S.samePhone ? S.samePhone(x, c) : (x === c); });
+      if (!dup) out.push(c);
+    });
+    return out;
+  }
+  var deletedBuoyTombstones = (function () {
+    try { return JSON.parse(localStorage.getItem('rayka_deleted_buoys_v1') || '{}') || {}; } catch (e) { return {}; }
+  })();
+  function markBuoyDeletedTs(id, ts) {
+    if (!id) return;
+    deletedBuoyTombstones[id] = Math.max(Number(deletedBuoyTombstones[id] || 0), Number(ts || Date.now()));
+    try { localStorage.setItem('rayka_deleted_buoys_v1', JSON.stringify(deletedBuoyTombstones)); } catch (e) {}
+  }
+  function clearBuoyDeletedTs(id) {
+    if (!id || !deletedBuoyTombstones[id]) return;
+    delete deletedBuoyTombstones[id];
+    try { localStorage.setItem('rayka_deleted_buoys_v1', JSON.stringify(deletedBuoyTombstones)); } catch (e) {}
+  }
+  function getFleetRelayPhones(extraPhones, excludeSims) {
+    var ex = uniqPhonesList(excludeSims || []);
+    var all = [];
+    buoys.forEach(function (b) {
+      if (b && b.sim) ex.push(b.sim);
+      if (b && b.relay) all.push(b.relay);
+      if (b && Array.isArray(b.recipients)) all = all.concat(b.recipients);
+    });
+    if (Array.isArray(extraPhones)) all = all.concat(extraPhones);
+    ex = uniqPhonesList(ex);
+    return uniqPhonesList(all).filter(function (ph) {
+      return !ex.some(function (s) { return S.samePhone ? S.samePhone(s, ph) : (s === ph); });
+    });
+  }
+  function broadcastFleetSyncSms(op, buoy, extraRelays) {
+    if (!buoy || !buoy.id || !S.buildFleetSyncSms) return false;
+    var targets = getFleetRelayPhones((extraRelays || []).concat(buoy.recipients || [], buoy.relay ? [buoy.relay] : []), buoy.sim ? [buoy.sim] : []);
+    if (!targets.length) return false;
+    var sms = S.buildFleetSyncSms(op, buoy, Date.now());
+    if (!sms) return false;
+    if (window.RaykaNative && window.RaykaNative.sendSms) {
+      var sentAny = false;
+      targets.forEach(function (ph) {
+        try { if (window.RaykaNative.sendSms(ph, sms)) sentAny = true; } catch (e) {}
+      });
+      if (sentAny) return true;
+    }
+    if (S.openNativeSms && connMode === 'sms' && smsReceiver === 'self') {
+      S.openNativeSms(targets.join(','), sms);
+      return true;
+    }
+    return false;
+  }
+
   /* Battery Color Progression (0%: Black -> Red -> Orange -> Yellow -> Green: 100%) */
   function socToColor(soc) {
     if (soc === null || soc === undefined || Number.isNaN(Number(soc))) return '#64748b';
@@ -469,46 +535,4 @@
     ] : [
       '۱) در آیفون وارد اپ Shortcuts شوید ← پایین صفحه تب Automation را بزنید ← علامت + بالا یا پایین را انتخاب کنید.',
       '۲) گزینه Create Personal Automation (یا دکمه Automation زیر نوار جستجو) را بزنید ← اسکرول کرده در بخش Communication گزینه Message (آیکون سبز) را انتخاب کنید.',
-      '۳) در ردیف When: روی کلمهٔ آبیِ Sender بزنید و آن را از مخاطب به Message تغییر دهید تا برای هر تعداد سیم‌کارت بویه (۱ تا ۱۰۰+) کار کند.',
-      '۴) بخش Message Contains / where را باز کنید و عبارت دقیق RAYKA: را با حروف بزرگ انگلیسی و دونقطه (بدون فاصله) بنویسید.',
-      '۵) حتماً گزینه Run Immediately را انتخاب کنید (در iOS قدیمی‌تر تیک Ask / Confirm Before Run را خاموش کنید) تا بدون پرس‌وجو خودکار اجرا شود و سپس Next را بزنید.',
-      '۶) در صفحه Actions گزینه New Blank Automation را بزنید، در کادر Search عبارت Run را جستجو کنید و Run Shortcut را انتخاب نمایید.',
-      '۷) روی کلمهٔ آبی کمرنگ Shortcut در باکس اضافه‌شده لمس کنید و شورت‌کات نصب‌شده SAYRA-SMS را از لیست برگزینید.',
-      '۸) فلش کوچک کنار SAYRA-SMS را باز کنید ← مقابل Input روی Choose Variable بزنید ← گزینهٔ Shortcut Input (یا Message) را انتخاب نمایید.',
-      '۹) بالا دکمه Done را بزنید و مطمئن شوید سوئیچ این Automation روشن (سبز) است. تمام! از این پس هر پیامک RAYKA: از هر بویه خودکار به داشبورد منتقل می‌شود.'
-    ];
-    el.innerHTML = items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
-  }
-
-  /* ---------------- Auth / Login + Real Camera QR Scanner ---------------- */
-  var hostAuthMode = 'login';
-  function syncAuthFormInputsState() {
-    var setFormDisabled = function (id, off) {
-      var box = $(id); if (!box) return;
-      [].forEach.call(box.querySelectorAll('input,button,select,textarea'), function (el) {
-        if (off) { el.setAttribute('disabled', 'disabled'); el.disabled = true; }
-        else { el.removeAttribute('disabled'); el.disabled = false; }
-      });
-    };
-    setFormDisabled('hostLoginForm', !(role === 'host' && hostAuthMode === 'login'));
-    setFormDisabled('hostSignupForm', !(role === 'host' && hostAuthMode === 'signup'));
-    setFormDisabled('hostForgotForm', !(role === 'host' && hostAuthMode === 'forgot'));
-    setFormDisabled('guestPanel', role !== 'guest');
-  }
-  window.selectRole = function (r) {
-    role = r;
-    $('roleBtnHost').classList.toggle('on', r === 'host');
-    $('roleBtnGuest').classList.toggle('on', r === 'guest');
-    $('hostPanel').style.display = r === 'host' ? 'block' : 'none';
-    $('guestPanel').style.display = r === 'guest' ? 'flex' : 'none';
-    syncAuthFormInputsState();
-    tone(520, 0.12);
-  };
-  function showAuthError(msg) {
-    var el = $('authErr');
-    if (el) el.textContent = msg || '';
-  }
-  function hideAuthError() { showAuthError(''); }
-
-  window.setHostMode = function (m) {
- 
+      '۳) در ردیف When: روی کلمهٔ آبیِ Sender بزنید و آن را از مخاطب به 

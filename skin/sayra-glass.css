@@ -839,6 +839,8 @@ body:has(.md.s) .pbc-lock,body:has(.sheet.open) .pbc-lock{opacity:0;pointer-even
 
 /* Phone rows */
 .ph-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ph-row .inp{flex:1;min-width:0;width:auto}
+.ph-row .btn{flex:none}
 .star-btn{width:36px;height:36px;border-radius:11px;border:1px solid var(--st2);background:var(--sf);color:var(--mu);display:grid;place-items:center;flex:none}
 .star-btn.on{color:var(--am);border-color:var(--am);background:color-mix(in srgb,var(--am) 14%,transparent)}
 

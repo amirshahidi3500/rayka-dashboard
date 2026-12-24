@@ -1,4 +1,46 @@
-   hostAuthMode = m;
+Message تغییر دهید تا برای هر تعداد سیم‌کارت بویه (۱ تا ۱۰۰+) کار کند.',
+      '۴) بخش Message Contains / where را باز کنید و عبارت دقیق RAYKA: را با حروف بزرگ انگلیسی و دونقطه (بدون فاصله) بنویسید.',
+      '۵) حتماً گزینه Run Immediately را انتخاب کنید (در iOS قدیمی‌تر تیک Ask / Confirm Before Run را خاموش کنید) تا بدون پرس‌وجو خودکار اجرا شود و سپس Next را بزنید.',
+      '۶) در صفحه Actions گزینه New Blank Automation را بزنید، در کادر Search عبارت Run را جستجو کنید و Run Shortcut را انتخاب نمایید.',
+      '۷) روی کلمهٔ آبی کمرنگ Shortcut در باکس اضافه‌شده لمس کنید و شورت‌کات نصب‌شده SAYRA-SMS را از لیست برگزینید.',
+      '۸) فلش کوچک کنار SAYRA-SMS را باز کنید ← مقابل Input روی Choose Variable بزنید ← گزینهٔ Shortcut Input (یا Message) را انتخاب نمایید.',
+      '۹) بالا دکمه Done را بزنید و مطمئن شوید سوئیچ این Automation روشن (سبز) است. تمام! از این پس هر پیامک RAYKA: از هر بویه خودکار به داشبورد منتقل می‌شود.'
+    ];
+    el.innerHTML = items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+  }
+
+  /* ---------------- Auth / Login + Real Camera QR Scanner ---------------- */
+  var hostAuthMode = 'login';
+  function syncAuthFormInputsState() {
+    var setFormDisabled = function (id, off) {
+      var box = $(id); if (!box) return;
+      [].forEach.call(box.querySelectorAll('input,button,select,textarea'), function (el) {
+        if (off) { el.setAttribute('disabled', 'disabled'); el.disabled = true; }
+        else { el.removeAttribute('disabled'); el.disabled = false; }
+      });
+    };
+    setFormDisabled('hostLoginForm', !(role === 'host' && hostAuthMode === 'login'));
+    setFormDisabled('hostSignupForm', !(role === 'host' && hostAuthMode === 'signup'));
+    setFormDisabled('hostForgotForm', !(role === 'host' && hostAuthMode === 'forgot'));
+    setFormDisabled('guestPanel', role !== 'guest');
+  }
+  window.selectRole = function (r) {
+    role = r;
+    $('roleBtnHost').classList.toggle('on', r === 'host');
+    $('roleBtnGuest').classList.toggle('on', r === 'guest');
+    $('hostPanel').style.display = r === 'host' ? 'block' : 'none';
+    $('guestPanel').style.display = r === 'guest' ? 'flex' : 'none';
+    syncAuthFormInputsState();
+    tone(520, 0.12);
+  };
+  function showAuthError(msg) {
+    var el = $('authErr');
+    if (el) el.textContent = msg || '';
+  }
+  function hideAuthError() { showAuthError(''); }
+
+  window.setHostMode = function (m) {
+    hostAuthMode = m;
     $('btnModeLogin').classList.toggle('on', m === 'login');
     $('btnModeSignup').classList.toggle('on', m === 'signup');
     $('hostSubSeg').style.display = m === 'forgot' ? 'none' : 'flex';
@@ -668,7 +710,7 @@
     if (!b) return false;
     var dirty = (S.getDirtyMap && S.getDirtyMap()[b.id]) || null;
     var sMeta = (row.meta && typeof row.meta === 'object') ? row.meta : {};
-    var sTs = Number(sMeta._metaTs || (sMeta.updatedAt ? Date.parse(sMeta.updatedAt) : 0) || 0);
+    var sTs = Number(sMeta._metaTs || (sMeta.updatedAt ? Date.parse(sMeta.updatedAt) : 0) || (row.updated_at ? Date.parse(row.updated_at) : 0) || 0);
     // Keep newer local offline edits until synced
     if (!opts.forceEsp && dirty && dirty.updatedAt && dirty.updatedAt > sTs) return false;
 
@@ -676,7 +718,7 @@
     if (row.location_name && row.location_name !== '—') b.place = row.location_name;
     if (row.pair_status) b.pairStatus = (row.pair_status === 'connected' && b.hasData) ? 'has_data' : row.pair_status;
     if ('pair_error' in row) b.pairError = row.pair_error || null;
-    if (row.relay_phone) b.relay = row.relay_phone;
+    if (row.relay_phone) b.relay = S.cleanPhone ? S.cleanPhone(row.relay_phone) : row.relay_phone;
     if (row.sim_number) b.sim = row.sim_number;
     b.meta = Object.assign({}, b.meta || {}, sMeta);
     if (b.meta.roll != null && b.roll == null) b.roll = Number(b.meta.roll);
@@ -691,53 +733,4 @@
     if (b.meta.fan && typeof b.meta.fan === 'object') b.fan = Object.assign({}, b.fan, b.meta.fan);
     if (b.meta.intervalSeconds) b.intervalSec = Number(b.meta.intervalSeconds);
     if (b.meta.missionStart) b.msStart = String(b.meta.missionStart).slice(0, 16);
-    if (b.meta.missionEnd) b.msEnd = String(b.meta.missionEnd).slice(0, 16);
-    if (typeof b.meta.missionOn === 'boolean') b.missionOn = b.meta.missionOn;
-    if (Array.isArray(b.meta.recipients)) b.recipients = b.meta.recipients.slice();
-    if (typeof b.meta.mainIdx === 'number') b.mainIdx = b.meta.mainIdx;
-    if (b.meta.robotWeightKg != null) b.robotW = b.meta.robotWeightKg;
-    if (b.meta.anchorLengthM != null) b.ancLen = b.meta.anchorLengthM;
-    if (b.meta.anchorWeightKg != null) b.ancW = b.meta.anchorWeightKg;
-    if (b.meta.powerCapacityMah != null) b.batCap = b.meta.powerCapacityMah;
-    if (b.meta.batCycles != null) b.batCycles = Number(b.meta.batCycles);
-    var mLastMs = Number(b.meta.lastSentMs || (b.meta.lastSentAt ? Date.parse(b.meta.lastSentAt) : 0) || 0);
-    if (mLastMs > 1700000000000) b.lastSentMs = Math.max(b.lastSentMs || 0, mLastMs);
-    var mNextMs = Number(b.meta.nextSendMs || (b.meta.nextSendAt ? Date.parse(b.meta.nextSendAt) : 0) || 0);
-    if (mNextMs > 1700000000000) b.nextSendMs = mNextMs;
-    b.day = calcMissionDay(b.msStart, b.msEnd);
-    if (opts.fastLive) persistBuoySnapshotFast(); else persistBuoySnapshot();
-    if (b.id === activeBuoyId) applyBuoy(b.id, opts.skipFocus ? { skipFocus: true } : undefined);
-    if (curSection === 'buoy-settings' && $('bsBuoySelect') && $('bsBuoySelect').value === b.id) {
-      var ae = document.activeElement;
-      if (!(ae && $('sec-buoy-settings').contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'))) loadBuoySettingsForm();
-    }
-    if (!opts.fastLive) renderFleet();
-    return true;
-  }
-
-  async function loadFleetFromServer() {
-    if (!S.sb || !S.ready || !currentUser || navigator.onLine === false) return;
-    var ownerId = currentUser.role === 'host' ? currentUser.uid : currentUser.hostUid;
-    if (!ownerId) return;
-    try {
-      var res = await S.sb.from('buoys').select('*').eq('owner_id', ownerId);
-      if (res.error || !Array.isArray(res.data)) return;
-      var prevById = {};
-      buoys.forEach(function (x) { prevById[x.id] = x; });
-      var list = res.data;
-      if (!list.length && buoys.length && connMode !== 'online') return;
-
-      var dirtyMap = (S.getDirtyMap && S.getDirtyMap()) || {};
-      buoys = list.map(function (row) {
-        var old = prevById[row.id];
-        var nb = makeEmptyBuoy(row);
-        var dirty = dirtyMap[row.id];
-        var sMeta = (row.meta && typeof row.meta === 'object') ? row.meta : {};
-        var sTs = Number(sMeta._metaTs || (sMeta.updatedAt ? Date.parse(sMeta.updatedAt) : 0) || 0);
-        var oldTs = Number((old && old.meta && old.meta._metaTs) || 0);
-        var keepLocalMeta = !!(old && ((dirty && dirty.updatedAt && dirty.updatedAt > sTs) || oldTs > sTs));
-        if (keepLocalMeta) {
-          nb.meta = Object.assign({}, nb.meta || {}, old.meta || {});
-          if (old.sw) nb.sw = Object.assign({}, nb.sw, old.sw);
-          if (old.fan) nb.fan = Object.assign({}, nb.fan, old.fan);
-          if (typeof old.missionOn === 'boolean') nb.missionOn = old.
+    if (b.meta.missionEnd) b.msEnd = String(b.meta.mi
